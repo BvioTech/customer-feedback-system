@@ -1,3 +1,4 @@
+import type { FeedbackContext, MaterialBatch } from './materials'
 export type Stage =
   | '一线初筛'
   | '待接单'
@@ -31,6 +32,7 @@ export function currentTier(t: Ticket): Tier {
   return stageTier[t.stage]
 }
 export interface LogEntry {
+  materialId?: string
   at: string
   action: string
   actor: string
@@ -56,6 +58,8 @@ export function eventTime(timestamp = Date.now()) {
   return new Date(timestamp).toLocaleString('zh-CN', { hour12: false })
 }
 export interface Ticket {
+  context?: FeedbackContext
+  materials?: MaterialBatch[]
   id: string
   priority: '高' | '中' | '低'
   contactOwner: string
@@ -154,7 +158,7 @@ export function makeTicket(id: string, title: string, source: string, quote: str
         tier: 1,
         action: '收件登记',
         actor: '林悦 · 渠道组',
-        detail: source + ' · ' + quote
+        detail: source + ' · 已登记原始反馈'
       }
     ]
   }

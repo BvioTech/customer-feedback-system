@@ -1,3 +1,4 @@
+import { attachMaterials } from './materials'
 import {
   applyAction,
   availableActions,
@@ -95,7 +96,11 @@ export function seedTickets() {
     ['下载明细时提示超时', '电话', '月底数据有两万行，重新下载仍然超时。'],
     ['夜间退款通知重复', '邮件', '同一笔退款在夜间收到了两封通知。'],
     ['门店切换后出现旧账期', '客服会话', '切到下一家门店后仍看到上一家账期。'],
-    ['导出的门店编码丢失前导零', '电话', '编码 0018 导出后变成了 18。'],
+    [
+      '导出的门店编码丢失前导零',
+      '电话',
+      '财务同事在后台导出门店明细，用表格软件打开后，0018 变成了 18，0007 变成了 7。后台页面上还是完整的四位编码。\n\n我们试过重新下载，也请另一家门店导了一份。两份文件导入对账工具后都匹配不到门店，只能逐行手工补零。希望确认是导出文件的字段类型变了，还是导入时需要额外设置。'
+    ],
     ['订阅日报的时间不正确', '邮件', '日报到达时间比设置的时间早了一小时。']
   ]
   const tickets = samples.map(([title, source, quote], i) =>
@@ -160,5 +165,30 @@ export function seedTickets() {
       entry.at = eventTime(lastUpdate - (ticket.logs.length - 1 - step) * 45 * 60_000)
     })
   }
+  const sample = tickets[10]
+  sample.context = {
+    environment: 'Windows 门店终端。导出月度明细，在表格软件中打开，再导入对账工具。',
+    impact: '试点两家门店的月末核对转为手工处理。',
+    expectation: '导出和重新导入后均保留四位门店编码。'
+  }
+  attachMaterials(sample, sample.logs[0], '电话回访后收到两家门店的脱敏样本。', [
+    new File(['门店编码,页面值,导出后显示值\n0018,0018,18\n0007,0007,7\n'], '门店对照样本.csv', {
+      type: 'text/csv'
+    }),
+    new File(
+      [
+        '现场操作记录\n1. 打开月度门店明细。\n2. 导出文件并在表格软件中打开。\n3. 重新导入后提示未匹配到门店。'
+      ],
+      '现场操作记录.txt',
+      { type: 'text/plain' }
+    )
+  ])
+  const retry = sample.logs.find((e) => e.action === '退回研发')
+  if (retry)
+    attachMaterials(sample, retry, '测试组复验时保留的导入结果。', [
+      new File(['样本: 0018\n导入值: 18\n校验: 未匹配到门店\n'], '重新导入结果.log', {
+        type: 'text/plain'
+      })
+    ])
   return tickets
 }

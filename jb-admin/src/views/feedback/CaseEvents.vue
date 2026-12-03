@@ -43,6 +43,14 @@
         </div>
       </template>
       <p v-else>{{ entry.detail }}</p>
+      <el-button
+        v-if="entry.materialId"
+        text
+        size="small"
+        type="primary"
+        @click="$emit('material', entry.materialId)"
+        >查看关联材料</el-button
+      >
     </li>
   </ol>
   <p v-if="filterable && !rows.length" class="empty">当前筛选下没有处理记录。</p>
@@ -51,6 +59,7 @@
 import { computed, ref, watch } from 'vue'
 import { tierNames, type LogEntry, type Responsibility, type Tier } from './prototype'
 const props = defineProps<{ entries: LogEntry[]; filterable?: boolean }>()
+defineEmits<{ material: [id: string] }>()
 const orders: Tier[] = [1, 2, 3]
 const tier = ref<Tier | ''>(''),
   kind = ref('全部记录')
@@ -72,7 +81,7 @@ const rows = computed(() => {
       case '流程动作':
         return !!e.flow || e.action === '收件登记'
       case '指派与协作':
-        return ['内部备注', '归并候选问题', '人员指派'].includes(e.action)
+        return ['内部备注', '归并候选问题', '人员指派', '补充反馈材料'].includes(e.action)
       default:
         return true
     }

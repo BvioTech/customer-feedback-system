@@ -35,6 +35,12 @@ async function verify() {
       direction: 'escalate', sourceTier: 1, targetTier: 2, sourceStage: 'intake', targetStage: 'business', targetDeptId: actor.deptId, targetDeptName: '业务组',
       targetJob: '运营', gradeRule: '不限', analysis: '已核对日期', reason: '需复核原始数据', expectedOutcome: '复核日期', initiatedBy: actor,
       dueAt: now, status: 'pending', version: 1 });
+    const messages = db.collection('ticket_messages');
+    const evidence = record({ ticketId, author: actor, kind: 'evidence', eventId: new ObjectId(), tier: 3, stage: 'testing' });
+    await messages.insertOne({ ...evidence, attachmentIds: [new ObjectId(), new ObjectId()] });
+    await messages.insertOne({ ...evidence, body: '复验发现另一个受影响的门店' });
+    await assert.rejects(messages.insertOne({ ...evidence, attachmentIds: [] }), { code: 121 });
+    await assert.rejects(messages.insertOne(record({ ticketId, author: actor, kind: 'internal_note' })), { code: 121 });
     const handoffs = db.collection('handoffs');
     await assert.rejects(handoffs.insertOne({ ...handoff, targetTier: 3 }), { code: 121 });
     await assert.rejects(handoffs.insertOne({ ...handoff, sourceTier: 2, targetTier: 2 }), { code: 121 });

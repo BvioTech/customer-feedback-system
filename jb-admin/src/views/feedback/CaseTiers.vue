@@ -40,7 +40,7 @@
     </div>
     <div v-if="opened" class="level-events">
       <h4>{{ names[opened.tier] }} · 处置记录</h4>
-      <CaseEvents :entries="opened.events" />
+      <CaseEvents :entries="opened.events" @material="$emit('material', $event)" />
     </div>
   </section>
 </template>
@@ -49,6 +49,7 @@ import { computed, ref } from 'vue'
 import { currentTier, type Ticket, type Tier } from './prototype'
 import CaseEvents from './CaseEvents.vue'
 const props = defineProps<{ ticket: Ticket }>()
+defineEmits<{ material: [id: string] }>()
 const tiers: Tier[] = [1, 2, 3]
 const expanded = ref<Tier>()
 const names: Record<Tier, string> = {

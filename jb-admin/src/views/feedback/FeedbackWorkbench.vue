@@ -49,9 +49,12 @@
             </button>
           </div>
           <template v-if="tab === '事项概览'">
-            <CaseTiers :ticket="selected" />
+            <CaseTiers :ticket="selected" @material="showMaterial" />
             <h3>原始反馈</h3>
-            <blockquote>{{ selected.quote }}</blockquote>
+            <blockquote class="excerpt">{{ excerpt(selected.quote, 240) }}</blockquote>
+            <el-button text type="primary" @click="showMaterial()"
+              >查看完整反馈与材料（{{ fileCount(selected) }} 份附件）</el-button
+            >
             <p v-if="linkedGroup">
               关联问题　{{ linkedGroup.id }} · {{ linkedGroup.title }}（{{
                 linkedGroup.ids.join('、')
@@ -80,6 +83,7 @@
               <p>记录人　{{ selected.resolution.actor }}</p>
             </section>
           </template>
+          <CaseMaterials v-if="tab === '反馈与材料'" :ticket="selected" :focus-id="materialFocus" />
           <template v-if="tab === '内部协作'"
             ><h3>添加内部备注</h3>
             <form @submit.prevent="addNote">
@@ -92,18 +96,25 @@
               ><el-button native-type="submit">记录备注</el-button>
             </form></template
           >
-          <h3>
-            {{ tab === '事项概览' ? '最近动态' : tab === '内部协作' ? '协作记录' : '完整处理记录' }}
-          </h3>
-          <CaseEvents :entries="visibleLog" :filterable="tab === '流转历史'" />
-          <el-button
-            v-if="tab === '事项概览' && selected.logs.length > visibleLog.length"
-            text
-            type="primary"
-            @click="tab = '流转历史'"
-            >查看全部 {{ selected.logs.length }} 条记录</el-button
-          >
-          <el-empty v-if="!visibleLog.length" description="暂无协作记录" :image-size="44" />
+          <template v-if="tab !== '反馈与材料'"
+            ><h3>
+              {{
+                tab === '事项概览' ? '最近动态' : tab === '内部协作' ? '协作记录' : '完整处理记录'
+              }}
+            </h3>
+            <CaseEvents
+              :entries="visibleLog"
+              :filterable="tab === '流转历史'"
+              @material="showMaterial" />
+            <el-button
+              v-if="tab === '事项概览' && selected.logs.length > visibleLog.length"
+              text
+              type="primary"
+              @click="tab = '流转历史'"
+              >查看全部 {{ selected.logs.length }} 条记录</el-button
+            >
+            <el-empty v-if="!visibleLog.length" description="暂无协作记录" :image-size="44"
+          /></template>
         </section>
         <aside class="detail panel case-side">
           <h3>责任与指派</h3>
@@ -223,6 +234,7 @@
               <option>操作指导</option>
             </select></label
           >
+          <FilePicker v-model="draftFiles" />
         </template>
         <template v-else>
           <div class="form-grid">
@@ -241,8 +253,29 @@
           </div>
           <label>反馈标题<input v-model.trim="title" required maxlength="100" /></label
           ><label
-            >原始反馈<textarea v-model.trim="note" required rows="3" maxlength="1200"></textarea>
+            >原始反馈<textarea
+              v-model="note"
+              required
+              rows="6"
+              placeholder="保留客户原话、事件经过或原会话中的多段说明"
+            ></textarea>
           </label>
+          <details class="context-fields">
+            <summary>补充发生环境、影响与期望结果</summary>
+            <label
+              >发生环境与复现经过<textarea
+                v-model.trim="intakeContext.environment"
+                rows="3"
+              ></textarea>
+            </label>
+            <label
+              >实际影响<textarea v-model.trim="intakeContext.impact" rows="2"></textarea>
+            </label>
+            <label
+              >期望结果<textarea v-model.trim="intakeContext.expectation" rows="2"></textarea>
+            </label>
+          </details>
+          <FilePicker v-model="draftFiles" />
         </template>
         <div class="buttons footer">
           <el-button @click="dialog = false">取消</el-button
@@ -268,6 +301,9 @@ import DeskQueue from './DeskQueue.vue'
 import CaseProgress from './CaseProgress.vue'
 import CaseTiers from './CaseTiers.vue'
 import CaseEvents from './CaseEvents.vue'
+import CaseMaterials from './CaseMaterials.vue'
+import FilePicker from './FilePicker.vue'
+import { attachMaterials, blankContext, excerpt, fileCount } from './materials'
 import { assign, assignable, members } from './desk'
 import {
   applyAction,
@@ -301,9 +337,16 @@ const linkedGroup = computed(() =>
   session.groups.find((g) => selected.value && g.ids.includes(selected.value.id))
 )
 const assigned = computed(() => tickets.value.find((t) => t.id === assignmentId.value))
-const tabs = ['事项概览', '内部协作', '流转历史'],
-  tab = ref(tabs[0]),
+const tabs = ['事项概览', '反馈与材料', '内部协作', '流转历史'],
+  tab = ref(route.query.tab === 'materials' ? '反馈与材料' : tabs[0]),
   memo = ref('')
+const materialFocus = ref('')
+function showMaterial(id = '') {
+  materialFocus.value = id
+  tab.value = '反馈与材料'
+}
+const draftFiles = shallowRef<File[]>([]),
+  intakeContext = ref(blankContext())
 const visibleLog = computed(() => {
   const logs = [...(selected.value?.logs || [])].reverse()
   if (tab.value === '事项概览') return logs.slice(0, 3)
@@ -353,6 +396,8 @@ function backToSource() {
   router.push('/feedback/' + origin.value.key)
 }
 function openIntake() {
+  draftFiles.value = []
+  intakeContext.value = blankContext()
   mode.value = 'intake'
   title.value = ''
   note.value = ''
@@ -367,6 +412,7 @@ function openAssignment(id: string) {
   dialog.value = true
 }
 function openAction(a: Action) {
+  draftFiles.value = []
   activeAction.value = a
   mode.value = 'action'
   note.value = ''
@@ -425,6 +471,12 @@ function submit() {
       })
     )
       return
+    attachMaterials(
+      t,
+      t.logs[t.logs.length - 1],
+      draftFiles.value.length ? note.value : '',
+      draftFiles.value
+    )
     if (a.label === '登记发布') t.release = { version: version.value, scope: scope.value }
     if (a.label === '批准进入研发')
       t.task = {
@@ -435,6 +487,10 @@ function submit() {
     if (a.label === '确认解决')
       t.resolution = { category: category.value, evidence: note.value, actor: actor.value }
   } else {
+    if (!note.value.trim()) {
+      ElMessage.warning('请填写原始反馈')
+      return
+    }
     const t = makeTicket(
       'FB-' + (101 + tickets.value.length),
       title.value,
@@ -445,14 +501,31 @@ function submit() {
     t.owner = t.contactOwner =
       session.channels.find((c) => c.name === channel.value)?.owner || t.owner
     t.logs[0].actor = employee.username || '内部员工'
+    t.context = { ...intakeContext.value }
+    attachMaterials(t, t.logs[0], '', draftFiles.value)
     tickets.value.unshift(t)
     openTicket(t.id)
   }
   dialog.value = false
+  draftFiles.value = []
   ElMessage.success('已保存演练记录')
 }
 </script>
 <style scoped>
+.excerpt {
+  white-space: pre-wrap;
+}
+.context-fields {
+  margin: 10px 0;
+}
+.context-fields summary {
+  cursor: pointer;
+  color: var(--el-color-primary);
+  margin-bottom: 8px;
+}
+.tabs {
+  flex-wrap: wrap;
+}
 .bench {
   height: calc(100% - 42px);
   overflow: auto;

@@ -54,19 +54,19 @@ module.exports = {
 
   feedback_tickets: collection(['number', 'title', 'sourceMessageId', 'partNo', 'channelId', 'recordedBy', 'departmentId', 'status', 'nextAction', 'version'], {
     number: text, title: text, sourceMessageId: id, partNo: version, channelId: id, customerRef: text,
-    recordedBy: actor, productId: id, environment, impact: text, ownerId: id, departmentId: id,
+    recordedBy: actor, productId: id, environment, reproduction: text, impact: text, expectedResult: text, ownerId: id, departmentId: id,
     status: choice('received', 'triage', 'awaiting_info', 'tracking', 'verifying', 'closed', 'archived'),
     nextAction: text, dueAt: date, version,
   }, [unique({ number: 1 }), unique({ sourceMessageId: 1, partNo: 1 }),
     idx({ departmentId: 1, status: 1, dueAt: 1 }), idx({ customerRef: 1, createdAt: -1 })]),
 
-  ticket_messages: collection(['ticketId', 'kind', 'author', 'body'], {
-    ticketId: id, kind: choice('channel_contact', 'internal_note'), author: actor, sourceMessageId: id,
-    body: text, attachmentIds: list(id),
+  ticket_messages: collection(['ticketId', 'kind', 'author'], {
+    ticketId: id, kind: choice('channel_contact', 'internal_note', 'evidence'), author: actor, sourceMessageId: id,
+    body: text, attachmentIds: list(id), eventId: id, tier: choice(1, 2, 3), stage: text,
   }, [idx({ ticketId: 1, createdAt: 1, _id: 1 })]),
 
   evidence_files: collection(['subjectType', 'subjectId', 'storageKey', 'size', 'status'], {
-    subjectType, subjectId: id, storageKey: text, size: count, contentType: text,
+    subjectType, subjectId: id, storageKey: text, originalName: text, size: count, contentType: text,
     status: choice('pending', 'linked', 'expired'), purpose: text, uploadedBy: actor,
   }, [unique({ storageKey: 1 }), idx({ subjectType: 1, subjectId: 1 })]),
 
@@ -141,6 +141,16 @@ module.exports = {
 };
 
 // Conditional fields are validated even when records are written outside Mongoose.
+module.exports.ticket_messages.validator.$jsonSchema.anyOf = [
+  { properties: { kind: choice('channel_contact', 'internal_note') }, required: ['body'] },
+  {
+    properties: { kind: choice('evidence') }, required: ['eventId', 'tier', 'stage'],
+    anyOf: [
+      { required: ['body'] },
+      { required: ['attachmentIds'], properties: { attachmentIds: { minItems: 1 } } },
+    ],
+  },
+];
 // Technical consultation, assessment and acceptance can all be within tier 2.
 module.exports.handoffs.validator.$or = [
   { direction: 'escalate', sourceTier: 1, targetTier: 2 },

@@ -116,6 +116,7 @@ import { computed, ref, watch } from 'vue'
 import { staff, dueText } from './desk'
 import { currentTier, eventTime, tierNames, type Ticket } from './prototype'
 import { useFeedbackSession } from './session'
+import { excerpt } from './materials'
 import { useUserStore } from '@/stores/user'
 import { feedbackPages, type FeedbackPage } from './pages'
 type Section = Exclude<FeedbackPage, 'settings' | 'reports' | 'workbench'>
@@ -234,7 +235,7 @@ type Column = { label: string; value: (t: Ticket) => string }
 const stage: Column = { label: '处理阶段', value: (t) => t.stage }
 const cols: Record<Section, Column[]> = {
   inbox: [
-    { label: '渠道原话', value: (t) => t.quote },
+    { label: '渠道原话', value: (t) => excerpt(t.quote, 90) },
     { label: '渠道跟进人', value: (t) => t.contactOwner },
     stage
   ],
