@@ -1,6 +1,8 @@
 import { attachMaterials } from './materials'
 import {
   applyAction,
+  markTag,
+  changeUrgency,
   availableActions,
   makeTicket,
   currentTier,
@@ -195,6 +197,10 @@ export function seedTickets() {
     actor: '林悦'
   }
   // Spread the sample history over a shift so individual rounds can be read chronologically.
+  markTag(tickets[0], '账单对账', '林悦')
+  markTag(tickets[0], '账单对账', '张宁')
+  markTag(tickets[7], '数据导出', '陈禾')
+  changeUrgency(tickets[7], 'urgent', '陈禾', '门店需要在本次对账前取得明细。')
   const now = Date.now()
   for (const [index, ticket] of tickets.entries()) {
     const lastUpdate = now - (8 + index) * 60_000

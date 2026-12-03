@@ -151,6 +151,8 @@ function searchTickets() {
   session.search = query.value
   session.view = '全部工单'
   session.priority = '全部优先级'
+  session.urgencyFilter = ''
+  session.tagFilter = ''
   session.timeScope = '全部时限'
   go('workbench')
 }

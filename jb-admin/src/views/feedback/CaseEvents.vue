@@ -32,6 +32,7 @@
             <option>流程动作</option>
             <option>退回与重开</option>
             <option>指派与协作</option>
+            <option>标签与紧急程度</option>
           </select></label
         >
       </div>
@@ -122,6 +123,8 @@ const rows = computed(() => {
         return !!e.flow || e.action === '收件登记'
       case '指派与协作':
         return ['内部备注', '归并候选问题', '人员指派', '补充反馈材料'].includes(e.action)
+      case '标签与紧急程度':
+        return ['添加分类标签', '撤回分类标签', '调整紧急程度'].includes(e.action)
       default:
         return true
     }

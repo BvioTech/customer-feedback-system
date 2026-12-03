@@ -31,6 +31,8 @@ const scope = object(['platforms'], {
 const outcome = choice('approved', 'needs_evidence', 'deferred', 'declined', 'business');
 const workType = choice('defect', 'improvement');
 const priority = choice('low', 'normal', 'high');
+const urgency = choice('unassessed', 'routine', 'urgent', 'critical');
+const tagName = { ...text, maxLength: 32 };
 const ticketStatus = choice('received', 'triage', 'awaiting_info', 'tracking', 'verifying', 'closed', 'archived');
 const stagesByTier = [
   ['intake', 'follow_up', 'closed', 'archived'],
@@ -38,8 +40,8 @@ const stagesByTier = [
   ['development', 'testing', 'release'],
 ];
 const stage = choice(...stagesByTier.flat());
-const ticketState = object(['status', 'currentStage', 'priority', 'contactOwnerId', 'contactOwnerName', 'departmentId', 'departmentName'], {
-  status: ticketStatus, currentStage: stage, priority, contactOwnerId: id, contactOwnerName: text,
+const ticketState = object(['status', 'currentStage', 'priority', 'urgency', 'contactOwnerId', 'contactOwnerName', 'departmentId', 'departmentName'], {
+  status: ticketStatus, currentStage: stage, priority, urgency, contactOwnerId: id, contactOwnerName: text,
   departmentId: id, departmentName: text, ownerId: id, ownerName: text, deliveryId: id,
 });
 ticketState.dependencies = { ownerId: ['ownerName'], ownerName: ['ownerId'] };
@@ -65,16 +67,24 @@ module.exports = {
     senderRef: text, rawText: text, occurredAt: date, receivedAt: date, attachmentIds: list(id), recordedBy: actor,
   }, [unique({ channelId: 1, sourceEventId: 1 }), idx({ channelId: 1, threadRef: 1, occurredAt: 1 })]),
 
-  feedback_tickets: collection(['number', 'title', 'sourceMessageId', 'partNo', 'channelId', 'recordedBy', 'contactOwnerId', 'priority', 'currentStage', 'departmentId', 'status', 'nextAction', 'version'], {
+  feedback_tags: collection(['name', 'normalizedName', 'createdBy'], {
+    name: tagName, normalizedName: text, createdBy: staff,
+  }, [unique({ normalizedName: 1 })]),
+
+  ticket_tag_marks: collection(['ticketId', 'tagId', 'markedBy'], {
+    ticketId: id, tagId: id, markedBy: staff,
+  }, [unique({ ticketId: 1, tagId: 1, 'markedBy.personId': 1 }), idx({ tagId: 1, ticketId: 1 })]),
+
+  feedback_tickets: collection(['number', 'title', 'sourceMessageId', 'partNo', 'channelId', 'recordedBy', 'contactOwnerId', 'priority', 'urgency', 'currentStage', 'departmentId', 'status', 'nextAction', 'version'], {
     number: text, title: text, sourceMessageId: id, partNo: version, channelId: id, customerRef: text,
     recordedBy: actor, productId: id, environment, reproduction: text, impact: text, expectedResult: text, ownerId: id, departmentId: id,
-    status: ticketStatus, currentStage: stage, priority, contactOwnerId: id, deliveryId: id,
+    status: ticketStatus, currentStage: stage, priority, urgency, contactOwnerId: id, deliveryId: id,
     classification: choice('complaint', 'defect', 'inquiry', 'suggestion'),
     nextAction: text, dueAt: date, version,
   }, [unique({ number: 1 }), unique({ sourceMessageId: 1, partNo: 1 }),
     idx({ departmentId: 1, status: 1, dueAt: 1 }), idx({ customerRef: 1, createdAt: -1 }),
     idx({ ownerId: 1, status: 1, dueAt: 1 }), idx({ contactOwnerId: 1, status: 1, dueAt: 1 }),
-    idx({ currentStage: 1, priority: 1, dueAt: 1 })]),
+    idx({ currentStage: 1, priority: 1, dueAt: 1 }), idx({ urgency: 1, status: 1, dueAt: 1 })]),
 
   ticket_messages: collection(['ticketId', 'kind', 'author'], {
     ticketId: id, kind: choice('channel_contact', 'internal_note', 'evidence'), author: actor, sourceMessageId: id,
@@ -144,7 +154,7 @@ module.exports = {
   workflow_events: collection(['subjectType', 'subjectId', 'seq', 'action', 'actorSnapshot', 'reason', 'correlationId', 'occurredAt'], {
     subjectType, subjectId: id, seq: version, action: text, actorSnapshot: actor, prevStatus: text, nextStatus: text,
     reason: text, evidenceIds: list(id), correlationId: text, occurredAt: date, correctsEventId: id,
-    beforeTicket: ticketState, afterTicket: ticketState, handoffId: id, deliveryId: id,
+    beforeTicket: ticketState, afterTicket: ticketState, handoffId: id, deliveryId: id, tagId: id, tagName,
   }, [unique({ subjectType: 1, subjectId: 1, seq: 1 }), idx({ correlationId: 1, occurredAt: 1 })]),
 
   command_receipts: collection(['principalKey', 'actionScope', 'key', 'bodyHash', 'resultRef', 'expiresAt'], {
@@ -177,6 +187,16 @@ module.exports.workflow_events.validator.$or = [
   { subjectType: { $ne: 'ticket' } },
   { subjectType: 'ticket', action: 'ticket_created', afterTicket: { $exists: true } },
   { subjectType: 'ticket', action: { $ne: 'ticket_created' }, beforeTicket: { $exists: true }, afterTicket: { $exists: true } },
+];
+module.exports.workflow_events.validator.$and = [
+  { $or: [
+    { action: { $nin: ['add_tag', 'remove_tag'] } },
+    { subjectType: 'ticket', tagId: { $exists: true }, tagName: { $exists: true }, 'actorSnapshot.personId': { $exists: true } },
+  ] },
+  { $or: [
+    { action: { $ne: 'set_urgency' } },
+    { subjectType: 'ticket', 'actorSnapshot.personId': { $exists: true }, $expr: { $ne: ['$beforeTicket.urgency', '$afterTicket.urgency'] } },
+  ] },
 ];
 module.exports.ticket_messages.validator.$jsonSchema.anyOf = [
   { properties: { kind: choice('channel_contact', 'internal_note') }, required: ['body'] },

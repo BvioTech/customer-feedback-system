@@ -37,12 +37,36 @@
           <option>两小时内到期</option>
         </select>
       </div>
+      <details class="label-filter">
+        <summary>
+          按标签筛选<span v-if="tagFilter || urgencyFilter">
+            ·
+            {{
+              [activeTagName, urgencyFilter && urgencyNames[urgencyFilter]]
+                .filter(Boolean)
+                .join(' / ')
+            }}</span
+          >
+        </summary>
+        <div class="toolbar">
+          <select v-model="tagFilter" aria-label="分类标签筛选">
+            <option value="">全部分类标签</option>
+            <option v-for="tag in tagOptions" :key="tag.key" :value="tag.key">
+              {{ tag.name }}
+            </option>
+          </select>
+          <select v-model="urgencyFilter" aria-label="紧急程度筛选">
+            <option value="">全部紧急程度</option>
+            <option v-for="(name, key) in urgencyNames" :key="key" :value="key">{{ name }}</option>
+          </select>
+        </div>
+      </details>
       <div class="scroll">
         <table>
           <thead>
             <tr>
               <th>反馈事项</th>
-              <th>优先级</th>
+              <th>紧急程度 / 优先级</th>
               <th>责任层级 / 阶段</th>
               <th>处理组 / 经办人</th>
               <th>最近处置</th>
@@ -56,6 +80,14 @@
                   <strong>{{ t.title }}</strong
                   ><span>{{ t.id }}　·　{{ t.source }}</span>
                 </button>
+                <small v-if="t.tags.length"
+                  >{{
+                    t.tags
+                      .slice(0, 3)
+                      .map((tag) => tag.name)
+                      .join(' · ')
+                  }}<template v-if="t.tags.length > 3"> 等 {{ t.tags.length }} 个</template></small
+                >
                 <button
                   v-if="fileCount(t)"
                   class="person"
@@ -65,8 +97,9 @@
                 </button>
               </td>
               <td>
+                <span class="urgency" :data-level="t.urgency">{{ urgencyNames[t.urgency] }}</span>
                 <span class="priority" :class="{ high: t.priority === '高' }"
-                  ><i></i>{{ t.priority }}</span
+                  ><i></i>{{ t.priority }}优先级</span
                 >
               </td>
               <td>
@@ -107,7 +140,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ArrowDown, Plus, Search } from '@element-plus/icons-vue'
-import { currentTier, tierNames, type Ticket } from './prototype'
+import { currentTier, urgencyNames, tierNames, type Ticket } from './prototype'
 import { latest } from './queueFacts'
 import { fileCount } from './materials'
 import { dueText, dueTime, inView, views } from './desk'
@@ -119,7 +152,11 @@ defineEmits<{
   assign: [id: string]
   intake: []
 }>()
-const { view, search, priority, sort, timeScope } = storeToRefs(useFeedbackSession())
+const { view, search, priority, sort, timeScope, tagFilter, urgencyFilter, tagOptions } =
+  storeToRefs(useFeedbackSession())
+const activeTagName = computed(
+  () => tagOptions.value.find((tag) => tag.key === tagFilter.value)?.name || tagFilter.value
+)
 const now = ref(Date.now())
 let timer: ReturnType<typeof setInterval>
 onMounted(() => {
@@ -132,6 +169,8 @@ const rows = computed(() => {
     .filter(
       (t) =>
         inView(t, view.value) &&
+        (!urgencyFilter.value || t.urgency === urgencyFilter.value) &&
+        (!tagFilter.value || t.tags.some((tag) => tag.key === tagFilter.value)) &&
         (timeScope.value === '全部时限' ||
           (t.stage !== '已结案' &&
             (timeScope.value === '已超时'
@@ -153,6 +192,27 @@ const rows = computed(() => {
 })
 </script>
 <style scoped>
+.label-filter {
+  margin: 0 22px 10px;
+  font-size: 13px;
+}
+.label-filter summary {
+  cursor: pointer;
+  color: var(--el-color-primary);
+}
+.urgency {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 13px;
+}
+.urgency[data-level='urgent'] {
+  color: var(--el-color-warning);
+  font-weight: 600;
+}
+.urgency[data-level='critical'] {
+  color: var(--el-color-danger);
+  font-weight: 600;
+}
 .board {
   background: var(--el-bg-color);
   border: 1px solid var(--el-border-color-light);

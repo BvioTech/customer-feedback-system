@@ -13,6 +13,21 @@ export type Stage =
   | '已结案'
 export type Destination = '业务分流' | '专项核实'
 export type Tier = 1 | 2 | 3
+export const urgencyNames = {
+  unassessed: '待判断',
+  routine: '常规',
+  urgent: '紧急',
+  critical: '非常紧急'
+} as const
+export type Urgency = keyof typeof urgencyNames
+export interface TicketTag {
+  name: string
+  key: string
+  authors: string[]
+}
+export function tagKey(name: string) {
+  return name.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLowerCase()
+}
 export const tierNames: Record<Tier, string> = { 1: '一级初筛', 2: '二级分析评估', 3: '三级研发' }
 const stageTier: Record<Exclude<Stage, '待接单'>, Tier> = {
   一线初筛: 1,
@@ -63,6 +78,8 @@ export interface Ticket {
   materials?: MaterialBatch[]
   id: string
   priority: '高' | '中' | '低'
+  urgency: Urgency
+  tags: TicketTag[]
   contactOwner: string
   deadline: number
   task?: { id: string; criteria: string; approvedBy: string }
@@ -92,6 +109,55 @@ export interface Action {
   next: Stage
   prompt: string
   assignee?: string
+}
+export function markTag(ticket: Ticket, name: string, actor: string) {
+  const display = name.normalize('NFKC').trim().replace(/\s+/gu, ' ')
+  const key = tagKey(display)
+  if (!key || display.length > 32) return '请输入 1 至 32 个字的标签'
+  if (
+    Object.values(urgencyNames).some((label) => label === display) ||
+    Object.keys(urgencyNames).includes(key)
+  )
+    return '请用紧急程度字段记录这个等级'
+  let tag = ticket.tags.find((item) => item.key === key)
+  if (tag?.authors.includes(actor)) return '你已经标记过这个标签'
+  if (!tag) {
+    tag = { name: display, key, authors: [] }
+    ticket.tags.push(tag)
+  }
+  tag.authors.push(actor)
+  ticket.logs.push({
+    action: '添加分类标签',
+    actor,
+    at: eventTime(),
+    tier: currentTier(ticket),
+    detail: '标记为「' + tag.name + '」'
+  })
+}
+export function withdrawTag(ticket: Ticket, key: string, actor: string) {
+  const tag = ticket.tags.find((item) => item.key === key)
+  if (!tag?.authors.includes(actor)) return
+  tag.authors = tag.authors.filter((name) => name !== actor)
+  if (!tag.authors.length) ticket.tags = ticket.tags.filter((item) => item.key !== key)
+  ticket.logs.push({
+    action: '撤回分类标签',
+    actor,
+    at: eventTime(),
+    tier: currentTier(ticket),
+    detail: '撤回自己对「' + tag.name + '」的标记'
+  })
+}
+export function changeUrgency(ticket: Ticket, next: Urgency, actor: string, reason: string) {
+  if (ticket.urgency === next || !reason.trim()) return
+  const previous = ticket.urgency
+  ticket.urgency = next
+  ticket.logs.push({
+    action: '调整紧急程度',
+    actor,
+    at: eventTime(),
+    tier: currentTier(ticket),
+    detail: urgencyNames[previous] + ' → ' + urgencyNames[next] + '。' + reason.trim()
+  })
 }
 const actions: Record<Stage, Action[]> = {
   一线初筛: [
@@ -143,6 +209,8 @@ export function makeTicket(id: string, title: string, source: string, quote: str
   return {
     id,
     priority: '中',
+    urgency: 'unassessed',
+    tags: [],
     contactOwner: '林悦',
     deadline: Date.now() + 4 * 3600000,
     title,

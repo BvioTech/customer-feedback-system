@@ -38,6 +38,7 @@
           ><el-tag>{{ selected.stage }}</el-tag>
         </div>
         <h2>{{ selected.title }}</h2>
+        <TicketLabels :key="selected.id" :ticket="selected" />
       </div>
       <CaseProgress :ticket="selected" />
       <div class="case-columns">
@@ -259,6 +260,13 @@
               placeholder="保留客户原话、事件经过或原会话中的多段说明"
             ></textarea>
           </label>
+          <label
+            >紧急程度<select v-model="newUrgency" aria-label="紧急程度">
+              <option v-for="(label, key) in urgencyNames" :key="key" :value="key">
+                {{ label }}
+              </option>
+            </select></label
+          >
           <details class="context-fields">
             <summary>补充发生环境、影响与期望结果</summary>
             <label
@@ -301,6 +309,7 @@ import CaseProgress from './CaseProgress.vue'
 import CaseTiers from './CaseTiers.vue'
 import CaseEvents from './CaseEvents.vue'
 import CaseMaterials from './CaseMaterials.vue'
+import TicketLabels from './TicketLabels.vue'
 import FilePicker from './FilePicker.vue'
 import { attachMaterials, blankContext, excerpt, fileCount } from './materials'
 import { assign, assignable, members } from './desk'
@@ -311,6 +320,8 @@ import {
   eventTime,
   makeTicket,
   tierNames,
+  urgencyNames,
+  type Urgency,
   type Action,
   type Ticket
 } from './prototype'
@@ -348,6 +359,7 @@ const tabs = ['事项概览', '反馈与材料', '内部协作', '流转历史']
   ),
   memo = ref('')
 const materialFocus = ref('')
+const newUrgency = ref<Urgency>('unassessed')
 const historyViews = ['按时间看经过', '按层级看处置'] as const
 const historyView = ref<(typeof historyViews)[number]>('按时间看经过')
 function showMaterial(id = '') {
@@ -427,6 +439,7 @@ function openIntake() {
   title.value = ''
   note.value = ''
   newPriority.value = '中'
+  newUrgency.value = 'unassessed'
   channel.value = sources.value[0]
   dialog.value = true
 }
@@ -526,6 +539,8 @@ function submit() {
       note.value
     )
     t.priority = newPriority.value
+    t.urgency = newUrgency.value
+    t.logs[0].detail += ' · 紧急程度：' + urgencyNames[t.urgency]
     t.owner = t.contactOwner =
       session.channels.find((c) => c.name === channel.value)?.owner || t.owner
     t.logs[0].actor = employee.username || '内部员工'

@@ -27,11 +27,24 @@ async function verify() {
     const contact = { ...actor, personId: new ObjectId(), displayName: '原渠道坐席', deptId: new ObjectId(), deptName: '渠道组', job: '坐席' };
     const ticket = record({ number: 'FB-101', title: '退款日期错位', sourceMessageId: source.insertedId, partNo: 1,
       recordedBy: actor, contactOwnerId: contact.personId, ownerId: contact.personId, departmentId: contact.deptId, channelId,
-      currentStage: 'intake', priority: 'normal', status: 'triage', version: 1, nextAction: '升级业务核实' });
+      currentStage: 'intake', priority: 'normal', urgency: 'unassessed', status: 'triage', version: 1, nextAction: '升级业务核实' });
     const { insertedId: ticketId } = await db.collection('feedback_tickets').insertOne({ ...ticket });
     await assert.rejects(db.collection('feedback_tickets').insertOne({ ...ticket, number: 'FB-102' }), { code: 11000 });
     await assert.rejects(db.collection('feedback_tickets').insertOne({ ...ticket, status: 'unknown' }), { code: 121 });
     const tickets = db.collection('feedback_tickets');
+    await assert.rejects(tickets.updateOne({ _id: ticketId }, { $unset: { urgency: '' } }), { code: 121 });
+    await assert.rejects(tickets.updateOne({ _id: ticketId }, { $set: { urgency: 'high' } }), { code: 121 });
+    const tags = db.collection('feedback_tags');
+    const tag = record({ name: '导出', normalizedName: '导出', createdBy: actor });
+    const { insertedId: tagId } = await tags.insertOne({ ...tag });
+    await assert.rejects(tags.insertOne({ ...tag }), { code: 11000 });
+    const marks = db.collection('ticket_tag_marks');
+    const mark = record({ ticketId, tagId, markedBy: actor });
+    await marks.insertOne({ ...mark });
+    await marks.insertOne({ ...mark, markedBy: contact });
+    await assert.rejects(marks.insertOne({ ...mark }), { code: 11000 });
+    await marks.deleteOne({ ticketId, tagId, 'markedBy.personId': actor.personId });
+    assert.equal(await marks.countDocuments({ ticketId, tagId, 'markedBy.personId': contact.personId }), 1);
     await assert.rejects(tickets.updateOne({ _id: ticketId }, { $unset: { contactOwnerId: '' } }), { code: 121 });
     await assert.rejects(tickets.updateOne({ _id: ticketId }, { $unset: { priority: '' } }), { code: 121 });
     await assert.rejects(tickets.updateOne({ _id: ticketId }, { $set: { priority: 'urgent' } }), { code: 121 });
@@ -88,7 +101,7 @@ async function verify() {
     });
     assert.equal(accepted.modifiedCount, 1);
     assert.ok((await tickets.findOne({ _id: ticketId })).contactOwnerId.equals(contact.personId));
-    const state = { status: 'triage', currentStage: 'business', priority: 'normal', contactOwnerId: contact.personId,
+    const state = { status: 'triage', currentStage: 'business', priority: 'normal', urgency: 'unassessed', contactOwnerId: contact.personId,
       contactOwnerName: contact.displayName, departmentId: winner.deptId, departmentName: winner.deptName,
       ownerId: winner.personId, ownerName: winner.displayName };
     const events = db.collection('workflow_events');
@@ -96,6 +109,9 @@ async function verify() {
       reason: '即将截止月结', correlationId: randomUUID(), occurredAt: now, beforeTicket: state });
     await assert.rejects(events.insertOne({ ...event }), { code: 121 });
     const afterTicket = { ...state, priority: 'high' };
+    await assert.rejects(events.insertOne({ ...event, action: 'add_tag', afterTicket: state }), { code: 121 });
+    await assert.rejects(events.insertOne({ ...event, action: 'set_urgency', afterTicket: state }), { code: 121 });
+    await events.insertOne({ ...event, seq: 3, action: 'set_urgency', afterTicket: { ...state, urgency: 'critical' } });
     const change = () => tickets.updateOne({ _id: ticketId, version: 2 }, { $set: { priority: 'high' }, $inc: { version: 1 } });
     assert.equal((await change()).modifiedCount, 1);
     assert.equal((await change()).modifiedCount, 0);
@@ -144,7 +160,7 @@ async function verify() {
     });
     assert.equal(reopened.modifiedCount, 1);
     assert.equal((await deliveries.findOne({ _id: confirmed.insertedId })).status, 'confirmed');
-    console.log(Object.keys(collections).length + ' collections verified; intake, ownership, priority, audit, handoff, approval and delivery checks passed.');
+    console.log(Object.keys(collections).length + ' collections verified; intake, ownership, priority, tags, urgency, audit, handoff, approval and delivery checks passed.');
   } finally {
     try { await db.dropDatabase(); } finally { await client.close(); }
   }
