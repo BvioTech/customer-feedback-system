@@ -1,7 +1,7 @@
 import { feedbackPages } from '@/views/feedback/pages'
 import { markRaw, type Component } from 'vue'
 import { List, Tickets, MessageBox, Connection, Stamp, SetUp, Promotion, Finished, DataAnalysis, Setting } from '@element-plus/icons-vue'
-const feedbackIcons = { workbench: List, work: Tickets, inbox: MessageBox, triage: Connection, reviews: Stamp, tasks: SetUp, releases: Promotion, deliveries: Finished, reports: DataAnalysis, management: Setting, settings: Setting }
+export const feedbackIcons = { workbench: List, work: Tickets, inbox: MessageBox, triage: Connection, reviews: Stamp, tasks: SetUp, releases: Promotion, deliveries: Finished, reports: DataAnalysis, management: Setting, settings: Setting }
 export const menu: Array<MenuItem> = [
   {
     title: '首页',

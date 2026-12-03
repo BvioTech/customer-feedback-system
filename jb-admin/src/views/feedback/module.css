@@ -304,3 +304,218 @@ td:last-child {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+/* Shared surfaces for stage queues, their filters and their primary records. */
+.module.process-page {
+  border: 0;
+  background: transparent;
+  overflow: visible;
+}
+.work-surface {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: var(--panel-radius);
+  background: var(--el-bg-color);
+  box-shadow: var(--surface-shadow);
+}
+.process-page .filters {
+  gap: 8px;
+  padding: 16px 20px;
+}
+.filters button {
+  border-radius: 7px;
+  font-weight: 550;
+}
+.filters button small {
+  margin-left: 3px;
+}
+.process-page .filters label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.work-surface th {
+  font-weight: 600;
+  font-size: 12px;
+}
+.work-surface td {
+  vertical-align: top;
+  line-height: 1.6;
+}
+.work-surface tbody tr:hover {
+  background: var(--el-fill-color-lighter);
+}
+.case-table td:first-child > button:first-child {
+  color: var(--el-text-color-primary);
+  font-weight: 600;
+  line-height: 1.5;
+}
+.case-table td:first-child > button:first-child:hover {
+  color: var(--el-color-primary);
+}
+.stage-label {
+  display: inline-block;
+  border-radius: 5px;
+  padding: 2px 7px;
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  font-size: 12px;
+}
+.overdue {
+  color: var(--status-danger);
+}
+[data-page='triage'] .summary {
+  border-inline-start: 3px solid var(--el-color-primary);
+  padding: 16px;
+}
+[data-page='triage'] .group-list {
+  padding: 18px 20px 0;
+}
+[data-page='triage'] .summary > strong {
+  font-weight: 650;
+}
+[data-page='tasks'] .lanes {
+  padding: 0 16px 18px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
+}
+[data-page='tasks'] .lanes section {
+  min-width: 0;
+  border: 0;
+  border-top: 3px solid var(--el-color-info);
+  border-radius: 7px;
+  background: var(--el-fill-color-lighter);
+}
+[data-page='tasks'] .lanes section:nth-child(2) {
+  border-color: var(--el-color-warning);
+}
+[data-page='tasks'] .lanes section:nth-child(3) {
+  border-color: var(--el-color-primary);
+}
+[data-page='tasks'] .lanes section:nth-child(4) {
+  border-color: var(--el-color-success);
+}
+.lanes h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 650;
+}
+.lanes h3 small {
+  margin: 0;
+  border-radius: 5px;
+  padding: 1px 7px;
+  background: var(--el-bg-color);
+  font-variant-numeric: tabular-nums;
+}
+.task {
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.task strong {
+  font-weight: 600;
+  line-height: 1.5;
+}
+.process-page .stat-grid {
+  gap: 12px;
+  padding: 18px;
+}
+.metric {
+  border-radius: 10px;
+  gap: 4px;
+}
+.metric strong {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  font-size: 28px;
+}
+.metric[aria-pressed='true'] {
+  border-color: var(--el-color-primary);
+}
+.flow-table td {
+  padding-block: 20px;
+}
+.flow-step {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 600;
+}
+.flow-step::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--el-color-primary);
+  background: var(--el-bg-color);
+  border-radius: 50%;
+  flex: none;
+}
+.flow-table tbody tr:not(:last-child) td:first-child {
+  background: linear-gradient(var(--el-border-color), var(--el-border-color)) 21px calc(50% + 7px) /
+    2px 100% no-repeat;
+}
+.relay li.here {
+  background: var(--el-color-primary-light-9);
+}
+@media (max-width: 1020px) {
+  [data-page='tasks'] .lanes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  [data-page='tasks'] .lanes {
+    grid-template-columns: 1fr;
+  }
+  .process-page .case-table,
+  .process-page .flow-table {
+    display: block;
+    min-width: 0;
+  }
+  .case-table thead,
+  .flow-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .case-table tbody,
+  .flow-table tbody {
+    display: block;
+  }
+  .case-table tr,
+  .flow-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    padding: 13px 14px;
+    border-top: 1px solid var(--el-border-color-light);
+  }
+  .case-table td,
+  .flow-table td {
+    display: block;
+    border: none;
+    min-width: 0;
+    padding: 0;
+    overflow-wrap: anywhere;
+  }
+  td[data-label]::before {
+    content: attr(data-label);
+    display: inline-block;
+    margin-right: 8px;
+    color: var(--el-text-color-secondary);
+    font-size: 12px;
+  }
+  .flow-table tbody tr:not(:last-child) td:first-child {
+    background: none;
+  }
+  .case-table td:last-child {
+    justify-self: start;
+    margin-top: 4px;
+  }
+  .process-page .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

@@ -1,113 +1,116 @@
 <template>
-  <section class="module" :aria-label="feedbackPage(page).title">
-    <header>
-      <div>
-        <h2>{{ feedbackPage(page).title }}</h2>
-        <p>
-          {{
-            page === 'reports'
-              ? '指标按当前演练工单计算，选择指标可查看原单。'
-              : '按办理顺序查看每一步由谁负责、完成后交给谁。'
-          }}
-        </p>
-      </div>
-    </header>
-
-    <template v-if="page === 'reports'">
-      <div class="stat-grid">
-        <button
-          v-for="m in metrics"
-          :key="m.name"
-          class="metric"
-          :aria-pressed="metric === m.name"
-          @click="metric = m.name"
-        >
-          <span>{{ m.name }}</span
-          ><strong>{{ channelRows.filter(m.test).length }}</strong>
-        </button>
-      </div>
-      <section class="breakdown" aria-label="责任部门分布">
-        <div class="subhead">
-          <h3>{{ metric }} · 责任部门分布</h3>
-          <button v-if="reportTeam" class="link" @click="reportTeam = ''">清除部门筛选</button>
-        </div>
-        <div class="bars">
+  <section class="module process-page" :data-page="page" :aria-label="feedbackPage(page).title">
+    <PageHeading
+      :title="feedbackPage(page).title"
+      :icon="feedbackIcons[page]"
+      :description="
+        page === 'reports'
+          ? '选择指标或责任部门，查看对应的原始工单。'
+          : '查看每一步的责任团队、交接去向和回访路径。'
+      "
+    />
+    <div class="work-surface">
+      <template v-if="page === 'reports'">
+        <div class="stat-grid">
           <button
-            v-for="item in distribution"
-            :key="item.team"
-            :aria-pressed="reportTeam === item.team"
-            @click="reportTeam = reportTeam === item.team ? '' : item.team"
+            v-for="m in metrics"
+            :key="m.name"
+            class="metric"
+            :aria-pressed="metric === m.name"
+            @click="metric = m.name"
           >
-            <span>{{ item.team }}</span
-            ><i
-              ><em
-                :style="{ width: (100 * item.count) / (distribution[0]?.count || 1) + '%' }"
-              ></em></i
-            ><b>{{ item.count }}</b>
+            <span>{{ m.name }}</span
+            ><strong>{{ channelRows.filter(m.test).length }}</strong>
           </button>
         </div>
-      </section>
-      <div class="filters">
-        <strong>{{ metric }}</strong
-        ><label
-          >来源渠道
-          <select class="feedback-select" v-model="channel">
-            <option value="">全部渠道</option>
-            <option v-for="c in session.channels" :key="c.id" :value="c.id">{{ c.name }}</option>
-          </select></label
-        >
-      </div>
-      <div class="scroll">
-        <table>
+        <section class="breakdown" aria-label="责任部门分布">
+          <div class="subhead">
+            <h3>{{ metric }} · 责任部门分布</h3>
+            <button v-if="reportTeam" class="link" @click="reportTeam = ''">清除部门筛选</button>
+          </div>
+          <div class="bars">
+            <button
+              v-for="item in distribution"
+              :key="item.team"
+              :aria-pressed="reportTeam === item.team"
+              @click="reportTeam = reportTeam === item.team ? '' : item.team"
+            >
+              <span>{{ item.team }}</span
+              ><i
+                ><em
+                  :style="{ width: (100 * item.count) / (distribution[0]?.count || 1) + '%' }"
+                ></em></i
+              ><b>{{ item.count }}</b>
+            </button>
+          </div>
+        </section>
+        <div class="filters">
+          <strong>{{ metric }}</strong
+          ><label
+            >来源渠道
+            <select class="feedback-select" v-model="channel">
+              <option value="">全部渠道</option>
+              <option v-for="c in session.channels" :key="c.id" :value="c.id">{{ c.name }}</option>
+            </select></label
+          >
+        </div>
+        <div class="scroll">
+          <table class="case-table report-table">
+            <thead>
+              <tr>
+                <th>原始反馈</th>
+                <th>来源</th>
+                <th>责任层级</th>
+                <th>当前责任方 / 时限</th>
+                <th>处理结果</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="t in metricRows" :key="t.id">
+                <td>
+                  <button class="link" @click="$emit('open', t.id)">
+                    {{ t.id }} · {{ t.title }}
+                  </button>
+                </td>
+                <td data-label="来源">{{ t.source }}</td>
+                <td data-label="责任层级">{{ tierNames[currentTier(t)] }}</td>
+                <td data-label="当前责任方 / 时限">
+                  {{ ownerLabel(t) }}<small>{{ dueText(t, now) }}</small>
+                </td>
+                <td data-label="处理结果">{{ t.resolution?.category || t.stage }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <el-empty v-if="!metricRows.length" description="此范围内暂无工单" :image-size="48" />
+      </template>
+      <div v-else class="scroll">
+        <table class="flow-table" aria-label="固定办理流程">
           <thead>
             <tr>
-              <th>原始反馈</th>
-              <th>来源</th>
-              <th>责任层级</th>
-              <th>当前责任方 / 时限</th>
-              <th>处理结果</th>
+              <th>办理环节</th>
+              <th>责任团队</th>
+              <th>完成后</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="t in metricRows" :key="t.id">
+            <tr v-for="step in steps" :key="step[0]">
               <td>
-                <button class="link" @click="$emit('open', t.id)">
-                  {{ t.id }} · {{ t.title }}
-                </button>
+                <span class="flow-step">{{ step[0] }}</span>
               </td>
-              <td>{{ t.source }}</td>
-              <td>{{ tierNames[currentTier(t)] }}</td>
-              <td>
-                {{ ownerLabel(t) }}<small>{{ dueText(t, now) }}</small>
-              </td>
-              <td>{{ t.resolution?.category || t.stage }}</td>
+              <td data-label="责任团队">{{ step[1] }}</td>
+              <td data-label="完成后">{{ step[2] }}</td>
             </tr>
           </tbody>
         </table>
       </div>
-      <el-empty v-if="!metricRows.length" description="此范围内暂无工单" :image-size="48" />
-    </template>
-    <div v-else class="scroll">
-      <table aria-label="固定办理流程">
-        <thead>
-          <tr>
-            <th>办理环节</th>
-            <th>责任团队</th>
-            <th>完成后</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="step in steps" :key="step[0]">
-            <td>{{ step[0] }}</td>
-            <td>{{ step[1] }}</td>
-            <td>{{ step[2] }}</td>
-          </tr>
-        </tbody>
-      </table>
     </div>
   </section>
 </template>
 <script setup lang="ts">
+import PageHeading from '@/components/PageHeading.vue'
+import { feedbackIcons } from '@/menu'
+
 import { feedbackPage } from './pages'
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useFeedbackSession } from './session'

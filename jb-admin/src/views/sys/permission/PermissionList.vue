@@ -1,7 +1,7 @@
 <template>
-  <div class="view permission-list">
-    <div class="card">
-      <div class="card-title">{{ title }}</div>
+  <div class="system-page view permission-list">
+    <PageHeading title="权限管理" :icon="KeyIcon" description="查看接口访问级别与员工授权。" />
+    <div class="card system-surface">
 
       <el-alert type="info" :closable="false" show-icon class="tip">
         <template #title>
@@ -24,6 +24,9 @@
 </template>
 
 <script setup lang="ts">
+import PageHeading from '@/components/PageHeading.vue'
+import { Key as KeyIcon } from '@element-plus/icons-vue'
+
 import { ref, onMounted } from 'vue'
 import { usePageStore } from '@/stores/page'
 import { useFs } from '@fast-crud/fast-crud'

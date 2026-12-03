@@ -1,10 +1,6 @@
 <template>
-  <section class="module" :aria-label="pageTitle">
-    <header>
-      <div>
-        <h2>{{ pageTitle }}</h2>
-        <p>{{ purpose[page] }}</p>
-      </div>
+  <section class="module process-page" :data-page="page" :aria-label="pageTitle">
+    <PageHeading :title="pageTitle" :description="purpose[page]" :icon="feedbackIcons[page]">
       <el-button v-if="page === 'inbox'" type="primary" @click="$emit('intake')"
         >新建工单</el-button
       >
@@ -17,165 +13,186 @@
           <option v-for="s in staff" :key="s.name">{{ s.name }}</option>
         </select></label
       >
-    </header>
-
-    <div v-if="page === 'triage'" class="group-list">
-      <div v-for="g in session.groups" :key="g.id" class="summary">
-        <strong>{{ g.id }} · {{ g.title }}</strong>
-        <div class="links">
-          <button v-for="id in g.ids" :key="id" @click="$emit('open', id)">{{ id }}</button>
-        </div>
-        <button
-          class="link compare"
-          :aria-expanded="compareId === g.id"
-          @click="compareId = compareId === g.id ? '' : g.id"
-        >
-          {{ compareId === g.id ? '收起案例' : '对照来源案例' }} · {{ g.ids.length }} 条
-        </button>
-        <div v-if="compareId === g.id" class="case-compare">
-          <div v-for="t in session.tickets.filter((t) => g.ids.includes(t.id))" :key="t.id">
-            <strong>{{ t.source }} · {{ t.title }}</strong>
-            <p>{{ excerpt(t.quote, 140) }}</p>
-            <small>{{ t.context?.impact || '未登记影响范围' }} · {{ t.stage }}</small>
-            <button class="link" @click="$emit('open', t.id, 'materials')">
-              核对原始材料（{{ fileCount(t) }}）
-            </button>
+    </PageHeading>
+    <div class="work-surface">
+      <div v-if="page === 'triage'" class="group-list">
+        <div v-for="g in session.groups" :key="g.id" class="summary">
+          <strong>{{ g.id }} · {{ g.title }}</strong>
+          <div class="links">
+            <button v-for="id in g.ids" :key="id" @click="$emit('open', id)">{{ id }}</button>
+          </div>
+          <button
+            class="link compare"
+            :aria-expanded="compareId === g.id"
+            @click="compareId = compareId === g.id ? '' : g.id"
+          >
+            {{ compareId === g.id ? '收起案例' : '对照来源案例' }} · {{ g.ids.length }} 条
+          </button>
+          <div v-if="compareId === g.id" class="case-compare">
+            <div v-for="t in session.tickets.filter((t) => g.ids.includes(t.id))" :key="t.id">
+              <strong>{{ t.source }} · {{ t.title }}</strong>
+              <p>{{ excerpt(t.quote, 140) }}</p>
+              <small>{{ t.context?.impact || '未登记影响范围' }} · {{ t.stage }}</small>
+              <button class="link" @click="$emit('open', t.id, 'materials')">
+                核对原始材料（{{ fileCount(t) }}）
+              </button>
+            </div>
           </div>
         </div>
       </div>
-    </div>
 
-    <ReviewDesk
-      v-if="page === 'reviews'"
-      @open="(id, tab) => $emit('open', id, tab)"
-      @act="(id, label) => $emit('act', id, label)"
-    />
-    <template v-else-if="page === 'tasks'"
-      ><div class="filters">
-        <button
-          v-for="f in ['全部任务', '需返修', '有复验记录']"
-          :key="f"
-          :aria-pressed="taskFilter === f"
-          @click="taskFilter = f"
-        >
-          {{ f }}</button
-        ><el-input
-          aria-label="搜索研发任务"
-          v-model="query"
-          clearable
-          placeholder="任务号、标题、经办人"
-        />
-      </div>
-      <div class="lanes">
-        <section v-for="lane in lanes" :key="lane">
-          <h3>
-            {{ lane }} <small>{{ laneRows(lane).length }}</small>
-          </h3>
-          <button v-for="t in laneRows(lane)" :key="t.id" class="task" @click="$emit('open', t.id)">
-            <small>{{ t.task?.id }} · {{ t.id }}</small
-            ><strong>{{ t.title }}</strong> <span>验收标准 · {{ t.task?.criteria }}</span>
-            <span v-if="latest(t, ['退回研发', '原范围退回研发', '复验通过', '提交复验'])"
-              >最近复验 ·
-              {{
-                excerpt(
-                  reason(latest(t, ['退回研发', '原范围退回研发', '复验通过', '提交复验'])),
-                  85
-                )
-              }}</span
+      <ReviewDesk
+        v-if="page === 'reviews'"
+        @open="(id, tab) => $emit('open', id, tab)"
+        @act="(id, label) => $emit('act', id, label)"
+      />
+      <template v-else-if="page === 'tasks'"
+        ><div class="filters">
+          <button
+            v-for="f in ['全部任务', '需返修', '有复验记录']"
+            :key="f"
+            :aria-pressed="taskFilter === f"
+            @click="taskFilter = f"
+          >
+            {{ f }}</button
+          ><el-input
+            aria-label="搜索研发任务"
+            v-model="query"
+            clearable
+            placeholder="任务号、标题、经办人"
+          />
+        </div>
+        <div class="lanes">
+          <section v-for="lane in lanes" :key="lane">
+            <h3>
+              {{ lane }} <small>{{ laneRows(lane).length }}</small>
+            </h3>
+            <button
+              v-for="t in laneRows(lane)"
+              :key="t.id"
+              class="task"
+              @click="$emit('open', t.id)"
             >
-            <small>{{ ownerLabel(t) }} · {{ fileCount(t) }} 份附件</small>
+              <small>{{ t.task?.id }} · {{ t.id }}</small
+              ><strong>{{ t.title }}</strong> <span>验收标准 · {{ t.task?.criteria }}</span>
+              <span v-if="latest(t, ['退回研发', '原范围退回研发', '复验通过', '提交复验'])"
+                >最近复验 ·
+                {{
+                  excerpt(
+                    reason(latest(t, ['退回研发', '原范围退回研发', '复验通过', '提交复验'])),
+                    85
+                  )
+                }}</span
+              >
+              <small>{{ ownerLabel(t) }} · {{ fileCount(t) }} 份附件</small>
+            </button>
+            <p v-if="!laneRows(lane).length" class="empty">暂无任务</p>
+          </section>
+        </div></template
+      >
+
+      <template v-else>
+        <ReleaseJournal v-if="page === 'releases'" @open="(id, tab) => $emit('open', id, tab)" />
+        <div class="filters">
+          <label v-if="page === 'inbox'"
+            >收件范围
+            <select class="feedback-select" v-model="inboxScope">
+              <option>待初筛</option>
+              <option>等待二级接单</option>
+              <option>待渠道回访</option>
+              <option>全部收件</option>
+            </select></label
+          >
+          <button v-for="f in filters" :key="f" :aria-pressed="active === f" @click="active = f">
+            {{ f }}
+            <small>{{
+              f === '全部' ? rows.length : rows.filter((t) => bucket(t) === f).length
+            }}</small>
           </button>
-          <p v-if="!laneRows(lane).length" class="empty">暂无任务</p>
-        </section>
-      </div></template
-    >
-
-    <template v-else>
-      <div class="filters">
-        <label v-if="page === 'inbox'"
-          >收件范围
-          <select class="feedback-select" v-model="inboxScope">
-            <option>待初筛</option>
-            <option>等待二级接单</option>
-            <option>待渠道回访</option>
-            <option>全部收件</option>
-          </select></label
-        >
-        <button v-for="f in filters" :key="f" :aria-pressed="active === f" @click="active = f">
-          {{ f }}
-          <small>{{
-            f === '全部' ? rows.length : rows.filter((t) => bucket(t) === f).length
-          }}</small>
-        </button>
-        <el-input
-          v-model="query"
-          clearable
-          aria-label="搜索本页记录"
-          placeholder="标题、编号、经办人或渠道"
-        />
-      </div>
-      <div class="scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>反馈事项</th>
-              <th v-for="c in columns" :key="c.label">{{ c.label }}</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="t in results" :key="t.id">
-              <td>
-                <button class="link" @click="$emit('open', t.id)">{{ t.title }}</button
-                ><small>{{ t.id }} · {{ t.source }}</small>
-                <button
-                  v-if="fileCount(t)"
-                  class="link material-link"
-                  @click="$emit('open', t.id, 'materials')"
-                >
-                  {{ fileCount(t) }} 份附件
-                </button>
-              </td>
-              <td v-for="c in columns" :key="c.label">
-                <ol
-                  v-if="
-                    page === 'deliveries' &&
-                    c.label === '回传路径 / 回访人' &&
-                    t.stage === '结果回传'
-                  "
-                  class="relay"
-                >
-                  <li
-                    v-for="(team, i) in [...t.returnPath].reverse()"
-                    :key="i"
-                    :class="{ here: t.returnPath.length - 1 - i === t.returnStep }"
+          <el-input
+            v-model="query"
+            clearable
+            aria-label="搜索本页记录"
+            placeholder="标题、编号、经办人或渠道"
+          />
+        </div>
+        <div class="scroll">
+          <table class="case-table">
+            <thead>
+              <tr>
+                <th>反馈事项</th>
+                <th v-for="c in columns" :key="c.label">{{ c.label }}</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="t in results" :key="t.id">
+                <td>
+                  <button class="link" @click="$emit('open', t.id)">{{ t.title }}</button
+                  ><small>{{ t.id }} · {{ t.source }}</small>
+                  <button
+                    v-if="fileCount(t)"
+                    class="link material-link"
+                    @click="$emit('open', t.id, 'materials')"
                   >
-                    {{ team
-                    }}<small>{{
-                      t.returnPath.length - 1 - i > t.returnStep
-                        ? '已验收'
-                        : t.returnPath.length - 1 - i === t.returnStep
-                          ? '当前验收'
-                          : i === t.returnPath.length - 1
-                            ? '待回访'
-                            : '待验收'
-                    }}</small>
-                  </li>
-                </ol>
-                <template v-else>{{ c.value(t) }}</template>
-              </td>
-              <td>
-                <el-button size="small" @click="handleRow(t)">{{ rowAction(t) }}</el-button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <el-empty v-if="!results.length" description="当前条件下没有记录" :image-size="48" />
-      <ReleaseJournal v-if="page === 'releases'" @open="(id, tab) => $emit('open', id, tab)" />
-    </template>
-
-    <el-dialog class="feedback-dialog" v-model="groupDialog" title="归并候选问题" width="min(540px,92vw)" destroy-on-close>
+                    {{ fileCount(t) }} 份附件
+                  </button>
+                </td>
+                <td v-for="c in columns" :key="c.label" :data-label="c.label">
+                  <ol
+                    v-if="
+                      page === 'deliveries' &&
+                      c.label === '回传路径 / 回访人' &&
+                      t.stage === '结果回传'
+                    "
+                    class="relay"
+                  >
+                    <li
+                      v-for="(team, i) in [...t.returnPath].reverse()"
+                      :key="i"
+                      :class="{ here: t.returnPath.length - 1 - i === t.returnStep }"
+                    >
+                      {{ team
+                      }}<small>{{
+                        t.returnPath.length - 1 - i > t.returnStep
+                          ? '已验收'
+                          : t.returnPath.length - 1 - i === t.returnStep
+                            ? '当前验收'
+                            : i === t.returnPath.length - 1
+                              ? '待回访'
+                              : '待验收'
+                      }}</small>
+                    </li>
+                  </ol>
+                  <span
+                    v-else-if="c.label === '处理阶段' || c.label === '我的责任'"
+                    class="stage-label"
+                    >{{ c.value(t) }}</span
+                  >
+                  <strong
+                    v-else-if="c.label === '处理期限'"
+                    :class="{ overdue: dueTime(t) < Date.now() && t.stage !== '已结案' }"
+                    >{{ c.value(t) }}</strong
+                  >
+                  <template v-else>{{ c.value(t) }}</template>
+                </td>
+                <td>
+                  <el-button size="small" @click="handleRow(t)">{{ rowAction(t) }}</el-button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <el-empty v-if="!results.length" description="当前条件下没有记录" :image-size="48" />
+      </template>
+    </div>
+    <el-dialog
+      class="feedback-dialog"
+      v-model="groupDialog"
+      title="归并候选问题"
+      width="min(540px,92vw)"
+      destroy-on-close
+    >
       <form @submit.prevent="saveGroup">
         <label>候选问题名称<input v-model.trim="groupTitle" required maxlength="100" /></label>
         <fieldset>
@@ -224,6 +241,9 @@
 </template>
 
 <script setup lang="ts">
+import PageHeading from '@/components/PageHeading.vue'
+import { feedbackIcons } from '@/menu'
+
 import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { staff, dueText, dueTime } from './desk'
@@ -261,7 +281,7 @@ const purpose: Record<Section, string> = {
   releases: '核对待发布任务、已生效版本和适用范围。',
   deliveries: '按原路径验收，回到原渠道逐单记录结果。'
 }
-const pageTitle = computed(() => feedbackPages.find((p) => p.key === props.page)?.title)
+const pageTitle = computed(() => feedbackPages.find((p) => p.key === props.page)!.title)
 const { workPerson: person } = storeToRefs(session)
 const compareId = ref(''),
   taskFilter = ref('全部任务'),

@@ -1,39 +1,77 @@
 <template>
   <main class="employee-home" aria-label="反馈办理首页">
-    <header class="home-head">
-      <div>
-        <h1>反馈办理首页</h1>
-        <p>当前演练共 {{ session.tickets.length }} 张工单，刷新后恢复示例。</p>
-      </div>
-      <form @submit.prevent="searchTickets">
-        <el-input
-          v-model.trim="query"
-          clearable
-          aria-label="查找工单"
-          placeholder="工单编号、反馈标题或经办人"
-        /><el-button type="primary" native-type="submit">查找工单</el-button>
-      </form>
-    </header>
-    <div class="home-layout">
-      <div class="main-col">
-        <nav aria-label="办理入口">
-          <button v-for="item in entries" :key="item.path" @click="go(item.path)">
-            <strong>{{ item.name }}</strong
-            ><span>{{ item.count }} {{ item.unit }}</span>
-          </button>
-        </nav>
+    <div class="home-inner">
+      <header class="home-head">
+        <div>
+          <h1>反馈办理首页</h1>
+          <p>
+            {{
+              new Date(now).toLocaleDateString('zh-CN', {
+                month: 'long',
+                day: 'numeric',
+                weekday: 'long'
+              })
+            }}
+            · 当前共 {{ session.tickets.length }} 张演练工单，刷新后恢复示例。
+          </p>
+        </div>
+        <div class="home-actions">
+          <form @submit.prevent="searchTickets">
+            <el-input
+              v-model.trim="query"
+              clearable
+              aria-label="查找工单"
+              :prefix-icon="Search"
+              placeholder="编号、标题或经办人"
+            />
+            <el-button native-type="submit">查找工单</el-button>
+          </form>
+          <el-button
+            type="primary"
+            :icon="Plus"
+            @click="router.push({ name: 'FeedbackTicketCreate', query: { origin: 'home' } })"
+            >新建工单</el-button
+          >
+        </div>
+      </header>
+      <nav class="home-queues" aria-label="办理入口">
+        <button
+          v-for="item in entries"
+          :key="item.path"
+          :class="'queue-' + item.path"
+          @click="go(item.path)"
+        >
+          <span class="queue-title"
+            ><el-icon><component :is="item.icon" /></el-icon>{{ item.name }}</span
+          >
+          <span class="quantity"
+            ><b>{{ item.count }}</b
+            ><small>{{ item.unit }}</small
+            ><el-icon><ArrowRight /></el-icon
+          ></span>
+        </button>
+      </nav>
+      <div class="home-layout">
         <section class="home-panel">
           <div class="panel-head">
-            <h2>临期与超时工单</h2>
-            <button class="link" @click="searchTickets">查看全部工单</button>
+            <h2>
+              <el-icon><Clock /></el-icon>临期与超时工单
+            </h2>
+            <button
+              class="link"
+              @click="showAllTickets"
+            >
+              查看全部工单
+            </button>
           </div>
-          <ul>
+          <ul class="due-list">
             <li v-for="t in urgent" :key="t.id">
               <div>
-                <button class="link" @click="open(t.id)">{{ t.title }}</button
-                ><small>{{ t.id }} · {{ ownerLabel(t) }}</small>
+                <small>{{ t.id }} · {{ t.source }}</small
+                ><button class="ticket-link" @click="open(t.id)">{{ t.title }}</button
+                ><small>{{ ownerLabel(t) }}</small>
               </div>
-              <b>{{ dueText(t, now) }}</b>
+              <b class="due" :class="{ late: dueTime(t) < now }">{{ dueText(t, now) }}</b>
             </li>
           </ul>
           <el-empty
@@ -42,35 +80,44 @@
             :image-size="45"
           />
         </section>
-        <section class="home-panel">
-          <div class="panel-head"><h2>最近工单动态</h2></div>
-          <ul>
+        <section class="home-panel activity">
+          <div class="panel-head">
+            <h2>
+              <el-icon><List /></el-icon>最近工单动态
+            </h2>
+          </div>
+          <ol>
             <li v-for="row in recent" :key="row.ticket.id">
-              <div>
-                <button class="link" @click="open(row.ticket.id, 'history')">
-                  {{ row.ticket.title }}</button
-                ><small>{{ row.event.action }} · {{ row.event.actor }}</small>
-              </div>
+              <small>{{ row.event.action }} · {{ row.event.actor }}</small>
+              <button class="ticket-link" @click="open(row.ticket.id, 'history')">
+                {{ row.ticket.title }}
+              </button>
               <time>{{ row.event.at }}</time>
             </li>
-          </ul>
+          </ol>
         </section>
       </div>
-      <aside>
-        <section class="home-panel">
-          <h2>工作日历</h2>
-          <vc-calendar
-            style="width: 100%"
-            :attributes="calendar"
-            borderless
-            title-position="left"
-            :trim-weeks="true"
-            timezone="Asia/Shanghai"
-            :is-dark="isDark"
-          />
-        </section>
-        <LogCard />
-      </aside>
+      <details
+        class="home-extras"
+        @toggle="extrasOpen = ($event.currentTarget as HTMLDetailsElement).open"
+      >
+        <summary>{{ user.isAdmin ? '工作日历与数据变更' : '工作日历' }}</summary>
+        <div class="extras-grid">
+          <section class="home-panel">
+            <h2>工作日历</h2>
+            <vc-calendar
+              style="width: 100%"
+              :attributes="calendar"
+              borderless
+              title-position="left"
+              :trim-weeks="true"
+              timezone="Asia/Shanghai"
+              :is-dark="layout.isDark"
+            />
+          </section>
+          <LogCard v-if="user.isAdmin && extrasOpen" />
+        </div>
+      </details>
     </div>
   </main>
 </template>
@@ -78,7 +125,18 @@
 import { feedbackPage } from '@/views/feedback/pages'
 import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { useDark } from '@vueuse/core'
+import {
+  Search,
+  Plus,
+  ArrowRight,
+  MessageBox,
+  Stamp,
+  SetUp,
+  Finished,
+  Clock,
+  List
+} from '@element-plus/icons-vue'
+import { useLayoutStore } from '@/stores/layout'
 import LogCard from './components/LogCard.vue'
 import { useFeedbackSession } from '@/views/feedback/session'
 import { useUserStore } from '@/stores/user'
@@ -87,8 +145,9 @@ import { ownerLabel } from '@/views/feedback/queueFacts'
 const session = useFeedbackSession(),
   user = useUserStore(),
   router = useRouter(),
-  isDark = useDark()
+  layout = useLayoutStore()
 session.enter(user.username || 'demo')
+const extrasOpen = ref(false)
 const query = ref(''),
   now = ref(Date.now())
 let timer: ReturnType<typeof setInterval>
@@ -100,18 +159,21 @@ const entries = computed(() => [
   {
     name: feedbackPage('inbox').title,
     path: 'inbox',
+    icon: MessageBox,
     count: session.tickets.filter((t) => t.stage === '一线初筛').length,
     unit: '条待初筛'
   },
   {
     name: feedbackPage('reviews').title,
     path: 'reviews',
+    icon: Stamp,
     count: session.tickets.filter((t) => t.stage === '待评估').length,
     unit: '条待决定'
   },
   {
     name: feedbackPage('tasks').title,
     path: 'tasks',
+    icon: SetUp,
     count: session.tickets.filter((t) => ['研发修改', '测试复验', '待发布'].includes(t.stage))
       .length,
     unit: '项处理中'
@@ -119,6 +181,7 @@ const entries = computed(() => [
   {
     name: feedbackPage('deliveries').title,
     path: 'deliveries',
+    icon: Finished,
     count: session.tickets.filter((t) => ['结果回传', '渠道回访'].includes(t.stage)).length,
     unit: '条待验收或回访'
   }
@@ -147,6 +210,10 @@ function go(path: string) {
 function open(id: string, tab?: 'history') {
   router.push({ name: 'FeedbackTicket', params: { id }, query: { origin: 'home', tab } })
 }
+function showAllTickets() {
+  query.value = ''
+  searchTickets()
+}
 function searchTickets() {
   session.search = query.value
   session.view = '全部工单'
@@ -159,117 +226,283 @@ function searchTickets() {
 </script>
 <style scoped>
 .employee-home {
-  box-sizing: border-box;
-  height: calc(100% - 42px);
+  height: 100%;
   overflow: auto;
-  padding: 22px clamp(14px, 3vw, 42px);
   background: var(--el-bg-color-page);
   color: var(--el-text-color-primary);
+  padding: var(--page-gutter);
+}
+.home-inner {
+  max-width: 1440px;
+  margin: auto;
 }
 .home-head,
+.home-actions,
+.home-actions form,
 .panel-head,
-form,
-li {
+.queue-title,
+.quantity,
+.panel-head h2 {
   display: flex;
   align-items: center;
+  gap: 10px;
+}
+.home-head,
+.panel-head {
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
 }
 .home-head {
-  flex-wrap: wrap;
-  margin-bottom: 18px;
-}
-.home-head form {
-  min-width: min(280px, 100%);
+  margin-bottom: 24px;
 }
 h1 {
-  font-size: 24px;
-  margin: 0;
+  font-size: clamp(24px, 2.3vw, 34px);
+  letter-spacing: -0.04em;
+  font-weight: 700;
+  line-height: 1.3;
 }
-h2 {
-  font-size: 16px;
-  margin: 0 0 8px;
-}
-p,
+.home-head p,
 small,
 time {
   font-size: 12px;
   color: var(--el-text-color-secondary);
-  margin: 4px 0;
+  line-height: 1.6;
 }
-.home-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 310px);
-  gap: 16px;
+.home-head p {
+  margin-top: 7px;
 }
-.main-col,
-aside {
+.home-actions form {
+  gap: 5px;
+}
+.home-actions .el-input {
+  width: 205px;
+}
+.home-actions :deep(.el-input__wrapper),
+.home-actions .el-button {
+  min-height: 36px;
+}
+.home-queues {
   display: grid;
-  align-content: start;
-  gap: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.home-queues button,
+.home-panel,
+.home-extras {
+  border: 1px solid var(--el-border-color-light);
+  background: var(--el-bg-color);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--surface-shadow);
+}
+.home-queues button {
+  color: inherit;
+  cursor: pointer;
+  padding: 16px 18px;
+  text-align: left;
+  font: inherit;
   min-width: 0;
 }
-nav {
-  display: grid;
-  gap: 8px;
-  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
-}
-nav button,
-.home-panel {
-  font: inherit;
-  color: inherit;
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 8px;
-  padding: 14px;
-  background: var(--el-bg-color);
-}
-nav button {
-  display: grid;
-  text-align: left;
-  gap: 5px;
-  cursor: pointer;
-}
-nav button:hover {
+.home-queues button:hover,
+.home-queues button:focus-visible {
   border-color: var(--el-color-primary);
+  background: var(--el-fill-color-lighter);
 }
-nav span {
+.queue-title {
+  font-weight: 600;
+}
+.queue-title .el-icon {
+  padding: 8px;
+  border-radius: 9px;
+  width: 34px;
+  height: 34px;
+  font-size: 18px;
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+}
+.queue-reviews .queue-title .el-icon {
+  background: var(--el-color-warning-light-9);
+  color: var(--el-color-warning);
+}
+.queue-tasks .queue-title .el-icon {
+  background: var(--el-color-info-light-9);
+  color: var(--el-color-info);
+}
+.queue-deliveries .queue-title .el-icon {
+  background: var(--el-color-success-light-9);
+  color: var(--el-color-success);
+}
+.quantity {
+  margin-top: 12px;
+  align-items: baseline;
+}
+.quantity b {
+  font-size: 32px;
+  line-height: 1.1;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.quantity .el-icon {
+  margin-left: auto;
   color: var(--el-text-color-secondary);
-  font-size: 12px;
 }
-.home-panel ul {
+.home-layout,
+.extras-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.home-panel {
+  min-width: 0;
+  padding: 20px 24px;
+}
+.panel-head {
+  margin-bottom: 10px;
+}
+.panel-head h2,
+.extras-grid h2 {
+  font-size: 17px;
+  font-weight: 650;
+}
+.panel-head h2 .el-icon {
+  color: var(--el-text-color-secondary);
+}
+.home-panel ul,
+.home-panel ol {
   list-style: none;
   padding: 0;
-  margin: 0;
 }
-li {
+.due-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 0;
   border-top: 1px solid var(--el-border-color-lighter);
-  padding: 9px 0;
-  font-size: 13px;
 }
-li small {
-  display: block;
-}
+.ticket-link,
 .link {
-  font: inherit;
-  color: var(--el-color-primary);
   background: none;
   border: 0;
   padding: 0;
   cursor: pointer;
+  font: inherit;
   text-align: left;
+  color: var(--el-color-primary);
 }
-aside :deep(.changes) {
-  min-height: 160px;
+.ticket-link {
+  display: block;
+  color: var(--el-text-color-primary);
+  font-weight: 600;
+  line-height: 1.55;
+  margin: 2px 0;
 }
-@media (max-width: 850px) {
+.ticket-link:hover {
+  color: var(--el-color-primary);
+}
+.link {
+  font-size: 13px;
+}
+.due {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 25px;
+  color: var(--status-warning);
+  background: var(--el-color-warning-light-9);
+}
+.late {
+  color: var(--status-danger);
+  background: var(--el-color-danger-light-9);
+}
+.activity li {
+  position: relative;
+  margin-left: 5px;
+  border-left: 1px solid var(--el-border-color);
+  padding: 0 0 14px 18px;
+}
+.activity li:last-child {
+  padding-bottom: 0;
+  border-color: transparent;
+}
+.activity li::before {
+  content: '';
+  position: absolute;
+  top: 7px;
+  left: -4px;
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+  background: var(--el-color-primary);
+}
+.home-extras {
+  margin-top: 18px;
+  padding: 12px 18px;
+}
+.home-extras summary {
+  cursor: pointer;
+  color: var(--el-text-color-regular);
+  font-weight: 550;
+}
+.extras-grid {
+  margin-top: 14px;
+  grid-template-columns: minmax(250px, 320px) minmax(0, 1fr);
+}
+@media (max-width: 900px) {
+  .home-queues {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .home-layout {
     grid-template-columns: 1fr;
   }
-  .home-head form {
-    width: 100%;
+  .home-actions {
+    flex-wrap: wrap;
   }
-  .employee-home {
+}
+@media (max-width: 560px) {
+  .home-actions,
+  .home-actions form {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .home-actions form {
+    flex: 1 1 100%;
+  }
+  .home-actions .el-input {
+    flex: 1;
+    width: auto;
+  }
+  .home-queues {
+    gap: 8px;
+  }
+  .home-queues button {
+    padding: 11px;
+  }
+  .quantity {
+    gap: 4px;
+  }
+  .quantity b {
+    font-size: 25px;
+  }
+  .queue-title {
+    font-size: 13px;
+    gap: 6px;
+  }
+  .queue-title .el-icon {
+    width: 25px;
+    height: 25px;
+    padding: 5px;
+  }
+  .quantity .el-icon {
+    display: none;
+  }
+  .home-panel {
     padding: 14px;
+  }
+  .extras-grid {
+    grid-template-columns: 1fr;
   }
 }
 </style>

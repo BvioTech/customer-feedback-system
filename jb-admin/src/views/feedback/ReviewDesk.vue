@@ -113,7 +113,31 @@ const related = computed(() => {
   return [t, ...session.tickets.filter((c) => c.id !== t.id && group?.ids.includes(c.id))]
 })
 </script>
-<style scoped src="./module.css"></style>
+<style scoped src="./module.css">
+.review-item[aria-pressed='true'] {
+  background: var(--el-color-primary-light-9);
+  box-shadow: inset 3px 0 var(--el-color-primary);
+}
+.review-item strong,
+.brief h3,
+.brief h4 {
+  font-weight: 600;
+}
+.brief dl {
+  border-radius: 9px;
+  padding: 16px;
+  gap: 10px;
+}
+.evidence-line {
+  border-top: 1px solid var(--el-border-color-lighter);
+  padding-block: 12px;
+}
+.decision-buttons {
+  border-top: 1px solid var(--el-border-color-light);
+  padding-top: 14px;
+  margin-top: 12px;
+}
+</style>
 <style scoped>
 .review-layout {
   display: grid;
@@ -220,5 +244,28 @@ aside {
   .evidence-line {
     flex-wrap: wrap;
   }
+}
+.review-item[aria-pressed='true'] {
+  background: var(--el-color-primary-light-9);
+  box-shadow: inset 3px 0 var(--el-color-primary);
+}
+.review-item strong,
+.brief h3,
+.brief h4 {
+  font-weight: 600;
+}
+.brief dl {
+  border-radius: 9px;
+  padding: 16px;
+  gap: 10px;
+}
+.evidence-line {
+  border-top: 1px solid var(--el-border-color-lighter);
+  padding-block: 12px;
+}
+.decision-buttons {
+  border-top: 1px solid var(--el-border-color-light);
+  padding-top: 14px;
+  margin-top: 12px;
 }
 </style>

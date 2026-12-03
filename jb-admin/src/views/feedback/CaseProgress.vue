@@ -257,4 +257,17 @@ li[aria-current] small {
     flex-wrap: wrap;
   }
 }
+.journey {
+  border-radius: var(--panel-radius);
+  box-shadow: var(--surface-shadow);
+}
+.track li[aria-current] strong,
+.handoff b {
+  font-weight: 650;
+}
+.handoff {
+  background: var(--el-fill-color-lighter);
+  border-radius: 9px;
+  padding: 12px;
+}
 </style>

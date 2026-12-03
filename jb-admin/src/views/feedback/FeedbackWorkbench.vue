@@ -1,11 +1,11 @@
 <template>
   <main class="bench">
-    <header v-if="!isTicket && section === 'workbench'" class="heading">
-      <div>
-        <h1>{{ feedbackPage('workbench').title }}</h1>
-        <p>一级初筛 → 二级分析评估 → 三级研发处理 · 演练数据，刷新后重置</p>
-      </div>
-    </header>
+    <PageHeading
+      v-if="!isTicket && section === 'workbench'"
+      title="全部工单"
+      :icon="feedbackIcons.workbench"
+      description="按状态、责任人和处理期限查找原始反馈。"
+    />
     <DeskQueue
       v-if="!isTicket && section === 'workbench'"
       :tickets="tickets"
@@ -159,7 +159,8 @@
         </aside>
       </div>
     </article>
-    <el-dialog class="feedback-dialog"
+    <el-dialog
+      class="feedback-dialog"
       v-model="dialog"
       :title="
         mode === 'contact' ? '移交跟进人' : mode === 'assign' ? '人员指派' : activeAction?.label
@@ -171,7 +172,12 @@
         <template v-if="mode === 'contact' && selected">
           <p class="context">{{ selected.source }} · 当前跟进人 {{ selected.contactOwner }}</p>
           <label
-            >新跟进人<select class="feedback-select" v-model="person" required aria-label="新跟进人">
+            >新跟进人<select
+              class="feedback-select"
+              v-model="person"
+              required
+              aria-label="新跟进人"
+            >
               <option value="" disabled>选择跟进人</option>
               <option v-for="name in contactChoices" :key="name">{{ name }}</option>
             </select></label
@@ -260,6 +266,9 @@
   </main>
 </template>
 <script setup lang="ts">
+import PageHeading from '@/components/PageHeading.vue'
+import { feedbackIcons } from '@/menu'
+
 import { computed, ref, shallowRef, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
@@ -502,7 +511,7 @@ function submit() {
   flex-wrap: wrap;
 }
 .bench {
-  height: calc(100% - 42px);
+  height: 100%;
   overflow: auto;
   padding: 24px clamp(18px, 4vw, 56px) 42px;
   box-sizing: border-box;
@@ -790,6 +799,38 @@ form textarea {
   }
   .case-side {
     order: -1;
+  }
+}
+.bench {
+  padding: var(--page-gutter);
+}
+.case-heading h2 {
+  font-size: clamp(22px, 2.15vw, 30px);
+  font-weight: 650;
+  line-height: 1.35;
+}
+.case-columns .panel {
+  border-radius: var(--panel-radius);
+  box-shadow: var(--surface-shadow);
+}
+.case-side {
+  align-self: start;
+  border-top: 3px solid var(--el-color-primary);
+}
+.detail .excerpt {
+  border-inline-start: 3px solid var(--el-border-color);
+  line-height: 1.8;
+}
+.detail h3 {
+  font-weight: 600;
+}
+@media (max-width: 800px) {
+  .case-side {
+    align-self: stretch;
+  }
+  .tabs {
+    gap: 10px;
+    flex-wrap: wrap;
   }
 }
 </style>

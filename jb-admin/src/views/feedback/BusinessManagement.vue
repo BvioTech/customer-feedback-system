@@ -1,6 +1,10 @@
 <template>
-  <main class="management module" aria-labelledby="management-title">
-    <header><h1 id="management-title">业务管理</h1></header>
+  <main class="management module" aria-label="业务管理">
+    <PageHeading
+      title="业务管理"
+      :icon="feedbackIcons.management"
+      description="维护渠道、跟进职责及工单使用的分类词表。"
+    />
     <el-tabs v-model="active">
       <el-tab-pane label="来源渠道" name="channels" lazy>
         <template #label
@@ -201,6 +205,9 @@
   </main>
 </template>
 <script setup lang="ts">
+import PageHeading from '@/components/PageHeading.vue'
+import { feedbackIcons } from '@/menu'
+
 import { computed, ref } from 'vue'
 import { Connection, User, PriceTag, Search } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
@@ -280,7 +287,17 @@ function toggleTag(tag: { key: string; name: string; enabled: boolean }) {
   if (problem) ElMessage.error(problem)
 }
 </script>
-<style scoped src="./module.css"></style>
+<style scoped src="./module.css">
+.management {
+  background: var(--el-bg-color-page);
+  padding: var(--page-gutter);
+}
+.management :deep(.directory),
+.management :deep(.el-tab-pane > .module) {
+  border-radius: var(--panel-radius);
+  box-shadow: var(--surface-shadow);
+}
+</style>
 <style scoped>
 .management {
   height: 100%;
@@ -405,21 +422,56 @@ h1 {
   gap: 8px;
 }
 @media (max-width: 560px) {
-  .management :deep(table) { min-width: 0; }
-  .management :deep(thead) { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .management :deep(table) {
+    min-width: 0;
+  }
+  .management :deep(thead) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
   .management :deep(tbody tr) {
-    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
-    gap: 6px 10px; padding: 10px 14px; border-top: 1px solid var(--el-border-color-lighter);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 10px 14px;
+    border-top: 1px solid var(--el-border-color-lighter);
   }
-  .management :deep(td) { min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
-  .management :deep(td:first-child) { grid-column: 1; grid-row: 1; }
-  .management :deep(td:last-child) { grid-column: 2; grid-row: 1; text-align: right; }
-  .management :deep(td:not(:first-child, :last-child)) { grid-column: 1 / -1; }
+  .management :deep(td) {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  .management :deep(td:first-child) {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .management :deep(td:last-child) {
+    grid-column: 2;
+    grid-row: 1;
+    text-align: right;
+  }
+  .management :deep(td:not(:first-child, :last-child)) {
+    grid-column: 1 / -1;
+  }
   .management :deep(td:not(:first-child, :last-child)::before) {
-    content: attr(data-label); display: inline-block; min-width: 7em; color: var(--el-text-color-secondary); font-size: 12px;
+    content: attr(data-label);
+    display: inline-block;
+    min-width: 7em;
+    color: var(--el-text-color-secondary);
+    font-size: 12px;
   }
-  .management :deep(.el-tabs__item) { padding-inline: 10px; font-size: 13px; }
-  .tab-label { gap: 4px; }
+  .management :deep(.el-tabs__item) {
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+  .tab-label {
+    gap: 4px;
+  }
 }
 @media (max-width: 760px) {
   .management {
@@ -428,5 +480,14 @@ h1 {
   .tools {
     padding: 14px;
   }
+}
+.management {
+  background: var(--el-bg-color-page);
+  padding: var(--page-gutter);
+}
+.management :deep(.directory),
+.management :deep(.el-tab-pane > .module) {
+  border-radius: var(--panel-radius);
+  box-shadow: var(--surface-shadow);
 }
 </style>

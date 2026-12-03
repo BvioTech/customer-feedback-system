@@ -1,70 +1,69 @@
-// 主题变量
+// Shared colors for the staff workspace and Element Plus controls.
 :root {
-  // 浅色主题
-  --primary-color: #34B7EB;
-  --secondary-color: #1E3A8A;
-  --bg-color: #f5f7fa;
+  --primary-color: #136d66;
+  --secondary-color: #244d71;
+  --bg-color: #ffffff;
   --bg-color-light: #ffffff;
-  --bg-color-dark: #e6e8eb;
-  --text-color: rgba(0, 0, 0, 0.85);
-  --text-color-dark: rgba(255, 255, 255, 0.85);
-  --text-color-secondary: rgba(0, 0, 0, 0.65);
-  --heading-color: rgba(0, 0, 0, 0.95);
-  --border-color: #e5e7eb;
+  --bg-color-dark: #eff3f4;
+  --text-color: #233541;
+  --text-color-dark: #ffffff;
+  --text-color-secondary: #546675;
+  --heading-color: #152b37;
+  --status-danger: #ac3939;
+  --status-warning: #805211;
+  --border-color: #d9e2e5;
   --card-background: #ffffff;
-  --shadow-color: rgba(0, 0, 0, 0.1);
-  --primary-color-light: #7dd1f1;
-  --primary-color-dark: #1a8fc3;
-
-  --gradient-start: #93def39c;
-  --gradient-end: #c2a4f17c;
-
-  --menu-text-hover: #000;
-
-  // override element-plus primary color
-  --el-color-primary: var(--primary-color);
-  --el-color-primary-light-3: var(--primary-color-light);
-  --el-color-primary-light-5: rgba(0, 200, 255, 0.5);
-  --el-color-primary-light-7: rgba(0, 200, 255, 0.3);
-  --el-color-primary-light-9: rgba(0, 200, 255, 0.1);
-  --el-color-primary-dark-2: var(--primary-color-dark);
-
-  // override vcalendar background dark color
-  // --vc-gray-900: var(--card-background);
-  
+  --shadow-color: rgba(33, 57, 67, .07);
+  --primary-color-light: #31867e;
+  --primary-color-dark: #0c5c55;
+  --gradient-start: #edf7f5;
+  --gradient-end: #edf7f5;
+  --menu-text-hover: #125f59;
 }
-
-// 深色主题
-html[class='dark'] {
-  --primary-color: #00c8ff;
-  --secondary-color: #7028e4;
-  --bg-color: #141414;
-  --bg-color-light: #1e1e1e;
-  --bg-color-dark: #0a0a0a;
-  --text-color: rgba(255, 255, 255, 0.85);
-  --text-color-dark: rgba(0, 0, 0, 0.85);
-  --text-color-secondary: rgba(255, 255, 255, 0.65);
-  --heading-color: rgba(255, 255, 255, 0.95);
-  --border-color: rgba(255, 255, 255, 0.1);
-  --card-background: #242424;
-  --shadow-color: rgba(0, 0, 0, 0.3);
-  --primary-color-light: #33d6ff;
-  --primary-color-dark: #0099cc;
-
-  --gradient-start: #00c8ff7a;
-  --gradient-end: #7028e471;
-
-  --menu-text-hover: #ffffff;
-
-  --el-color-primary: var(--primary-color);
-  --el-color-primary-light-3: var(--primary-color-light);
-  --el-color-primary-light-5: rgba(0, 200, 255, 0.5);
-  --el-color-primary-light-7: rgba(0, 200, 255, 0.3);
-  --el-color-primary-light-9: rgba(0, 200, 255, 0.1);
-  --el-color-primary-dark-2: var(--primary-color-dark);
-
-  // override vcalendar background dark color
+html.dark {
+  --primary-color: #68ccbd;
+  --secondary-color: #a0badc;
+  --bg-color: #18252d;
+  --bg-color-light: #20303a;
+  --bg-color-dark: #101c23;
+  --text-color: #e3ebef;
+  --text-color-dark: #122329;
+  --text-color-secondary: #acbdc7;
+  --heading-color: #eff5f7;
+  --status-danger: #ffa9a2;
+  --status-warning: #f4c26d;
+  --border-color: #35464e;
+  --card-background: #1b2a33;
+  --shadow-color: rgba(0, 0, 0, .16);
+  --primary-color-light: #8adace;
+  --primary-color-dark: #4db3a5;
+  --gradient-start: #223e40;
+  --gradient-end: #223e40;
+  --menu-text-hover: #96dfd1;
   --vc-gray-900: var(--card-background);
+}
+html:root, html:root.dark {
+  --el-color-primary: var(--primary-color);
+  --el-color-primary-dark-2: var(--primary-color-dark);
+  --el-bg-color: var(--card-background);
+  --el-bg-color-page: var(--bg-color-dark);
+  --el-bg-color-overlay: var(--card-background);
+  --el-text-color-primary: var(--heading-color);
+  --el-text-color-regular: var(--text-color);
+  --el-text-color-secondary: var(--text-color-secondary);
+  --el-border-color: var(--border-color);
+  --el-border-color-light: color-mix(in srgb, var(--border-color) 80%, var(--card-background));
+  --el-border-color-lighter: color-mix(in srgb, var(--border-color) 60%, var(--card-background));
+  --el-fill-color-light: color-mix(in srgb, var(--bg-color-dark) 80%, var(--card-background));
+  --el-fill-color-lighter: color-mix(in srgb, var(--bg-color-dark) 55%, var(--card-background));
+  --el-color-primary-light-3: color-mix(in srgb, var(--primary-color) 75%, var(--card-background));
+  --el-color-primary-light-5: color-mix(in srgb, var(--primary-color) 52%, var(--card-background));
+  --el-color-primary-light-7: color-mix(in srgb, var(--primary-color) 32%, var(--card-background));
+  --el-color-primary-light-8: color-mix(in srgb, var(--primary-color) 22%, var(--card-background));
+  --el-color-primary-light-9: color-mix(in srgb, var(--primary-color) 10%, var(--card-background));
+  --panel-radius: 13px;
+  --surface-shadow: 0 2px 7px var(--shadow-color);
+  --page-gutter: clamp(16px, 2.8vw, 40px);
 }
 
 // 主要颜色

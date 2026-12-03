@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
-import { useMediaQuery } from '@vueuse/core'
-import { computed, ref, watch } from 'vue'
+import { useDark, useMediaQuery } from '@vueuse/core'
+import { computed, ref } from 'vue'
 import { menu, type MenuItem } from '@/menu'
 import { usePageStore } from './page'
 import { useUserStore } from './user'
@@ -26,28 +26,11 @@ function filterByRole(items: MenuItem[], role: string): MenuItem[] {
 
 export const useLayoutStore = defineStore('layout', () => {
   const title = ref(import.meta.env.VITE_APP_TITLE || 'Admin')
-  const isDark = ref(
-    localStorage.getItem('isDark') === 'true' ||
-      window.matchMedia('(prefers-color-scheme: dark)').matches
-  )
+  const isDark = useDark()
   const narrowScreen = useMediaQuery('(max-width: 640px)')
   const desktopCollapsed = ref(false)
   const mobileCollapsed = ref(true)
   const collapsed = computed(() => narrowScreen.value ? mobileCollapsed.value : desktopCollapsed.value)
-  watch(
-    isDark,
-    (v) => {
-      localStorage.setItem('isDark', v.toString())
-      const html = document.body.parentElement
-      if (!html) return
-      if (v) {
-        html.classList.add('dark')
-      } else {
-        html.classList.remove('dark')
-      }
-    },
-    { immediate: true }
-  )
   function toggleCollapse() {
     const preference = narrowScreen.value ? mobileCollapsed : desktopCollapsed
     preference.value = !preference.value

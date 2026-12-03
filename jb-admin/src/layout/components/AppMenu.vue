@@ -1,7 +1,7 @@
 <template>
   <div class="app_menu" :class="{ dark: isDark }">
     <div class="logo mr-20">
-      <span class="logo-text">{{ title }}</span>
+      <span class="brand-symbol" aria-hidden="true"><el-icon><ChatLineSquare /></el-icon></span><span class="logo-text">{{ title }}</span>
     </div>
     <el-menu
       class="elmenu"
@@ -28,6 +28,7 @@
       </template>
     </el-menu>
 
+    <button type="button" class="theme-control menu-trigger" :aria-label="layoutStore.isDark ? '切换浅色主题' : '切换深色主题'" @click="layoutStore.isDark = !layoutStore.isDark"><el-icon><Sunny v-if="layoutStore.isDark" /><Moon v-else /></el-icon></button>
     <el-badge
       :value="unreadCount"
       :hidden="!unreadCount"
@@ -108,18 +109,17 @@ import {
     House,
     Tools,
     Box,
-    Operation,
+    ChatLineSquare, Sunny, Moon, Operation,
     ShoppingCart,
     DataLine,
     Setting
 } from '@element-plus/icons-vue'
 import NotificationDrawer from '@/components/NotificationDrawer.vue'
-import { useDark } from '@vueuse/core'
 
 const layoutStore = useLayoutStore();
 const userStore = useUserStore();
 const router = useRouter();
-const isDark = useDark()
+const isDark = computed(() => layoutStore.isDark)
 const notificationDrawer = ref<InstanceType<typeof NotificationDrawer> | null>(null)
 const unreadCount = ref(0)
 
@@ -147,8 +147,8 @@ const title = import.meta.env.VITE_APP_TITLE || "管理后台";
 
 // 主题相关的计算属性
 const textColor = computed(() => isDark.value ? 'rgba(255, 255, 255, 0.85)' : 'rgba(0, 0, 0, 0.85)')
-const activeTextColor = computed(() => isDark.value ? '#00c8ff' : '#34B7EB')
-const backgroundColor = computed(() => isDark.value ? '#0a0a0a' : '#f5f7fa')
+const activeTextColor = computed(() => 'var(--el-color-primary)')
+const backgroundColor = computed(() => 'var(--el-bg-color)')
 
 onMounted(() => {
 })
@@ -481,4 +481,12 @@ html[class="dark"] {
   .app_menu .logo { display: none; }
   .app_menu .notify-badge { margin-right: 4px; }
 }
+.app_menu, .app_menu.dark {background:var(--el-bg-color);border-color:var(--border-color)}
+.app_menu .logo {gap:9px}
+.brand-symbol {display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:var(--primary-color);color:var(--text-color-dark)}
+.app_menu .logo .logo-text {background:none;-webkit-text-fill-color:var(--heading-color);font-size:16px;letter-spacing:0;font-weight:650}
+.app_menu .theme-control {margin:0 10px 0 4px;width:30px;height:30px;color:var(--text-color-secondary)}
+.app_menu .theme-control:hover {background:var(--el-fill-color-light)}
+.app_menu .elmenu :deep(.el-menu-item.active) {background:var(--el-color-primary-light-9);border-radius:6px;box-shadow:none}
+.app_menu .elmenu :deep(.el-menu-item.active::after) {box-shadow:none}
 </style>

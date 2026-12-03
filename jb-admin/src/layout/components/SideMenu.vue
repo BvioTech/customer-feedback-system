@@ -70,7 +70,6 @@ import { computed, ref, type ComputedRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { useLayoutStore } from '../../stores/layout'
 import { type MenuItem } from '../../menu'
-import { useDark } from '@vueuse/core'
 import FeedbackNavigation from './FeedbackNavigation.vue'
 import {
   ArrowLeft,
@@ -79,7 +78,7 @@ import {
 
 const layoutStore = useLayoutStore()
 const router = useRouter()
-const isDark = useDark()
+const isDark = computed(() => layoutStore.isDark)
 
 const sideMenu: ComputedRef<Array<MenuItem>> = computed(() => layoutStore.sideMenu || [])
 const currentPage = computed(() => router.currentRoute.value.path)
@@ -87,8 +86,8 @@ const collapse = computed(() => layoutStore.collapsed)
 
 // 主题相关的计算属性
 const textColor = computed(() => isDark.value ? 'rgba(255, 255, 255, 0.85)' : 'rgba(0, 0, 0, 0.85)')
-const activeTextColor = computed(() => isDark.value ? '#00c8ff' : '#34B7EB')
-const backgroundColor = computed(() => isDark.value ? '#0a0a0a' : '#f5f7fa')
+const activeTextColor = computed(() => 'var(--el-color-primary)')
+const backgroundColor = computed(() => 'var(--el-bg-color)')
 
 function onMenuClick(item: MenuItem) {
     if (!item.url) {

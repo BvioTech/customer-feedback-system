@@ -1,7 +1,7 @@
 <template>
-  <div class="view log-list">
-    <div class="card">
-      <div class="card-title">{{ title }}</div>
+  <div class="system-page view log-list">
+    <PageHeading title="系统日志" :icon="DocumentIcon" description="按操作记录核对经手人和变更内容。" />
+    <div class="card system-surface">
       <fs-crud ref="crudRef" v-bind="crudBinding">
         <template #actionbar-left>
         </template>
@@ -110,6 +110,9 @@
   </template>
   
   <script setup lang="ts">
+import PageHeading from '@/components/PageHeading.vue'
+import { Document as DocumentIcon } from '@element-plus/icons-vue'
+
   import { ref, onMounted } from "vue";
   import { usePageStore } from "@/stores/page";
   import { useFs } from "@fast-crud/fast-crud";
@@ -125,7 +128,7 @@
   const pageStore = usePageStore();
   
   const props = defineProps({});
-  const title = ref("log");
+  const title = ref("系统日志");
   const context: any = { router };
   const { crudRef, crudBinding, crudExpose } = useFs({ createCrudOptions, context });
   

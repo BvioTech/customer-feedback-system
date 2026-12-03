@@ -51,7 +51,22 @@ const filtered = computed(() =>
   rows.value.filter((r) => !version.value || r.version === version.value)
 )
 </script>
-<style scoped src="./module.css"></style>
+<style scoped src="./module.css">
+.journal {
+  background: var(--el-fill-color-lighter);
+  border-bottom: 1px solid var(--el-border-color-light);
+}
+.journal li {
+  border-inline-start: 3px solid var(--el-color-primary);
+  border-radius: 8px;
+  background: var(--el-bg-color);
+  padding: 10px 14px;
+}
+.journal strong {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+</style>
 <style scoped>
 .journal {
   padding: 16px 22px;
@@ -88,5 +103,19 @@ const filtered = computed(() =>
 }
 .journal strong {
   color: var(--el-color-primary);
+}
+.journal {
+  background: var(--el-fill-color-lighter);
+  border-bottom: 1px solid var(--el-border-color-light);
+}
+.journal li {
+  border-inline-start: 3px solid var(--el-color-primary);
+  border-radius: 8px;
+  background: var(--el-bg-color);
+  padding: 10px 14px;
+}
+.journal strong {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
 }
 </style>

@@ -24,6 +24,10 @@ try {
   await page.getByRole('menuitem',{name:'首页',exact:true}).click();
   const home=page.getByRole('main',{name:'反馈办理首页'});
   await home.getByRole('heading',{name:'临期与超时工单'}).waitFor();
+  if (process.env.HOME_IMAGE) await page.screenshot({path:process.env.HOME_IMAGE});
+  await home.getByRole('button',{name:'新建工单'}).click();
+  await directCreate.getByRole('button',{name:'返回办理首页'}).click();
+  await home.waitFor();
   await home.getByRole('button',{name:/下载明细时提示超时/}).first().click();
   await page.getByRole('button',{name:/返回办理首页/}).click();
   await home.getByLabel('查找工单').fill('FB-108');

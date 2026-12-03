@@ -75,7 +75,7 @@
           </thead>
           <tbody>
             <tr v-for="t in rows" :key="t.id">
-              <td>
+              <td data-label="反馈事项">
                 <button class="issue" @click="$emit('open', t.id)">
                   <strong>{{ t.title }}</strong
                   ><span>{{ t.id }}　·　{{ t.source }}</span>
@@ -96,13 +96,13 @@
                   {{ fileCount(t) }} 份附件
                 </button>
               </td>
-              <td>
+              <td data-label="紧急程度 / 优先级">
                 <span class="urgency" :data-level="t.urgency">{{ urgencyNames[t.urgency] }}</span>
                 <span class="priority" :class="{ high: t.priority === '高' }"
                   ><i></i>{{ t.priority }}优先级</span
                 >
               </td>
-              <td>
+              <td data-label="责任层级 / 阶段">
                 <span
                   class="badge"
                   :class="{ waiting: t.stage === '待接单', finished: t.stage === '已结案' }"
@@ -110,7 +110,7 @@
                 >
                 <small>{{ tierNames[currentTier(t)] }}</small>
               </td>
-              <td>
+              <td data-label="处理组 / 经办人">
                 <div>{{ t.team }}</div>
                 <small v-if="t.target">当前 {{ t.owner }} · 待 {{ t.target.team }} 接单</small>
                 <button
@@ -123,10 +123,10 @@
                   <el-icon><ArrowDown /></el-icon></button
                 ><small v-else>{{ t.owner }}</small>
               </td>
-              <td>
+              <td data-label="最近处置">
                 {{ latest(t)?.action || '待登记' }}<small>{{ latest(t)?.at }}</small>
               </td>
-              <td :class="{ late: t.stage !== '已结案' && dueTime(t) < now }">
+              <td data-label="处理时限" :class="{ late: t.stage !== '已结案' && dueTime(t) < now }">
                 {{ dueText(t, now) }}
               </td>
             </tr>
@@ -152,8 +152,16 @@ defineEmits<{
   assign: [id: string]
   intake: []
 }>()
-const { view, search, priority, sort, timeScope, tagFilter, urgencyFilter, catalog: tagOptions } =
-  storeToRefs(useFeedbackSession())
+const {
+  view,
+  search,
+  priority,
+  sort,
+  timeScope,
+  tagFilter,
+  urgencyFilter,
+  catalog: tagOptions
+} = storeToRefs(useFeedbackSession())
 const activeTagName = computed(
   () => tagOptions.value.find((tag) => tag.key === tagFilter.value)?.name || tagFilter.value
 )
@@ -371,6 +379,69 @@ small {
   .board header,
   .toolbar {
     padding: 12px;
+  }
+}
+.board {
+  border-radius: var(--panel-radius);
+  box-shadow: var(--surface-shadow);
+  overflow: hidden;
+}
+.issue strong {
+  font-weight: 600;
+}
+.board tbody tr:hover {
+  background: var(--el-fill-color-lighter);
+}
+.board .badge {
+  border-radius: 5px;
+}
+.board .late {
+  color: var(--status-danger);
+}
+.board header h2 {
+  font-size: 17px;
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .board table,
+  .board tbody {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  .board thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .board tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px 10px;
+    padding: 14px;
+    border-top: 1px solid var(--el-border-color-light);
+  }
+  .board td {
+    min-width: 0;
+    border: 0;
+    padding: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .board td:first-child {
+    grid-column: 1/-1;
+  }
+  .board td:not(:first-child)::before {
+    display: block;
+    content: attr(data-label);
+    font-size: 11px;
+    color: var(--el-text-color-secondary);
+  }
+  .toolbar .el-input {
+    min-width: 0;
+    flex: 1 1 100%;
   }
 }
 </style>

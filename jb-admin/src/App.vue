@@ -1,10 +1,7 @@
 <script setup lang="ts">
-import { useColorMode, useDark } from '@vueuse/core'
-
-useColorMode({initialValue: 'dark'})
-
+import { useLayoutStore } from '@/stores/layout'
+useLayoutStore()
 </script>
-
 <template>
   <router-view></router-view>
 </template>

@@ -1,15 +1,15 @@
 <template>
   <el-container class="layout">
-    <el-header height="80" style="padding: 0">
+    <el-header height="50px" style="padding: 0">
       <app-menu></app-menu>
     </el-header>
     <el-container>
       <el-aside v-if="sideMenu.length > 1" :width="collapse ? 'clamp(44px, 8vw, 60px)' : route.path.startsWith('/feedback/') ? 'clamp(165px, 20vw, 213px)' : '160px'">
         <side-menu></side-menu>
       </el-aside>
-      <el-main style="padding: 0">
+      <el-main class="work-area" style="padding: 0">
         <app-tabs></app-tabs>
-        <div style="overflow: hidden; width: 100%; height: calc(100vh - 82px)">
+        <div class="page-host">
           <router-view v-slot="{ Component }">
             <keep-alive :include="keepAlive" :max="10">
               <transition name="fade-in">
@@ -48,6 +48,10 @@ const sideMenu: ComputedRef<Array<MenuItem>> = computed(() => layoutStore.sideMe
 </script>
 
 <style scoped lang="less">
+.layout > .el-container { min-height:0;overflow:hidden; }
+.work-area { display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden; }
+.work-area > :deep(.tabs) { flex:0 0 auto; }
+.page-host { flex:1;min-height:0;width:100%;overflow:hidden; }
 // 过渡动画 横向渐变
 .fade-transverse-leave-active,
 .fade-transverse-enter-active {

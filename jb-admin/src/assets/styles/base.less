@@ -160,3 +160,20 @@ body.dark-mode {
     border-color: @dark-border-color;
   }
 }
+#app {font-family:Inter,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
+body .system-page.view {
+  padding:var(--page-gutter);background:var(--el-bg-color-page);display:flex;flex-direction:column;overflow:auto;
+}
+body .system-page .card.system-surface {
+  flex:1;min-height:300px;height:auto;padding:16px;border-radius:var(--panel-radius);box-shadow:var(--surface-shadow);overflow:auto;
+}
+.system-page .el-table th.el-table__cell {background:var(--el-fill-color-light);color:var(--text-color-secondary)}
+.system-page .el-table th .cell {font-weight:600}
+.system-page .el-table .cell {line-height:1.6}
+.el-button--primary:not(.is-text,.is-link,.is-plain) {--el-button-text-color:var(--text-color-dark);--el-button-hover-text-color:var(--text-color-dark)}
+@media(max-width:650px){
+  body .system-page .card.system-surface{padding:10px}
+  .system-page .el-pagination {gap:2px;justify-content:flex-start;flex-wrap:wrap}
+  .system-page .el-pagination__jump {display:none}
+}
+@media(prefers-reduced-motion:reduce){.el-button,body {transition:none}}

@@ -1,13 +1,16 @@
 <template>
-    <div class="view dict">
-        <div class="card">
-            <div class="card-title">{{ title }}</div>
+    <div class="system-page view dict">
+        <PageHeading title="字典管理" :icon="NotebookIcon" description="维护系统字典及可选值。" />
+    <div class="card system-surface">
             <fs-crud ref="crudRef" v-bind="crudBinding"></fs-crud>
         </div>
     </div>
 </template>
 
 <script setup lang="ts">
+import PageHeading from '@/components/PageHeading.vue'
+import { Notebook as NotebookIcon } from '@element-plus/icons-vue'
+
 import { ref, onMounted } from "vue";
 import { useFs } from "@fast-crud/fast-crud";
 import createCrudOptions from "./crud";

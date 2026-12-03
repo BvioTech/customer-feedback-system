@@ -4,7 +4,7 @@
       <div class="scroll-area">
         <div class="workspace">
           <header class="page-header">
-            <button class="back" type="button" @click="finish('/feedback/' + origin.key)">
+            <button class="back" type="button" @click="finish(originPath)">
               <el-icon><ArrowLeft /></el-icon>返回{{ origin.title }}
             </button>
             <h1 id="create-title">新建工单</h1>
@@ -29,11 +29,18 @@
             </div>
             <div class="follow-up">
               <label for="intake-contact">原渠道跟进人</label>
-              <select class="feedback-select" id="intake-contact" v-model="contactOwner" :disabled="!selectedChannel">
+              <select
+                class="feedback-select"
+                id="intake-contact"
+                v-model="contactOwner"
+                :disabled="!selectedChannel"
+              >
                 <option v-for="name in selectedChannel?.members" :key="name">{{ name }}</option>
               </select>
             </div>
-            <p v-if="!selectedChannel">暂无启用渠道。请到「业务管理」的「来源渠道」启用渠道后再建单。</p>
+            <p v-if="!selectedChannel">
+              暂无启用渠道。请到「业务管理」的「来源渠道」启用渠道后再建单。
+            </p>
           </section>
 
           <section class="capture panel" aria-label="反馈内容与附件">
@@ -152,7 +159,7 @@
             ><span>提交后进入一级渠道初筛</span>
           </div>
           <div class="actions">
-            <el-button @click="finish('/feedback/' + origin.key)">取消</el-button>
+            <el-button @click="finish(originPath)">取消</el-button>
             <el-button
               type="primary"
               native-type="submit"
@@ -194,7 +201,14 @@ const route = useRoute(),
   employee = useUserStore()
 const pages = usePageStore()
 session.enter(employee.username || 'demo')
-const origin = computed(() => feedbackPage(route.query.origin === 'inbox' ? 'inbox' : 'workbench'))
+const origin = computed(() =>
+  route.query.origin === 'home'
+    ? { key: 'home', title: '办理首页' }
+    : feedbackPage(route.query.origin === 'inbox' ? 'inbox' : 'workbench')
+)
+const originPath = computed(() =>
+  origin.value.key === 'home' ? '/index' : '/feedback/' + origin.value.key
+)
 const title = ref(''),
   body = ref(''),
   source = ref(session.enabledChannels[0]?.id || '')
@@ -235,9 +249,12 @@ const completeness = computed(() => {
   if (needsEvidence) return '待补充正文或附件'
   return '已具备建单信息'
 })
-watch(() => session.tagOptions, (options) => {
-  tags.value = tags.value.filter(name => options.some(tag => tag.name === name))
-})
+watch(
+  () => session.tagOptions,
+  (options) => {
+    tags.value = tags.value.filter((name) => options.some((tag) => tag.name === name))
+  }
+)
 const contactOwner = computed({
   get: () => overrideOwner.value || selectedChannel.value?.owner || '',
   set: (name: string) => {
@@ -481,7 +498,9 @@ h2 {
   font-weight: 400;
   color: var(--el-text-color-secondary);
 }
-.attribute-grid select { width: 100%; }
+.attribute-grid select {
+  width: 100%;
+}
 .writing input,
 textarea {
   width: 100%;
@@ -661,5 +680,21 @@ summary {
     padding-inline: 9px;
     margin-left: 4px;
   }
+}
+.create-page .intake-strip,
+.create-page .panel {
+  border-radius: var(--panel-radius);
+  box-shadow: var(--surface-shadow);
+}
+.page-header h1 {
+  font-weight: 650;
+  font-size: clamp(23px, 2.2vw, 30px);
+}
+.classify .field-label,
+.capture .field-label {
+  font-weight: 600;
+}
+.submit-bar {
+  box-shadow: 0 -3px 14px var(--shadow-color);
 }
 </style>
