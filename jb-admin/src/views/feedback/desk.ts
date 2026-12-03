@@ -7,7 +7,8 @@ import {
   makeTicket,
   currentTier,
   eventTime,
-  type Ticket
+  type Ticket,
+  type HandoffInput
 } from './prototype'
 
 export const staff = [
@@ -76,13 +77,7 @@ export function dueText(t: Ticket, now: number) {
     Math.abs(mins) >= 60 ? Math.floor(Math.abs(mins) / 60) + ' 小时' : Math.abs(mins) + ' 分钟'
   return mins < 0 ? '超时 ' + duration : '剩余 ' + duration
 }
-function seedStep(
-  t: Ticket,
-  label: string,
-  actor: string,
-  note: string,
-  target?: Ticket['target']
-) {
+function seedStep(t: Ticket, label: string, actor: string, note: string, target?: HandoffInput) {
   const action = availableActions(t).find((a) => a.label === label)
   if (!action || !applyAction(t, action, actor, note, target)) throw new Error('无效的演练阶段')
 }
@@ -126,18 +121,14 @@ export function seedTickets() {
     const local = new Date(due.getTime() - due.getTimezoneOffset() * 60000)
       .toISOString()
       .slice(0, 16)
-    seedStep(t, '升级到业务组', '林悦', '已核对原渠道的操作记录，需业务人员核实。', {
-      stage: '业务分流',
-      team: '结算运营组',
-      job: '运营专员',
-      grade: '不限',
+    seedStep(t, '升级到业务组', t.owner, '已核对原渠道的操作记录，需业务人员核实。', {
       due: local,
       expectedOutcome: '核对业务场景并提供处理结论'
     })
     if (i === 1) continue
-    seedStep(t, '接单', '张宁', '核对原始资料')
+    seedStep(t, '接单', '周扬', '核对原始资料')
     if (i === 3) continue
-    seedStep(t, '提交评估', '张宁', '多个环境复现，需确定处理范围')
+    seedStep(t, '提交评估', '周扬', '多个环境复现，需确定处理范围')
     if (i === 12) {
       seedStep(t, '退回补证', '何佳', '缺少离线队列重试日志，请核对两张小票是否对应同一流水。')
       continue
@@ -176,12 +167,12 @@ export function seedTickets() {
       }
     }
   }
-  seedStep(tickets[6], '登记处理办法', '林悦', '重新同步账号的账单读取权限后复测')
-  seedStep(tickets[13], '登记处理办法', '林悦', '重新保存通知邮箱，补发一份账单。')
+  seedStep(tickets[6], '登记处理办法', tickets[6].owner, '重新同步账号的账单读取权限后复测')
+  seedStep(tickets[13], '登记处理办法', tickets[13].owner, '重新保存通知邮箱，补发一份账单。')
   seedStep(
     tickets[13],
     '仍有问题',
-    '林悦',
+    tickets[13].contactOwner,
     '门店复测时仍投递到旧邮箱，请业务组核实补发任务读取的地址。'
   )
   tickets[4].context = {
@@ -189,12 +180,12 @@ export function seedTickets() {
     impact: '两家试点门店需要手工补写抬头，财务无法直接归档。',
     expectation: '长企业名称自动换行，完整保留抬头。'
   }
-  seedStep(tickets[11], '登记处理办法', '林悦', '更新订阅时区后重新发送日报')
-  seedStep(tickets[11], '确认解决', '林悦', '已按原时间收到日报')
+  seedStep(tickets[11], '登记处理办法', tickets[11].owner, '更新订阅时区后重新发送日报')
+  seedStep(tickets[11], '确认解决', tickets[11].contactOwner, '已按原时间收到日报')
   tickets[11].resolution = {
     category: '配置调整',
     evidence: '原邮件确认日报已按时收到',
-    actor: '林悦'
+    actor: tickets[11].contactOwner
   }
   // Spread the sample history over a shift so individual rounds can be read chronologically.
   markTag(tickets[0], '账单对账', '林悦')

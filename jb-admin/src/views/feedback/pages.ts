@@ -58,16 +58,16 @@ export const feedbackPages = [
   {
     key: 'reports',
     title: '工单统计',
-    group: '统计与设置',
+    group: '统计与流程',
     stage: '',
     hint: '按渠道和部门查看积压、超时和关闭情况'
   },
   {
     key: 'settings',
-    title: '渠道与人员设置',
-    group: '统计与设置',
+    title: '办理流程',
+    group: '统计与流程',
     stage: '',
-    hint: '设置渠道跟进人，查看部门、岗位与接单资格'
+    hint: '查看各环节的责任团队、交接去向和回访路径'
   }
 ] as const
 export type FeedbackPage = (typeof feedbackPages)[number]['key']

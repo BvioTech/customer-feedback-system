@@ -45,11 +45,11 @@ try {
   const historyRows = detail.locator('.timeline li');
   assert.equal(await levels.count(),0);
   await historyRows.first().getByText('收件登记',{exact:true}).waitFor();
-  const outgoing = historyRows.filter({hasText:'渠道组发起升级，等待结算运营组接单'});
+  const outgoing = historyRows.filter({hasText:'渠道组发起升级，等待业务运营组接单'});
   await outgoing.getByText(/接单前仍由渠道组的林悦负责/).waitFor();
   await outgoing.locator('summary').click();
   await outgoing.getByText(/接收要求.*运营专员/).waitFor();
-  await historyRows.filter({hasText:'结算运营组的张宁已接单'}).waitFor();
+  await historyRows.filter({hasText:'业务运营组的周扬已接单'}).waitFor();
   await detail.getByLabel('时间顺序').selectOption({label:'最近在前'});
   await historyRows.first().getByText(/发布组发布2.4.1，交产品评估组验收/).waitFor();
   await detail.getByRole('button',{name:'按层级看处置'}).click();
@@ -88,29 +88,27 @@ try {
     await side.getByRole('link', {name, exact:true}).click();
     await page.locator('.module').getByRole('heading', {name, exact:true}).waitFor();
   }
-  for (const name of ['我的待办','登记与初筛','核实与分流','评估是否交研发','修复与测试','登记发布','验收与回访','工单统计','渠道与人员设置']) {
+  for (const name of ['我的待办','登记与初筛','核实与分流','评估是否交研发','修复与测试','登记发布','验收与回访','工单统计','办理流程']) {
     await goToModule(name);
     assert.ok(await page.locator('.module tbody tr, .module .task, .module .review-item').count(), name);
     await page.setViewportSize({width:650,height:800});
     assert.ok(await page.locator('.bench').evaluate(el=>el.scrollWidth<=el.clientWidth+1),name+' at 650px');
     await page.setViewportSize({width:1400,height:940});
   }
-  await page.getByRole('button',{name:'流转规则',exact:true}).click();
-  await page.getByLabel('待接工单').selectOption('FB-102');
-  await page.getByText(/可接单人员.*张宁、许安/).waitFor();
-  await page.getByRole('button',{name:'部门与岗位',exact:true}).click();
-  await page.getByLabel('选择部门').selectOption('结算运营组');
-  assert.equal(await page.locator('.module tbody tr').count(),2);
+  const fixedFlow = page.getByRole('table',{name:'固定办理流程'});
+  assert.equal(await fixedFlow.locator('tbody tr').count(),5);
+  assert.equal(await page.locator('.module form, .module select').count(),0);
   await goToModule('我的待办');
-  await page.getByLabel('演练员工').selectOption('许安');
+  await page.getByLabel('演练员工').selectOption('宋岚');
   await page.locator('.module tbody tr').filter({hasText:'FB-102'}).getByRole('button',{name:'接单',exact:true}).click();
   await page.getByRole('dialog').waitFor();
-  assert.equal(await page.getByLabel('操作人员（演练）').inputValue(),'许安');
+  assert.equal(await page.getByLabel('操作人员（演练）').inputValue(),'宋岚');
   await page.getByRole('button',{name:'取消',exact:true}).click();
   await goToModule('登记与初筛');
   await page.getByRole('button',{name:'办理初筛',exact:true}).first().click();
   await page.getByRole('dialog',{name:'初筛来件'}).getByRole('button',{name:'升级到业务组',exact:true}).click();
-  await page.getByRole('dialog').getByLabel('接收部门').waitFor();
+  await page.getByRole('dialog').getByText('下一站：业务运营组 · 业务分流').waitFor();
+  assert.equal(await page.getByRole('dialog').getByLabel(/接收部门|岗位类型|职级或资格/).count(),0);
   await page.getByRole('button',{name:'取消',exact:true}).click();
   await goToModule('核实与分流');
   await page.getByRole('button',{name:/对照来源案例/}).first().click();
@@ -142,15 +140,10 @@ try {
   await page.getByLabel('来源渠道').selectOption('电话');
   await page.locator('.bars button').filter({hasText:'渠道组'}).click();
   assert.equal(await page.locator('.module tbody tr').count(),1);
-  await goToModule('渠道与人员设置');
-  await page.getByRole('button',{name:'调整负责人'}).first().click();
-  await page.getByRole('dialog').locator('select').selectOption('陈禾');
-  await page.getByRole('button',{name:'保存配置'}).click();
-  await page.getByRole('button',{name:'配置变更',exact:true}).click();
-  await page.getByText('林悦 → 陈禾',{exact:true}).waitFor();
   await goToModule('登记与初筛');
   await page.getByRole('button',{name:'登记反馈'}).click();
-  await page.getByLabel('反馈标题').fill('渠道负责人联动样例');
+  await page.getByLabel('反馈标题').fill('邮件渠道默认跟进人');
+  await page.getByRole('dialog').getByLabel('来源渠道').selectOption('邮件');
   await page.getByRole('dialog').getByLabel('紧急程度',{exact:true}).selectOption('routine');
   const original = '现场操作经过。'.repeat(220)+'\n\n最后一次复验仍有三笔差异。';
   const sampleFile = (name,body) => ({name,mimeType:'text/plain',buffer:Buffer.from(body)});
@@ -206,13 +199,13 @@ try {
   await page.getByRole('button', { name: /^待接单/ }).click();
   assert.equal(await board.locator('tbody tr').count(),1);
   await page.getByRole('button', { name: '指派 FB-102' }).click();
-  await page.getByLabel('指派给').selectOption('张宁');
+  await page.getByLabel('指派给').selectOption('周扬');
   await page.getByRole('button', { name: '确认指派' }).click();
   await board.getByRole('button', { name: /月底对账时/ }).click();
-  await progress.getByText('结算运营组 · 张宁', { exact:true }).waitFor();
+  await progress.getByText('业务运营组 · 周扬', { exact:true }).waitFor();
   await detail.getByRole('button', {name:'接单',exact:true}).click();
   assert.equal(await page.getByLabel('操作人员（演练）').locator('option').count(),1);
-  assert.equal(await page.getByLabel('操作人员（演练）').inputValue(),'张宁');
+  assert.equal(await page.getByLabel('操作人员（演练）').inputValue(),'周扬');
   await page.getByRole('button',{name:'取消',exact:true}).click();
   await detail.getByRole('button', { name: '内部协作' }).click();
   await detail.getByLabel('调查记录或待核事项').fill('核对原渠道凭证');
@@ -233,8 +226,8 @@ try {
     await form.locator('textarea').fill(note);
     if(label==='退回研发') await form.getByLabel('选择附件').setInputFiles(sampleFile('失败样本.txt','复验失败'));
     if (handoff) {
-      await form.getByLabel('接单期限').fill('2027-01-04T11:00');
-      await form.getByLabel('期望接收方完成什么').fill('定位样本中日期差异的原因');
+      await form.getByText(label === '请二级专项协查' ? '下一站：技术支持组 · 专项核实' : '下一站：业务运营组 · 业务分流').waitFor();
+      assert.equal(await form.getByLabel('接收人').inputValue(),'');
     }
     if(label==='批准进入研发') await form.getByLabel('可验证的验收标准').fill('三个跨日样本与原账期一致');
     if(label==='登记发布') {

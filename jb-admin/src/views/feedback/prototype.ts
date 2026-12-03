@@ -12,6 +12,31 @@ export type Stage =
   | '渠道回访'
   | '已结案'
 export type Destination = '业务分流' | '专项核实'
+export const intakeChannels = [
+  { name: '客服会话', owner: '林悦' },
+  { name: '邮件', owner: '陈禾' },
+  { name: '电话', owner: '林悦' },
+  { name: '现场访谈', owner: '陈禾' }
+] as const
+export function handoffRoute(stage: Stage) {
+  if (stage === '一线初筛')
+    return {
+      stage: '业务分流' as const,
+      team: '业务运营组',
+      job: '运营专员',
+      grade: '不限',
+      expectedOutcome: '核实业务场景并给出处理结论'
+    }
+  if (stage === '业务分流')
+    return {
+      stage: '专项核实' as const,
+      team: '技术支持组',
+      job: '支持工程师',
+      grade: '不限',
+      expectedOutcome: '核实专项证据并给出复现结论'
+    }
+}
+export type HandoffInput = { due: string; expectedOutcome?: string; member?: string }
 export type Tier = 1 | 2 | 3
 export const urgencyNames = {
   unassessed: '待判断',
@@ -206,18 +231,19 @@ export function availableActions(ticket: Ticket) {
 }
 
 export function makeTicket(id: string, title: string, source: string, quote: string): Ticket {
+  const owner = intakeChannels.find((c) => c.name === source)?.owner || '林悦'
   return {
     id,
     priority: '中',
     urgency: 'unassessed',
     tags: [],
-    contactOwner: '林悦',
+    contactOwner: owner,
     deadline: Date.now() + 4 * 3600000,
     title,
     source,
     quote,
     stage: '一线初筛',
-    owner: '林悦',
+    owner,
     team: '渠道组',
     returnPath: ['渠道组'],
     returnStep: 0,
@@ -226,7 +252,7 @@ export function makeTicket(id: string, title: string, source: string, quote: str
         at: eventTime(),
         tier: 1,
         action: '收件登记',
-        actor: '林悦 · 渠道组',
+        actor: owner + ' · 渠道组',
         detail: source + ' · 已登记原始反馈'
       }
     ]
@@ -238,28 +264,27 @@ export function applyAction(
   action: Action,
   actor: string,
   note: string,
-  target?: Ticket['target']
+  input?: HandoffInput
 ) {
   if (!availableActions(ticket).includes(action) || !actor.trim() || !note.trim()) return false
   const previousTeam = ticket.team
   const from = responsibility(ticket)
-  const request =
-    ticket.stage === '待接单' ? ticket.target : action.next === '待接单' ? target : undefined
+  let request = ticket.stage === '待接单' ? ticket.target : undefined
   const fromTier = currentTier(ticket)
   let destination = action.next
   let nextTeam = action.assignee || previousTeam
   let detail = note.trim()
   if (destination === '待接单') {
-    if (
-      !target?.job.trim() ||
-      target.stage !== (ticket.stage === '一线初筛' ? '业务分流' : '专项核实') ||
-      !target.team.trim() ||
-      !target.grade.trim() ||
-      !target.due ||
-      !target.expectedOutcome.trim()
-    )
-      return false
-    ticket.target = { ...target }
+    const route = handoffRoute(ticket.stage)
+    if (!route || !input?.due) return false
+    const target = {
+      ...route,
+      member: input.member,
+      due: input.due,
+      expectedOutcome: input.expectedOutcome?.trim() || route.expectedOutcome
+    }
+    ticket.target = target
+    request = target
     detail +=
       ' ｜ ' +
       previousTeam +
@@ -274,7 +299,8 @@ export function applyAction(
       ' ｜ 期望产出 ' +
       target.expectedOutcome
   } else if (ticket.stage === '待接单') {
-    if (!ticket.target) return false
+    if (!ticket.target || (ticket.target.member && ticket.target.member !== actor.trim()))
+      return false
     destination = ticket.target.stage
     nextTeam = ticket.target.team
     detail +=

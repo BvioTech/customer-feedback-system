@@ -187,35 +187,29 @@
             >{{ activeAction.label === '批准进入研发' ? '批准理由' : activeAction.prompt
             }}<textarea v-model.trim="note" required rows="3" maxlength="1200"></textarea>
           </label>
-          <template v-if="activeAction.next === '待接单'">
-            <div class="form-grid">
-              <label
-                >接收部门<select v-model="team">
-                  <option v-for="d in targetTeams" :key="d">{{ d }}</option>
-                </select></label
-              >
-              <label
-                >岗位类型<select v-model="job">
-                  <option v-for="j in jobs" :key="j">{{ j }}</option>
-                </select></label
-              >
-              <label
-                >职级或资格<select v-model="grade">
-                  <option>不限</option>
-                  <option>高级</option>
-                </select></label
-              >
-              <label>接单期限<input v-model="due" type="datetime-local" required /></label>
-            </div>
+          <template v-if="activeAction.next === '待接单' && nextRoute">
+            <p class="context">下一站：{{ nextRoute.team }} · {{ nextRoute.stage }}</p>
             <label
               >接收人<select v-model="person">
-                <option value="">进入部门队列</option>
-                <option v-for="s in members(team, job, grade)" :key="s.name">{{ s.name }}</option>
+                <option value="">由团队接单</option>
+                <option
+                  v-for="s in members(nextRoute.team, nextRoute.job, nextRoute.grade)"
+                  :key="s.name"
+                >
+                  {{ s.name }}
+                </option>
               </select></label
             >
-            <label
-              >期望接收方完成什么<input v-model.trim="expectedOutcome" required maxlength="200"
-            /></label>
+            <details class="context-fields">
+              <summary>交接期限与期望结果</summary>
+              <label>接单期限<input v-model="due" type="datetime-local" required /></label>
+              <label
+                >期望接收方完成什么<input
+                  v-model.trim="expectedOutcome"
+                  maxlength="200"
+                  :placeholder="nextRoute.expectedOutcome"
+              /></label>
+            </details>
           </template>
           <label v-if="activeAction.label === '批准进入研发'"
             >可验证的验收标准<input v-model.trim="criteria" required maxlength="320"
@@ -295,7 +289,7 @@
   </main>
 </template>
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch, onMounted } from 'vue'
+import { computed, ref, shallowRef, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
@@ -317,6 +311,7 @@ import {
   applyAction,
   availableActions,
   currentTier,
+  handoffRoute,
   eventTime,
   makeTicket,
   tierNames,
@@ -378,9 +373,6 @@ const dialog = ref(false),
   activeAction = shallowRef<Action>()
 const note = ref(''),
   actor = ref(''),
-  team = ref(''),
-  job = ref(''),
-  grade = ref('不限'),
   due = ref(''),
   expectedOutcome = ref(''),
   person = ref(''),
@@ -391,10 +383,7 @@ const note = ref(''),
 const title = ref(''),
   channel = ref(sources.value[0]),
   newPriority = ref<Ticket['priority']>('中')
-const targetTeams = computed(() =>
-  selected.value?.stage === '业务分流' ? ['技术支持组'] : ['业务运营组', '结算运营组']
-)
-const jobs = computed(() => [...new Set(members(team.value).map((s) => s.job))])
+const nextRoute = computed(() => selected.value && handoffRoute(selected.value.stage))
 const operators = computed(() => {
   const t = selected.value
   if (!t) return []
@@ -402,13 +391,6 @@ const operators = computed(() => {
   const pool = members(t.team)
   const owner = pool.find((s) => s.name === t.owner)
   return owner ? [owner] : pool
-})
-watch(team, () => {
-  job.value = jobs.value[0] || ''
-  person.value = ''
-})
-watch([job, grade], () => {
-  person.value = ''
 })
 function openTicket(id: string, tab?: 'materials' | 'history') {
   router.push({ name: 'FeedbackTicket', params: { id }, query: { origin: section.value, tab } })
@@ -457,11 +439,8 @@ function openAction(a: Action) {
   criteria.value = ''
   version.value = ''
   scope.value = ''
-  expectedOutcome.value = ''
   person.value = ''
-  grade.value = '不限'
-  team.value = targetTeams.value[0]
-  job.value = jobs.value[0] || ''
+  expectedOutcome.value = nextRoute.value?.expectedOutcome || ''
   category.value = selected.value?.task ? '版本修复' : '操作指导'
   const t = selected.value
   actor.value =
@@ -491,7 +470,6 @@ function submit() {
     const a = activeAction.value,
       t = selected.value
     if (!a || !t || !operators.value.some((s) => s.name === actor.value)) return
-    const dest = t.stage === '业务分流' ? '专项核实' : '业务分流'
     let evidence = note.value
     if (a.label === '批准进入研发') evidence += ' ｜ 验收标准 ' + criteria.value
     if (a.label === '确认解决') evidence += ' ｜ 解决类别 ' + category.value
@@ -499,10 +477,6 @@ function submit() {
       evidence += ' ｜ 版本 ' + version.value + ' ｜ 生效范围 ' + scope.value
     if (
       !applyAction(t, a, actor.value, evidence, {
-        stage: dest,
-        team: team.value,
-        job: job.value,
-        grade: grade.value,
         due: due.value,
         expectedOutcome: expectedOutcome.value,
         member: person.value || undefined
@@ -541,8 +515,6 @@ function submit() {
     t.priority = newPriority.value
     t.urgency = newUrgency.value
     t.logs[0].detail += ' · 紧急程度：' + urgencyNames[t.urgency]
-    t.owner = t.contactOwner =
-      session.channels.find((c) => c.name === channel.value)?.owner || t.owner
     t.logs[0].actor = employee.username || '内部员工'
     t.context = { ...intakeContext.value }
     attachMaterials(t, t.logs[0], '', draftFiles.value)

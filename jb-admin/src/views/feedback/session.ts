@@ -1,16 +1,8 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { markTag, tagKey, type Ticket, type Urgency } from './prototype'
+import { intakeChannels, markTag, tagKey, type Ticket, type Urgency } from './prototype'
 import { seedTickets, type DeskView } from './desk'
 
-function initialChannels() {
-  return [
-    { name: '客服会话', owner: '林悦' },
-    { name: '邮件', owner: '陈禾' },
-    { name: '电话', owner: '林悦' },
-    { name: '现场访谈', owner: '陈禾' }
-  ]
-}
 export const useFeedbackSession = defineStore('feedback-prototype', () => {
   const tickets = ref(seedTickets())
   const urgencyFilter = ref<Urgency | ''>(''),
@@ -35,10 +27,6 @@ export const useFeedbackSession = defineStore('feedback-prototype', () => {
     search = ref(''),
     priority = ref('全部优先级'),
     sort = ref('按处理时限')
-  const channels = ref(initialChannels())
-  const channelHistory = ref<
-    { channel: string; from: string; to: string; actor: string; at: string }[]
-  >([])
   const pendingAction = ref<{ id: string; label: string; actor?: string }>()
   const timeScope = ref('全部时限'),
     workPerson = ref('林悦'),
@@ -56,8 +44,6 @@ export const useFeedbackSession = defineStore('feedback-prototype', () => {
       tagFilter.value = ''
       catalog.value = [...initialTags]
       sort.value = '按处理时限'
-      channels.value = initialChannels()
-      channelHistory.value = []
       pendingAction.value = undefined
       timeScope.value = '全部时限'
       workPerson.value = '林悦'
@@ -69,8 +55,7 @@ export const useFeedbackSession = defineStore('feedback-prototype', () => {
   }
   return {
     tickets,
-    channels,
-    channelHistory,
+    channels: intakeChannels,
     pendingAction,
     timeScope,
     workPerson,
