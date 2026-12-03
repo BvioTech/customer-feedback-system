@@ -1,0 +1,189 @@
+export type Stage =
+  | '一线初筛'
+  | '待接单'
+  | '业务分流'
+  | '专项核实'
+  | '待评估'
+  | '研发修改'
+  | '测试复验'
+  | '待发布'
+  | '结果回传'
+  | '渠道回访'
+  | '已结案'
+export type Destination = '业务分流' | '专项核实'
+export interface LogEntry {
+  at: string
+  action: string
+  actor: string
+  detail: string
+}
+export interface Ticket {
+  id: string
+  title: string
+  source: string
+  quote: string
+  stage: Stage
+  owner: string
+  team: string
+  target?: {
+    stage: Destination
+    team: string
+    job: string
+    grade: string
+    due: string
+    expectedOutcome: string
+  }
+  returnPath: string[]
+  returnStep: number
+  logs: LogEntry[]
+}
+export interface Action {
+  label: string
+  next: Stage
+  prompt: string
+  assignee?: string
+}
+const actions: Record<Stage, Action[]> = {
+  一线初筛: [
+    { label: '升级到业务组', next: '待接单', prompt: '分析依据与升级原因' },
+    { label: '登记处理办法', next: '渠道回访', prompt: '给客户的操作办法' }
+  ],
+  待接单: [{ label: '接单', next: '业务分流', prompt: '接单后的排查计划' }],
+  业务分流: [
+    { label: '提交评估', next: '待评估', prompt: '影响范围与待评事项', assignee: '产品评估组' },
+    { label: '发起专项核实', next: '待接单', prompt: '需要专项核实的证据及原因' }
+  ],
+  专项核实: [
+    { label: '提交评估', next: '待评估', prompt: '复现条件与核实结论', assignee: '产品评估组' }
+  ],
+  待评估: [
+    { label: '批准进入研发', next: '研发修改', prompt: '批准理由与验收标准', assignee: '研发组' },
+    { label: '退回补证', next: '业务分流', prompt: '缺少什么证据，需要谁补充' },
+    { label: '转业务处置', next: '结果回传', prompt: '决定依据与业务处理建议' }
+  ],
+  研发修改: [
+    { label: '提交复验', next: '测试复验', prompt: '修改内容与复验方法', assignee: '测试组' }
+  ],
+  测试复验: [
+    { label: '复验通过', next: '待发布', prompt: '环境、步骤与测试结果', assignee: '发布组' },
+    { label: '退回研发', next: '研发修改', prompt: '仍然失败的场景', assignee: '研发组' }
+  ],
+  待发布: [{ label: '登记发布', next: '结果回传', prompt: '实际版本、适用范围与验证步骤' }],
+  结果回传: [{ label: '回传下一节点', next: '结果回传', prompt: '本节点的验收结论与交接说明' }],
+  渠道回访: [
+    { label: '确认解决', next: '已结案', prompt: '原渠道回访情况与确认依据' },
+    { label: '仍有问题', next: '业务分流', prompt: '复测环境、失败现象与下一步' }
+  ],
+  已结案: []
+}
+export function availableActions(ticket: Ticket) {
+  return actions[ticket.stage]
+}
+
+export function makeTicket(id: string, title: string, source: string, quote: string): Ticket {
+  return {
+    id,
+    title,
+    source,
+    quote,
+    stage: '一线初筛',
+    owner: '林悦',
+    team: '渠道组',
+    returnPath: ['渠道组'],
+    returnStep: 0,
+    logs: [
+      {
+        at: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+        action: '收件登记',
+        actor: '林悦 · 渠道组',
+        detail: source + ' · ' + quote
+      }
+    ]
+  }
+}
+
+export function applyAction(
+  ticket: Ticket,
+  action: Action,
+  actor: string,
+  note: string,
+  target?: Ticket['target']
+) {
+  if (!availableActions(ticket).includes(action) || !actor.trim() || !note.trim()) return false
+  const previousTeam = ticket.team
+  let destination = action.next
+  let nextTeam = action.assignee || previousTeam
+  let detail = note.trim()
+  if (destination === '待接单') {
+    if (
+      !target?.job.trim() ||
+      !target.team.trim() ||
+      !target.grade.trim() ||
+      !target.due ||
+      !target.expectedOutcome.trim()
+    )
+      return false
+    ticket.target = { ...target }
+    detail +=
+      ' ｜ ' +
+      previousTeam +
+      ' → ' +
+      target.team +
+      ' · ' +
+      target.job +
+      ' · ' +
+      target.grade +
+      ' ｜ 接单期限 ' +
+      target.due.replace('T', ' ') +
+      ' ｜ 期望产出 ' +
+      target.expectedOutcome
+  } else if (ticket.stage === '待接单') {
+    if (!ticket.target) return false
+    destination = ticket.target.stage
+    nextTeam = ticket.target.team
+    detail +=
+      ' ｜ 实际接单 ' +
+      actor +
+      ' · ' +
+      nextTeam +
+      ' ｜ 目标岗位 ' +
+      ticket.target.job +
+      ' / ' +
+      ticket.target.grade
+    ticket.returnPath.push(nextTeam)
+    ticket.target = undefined
+  } else if (destination === '待评估') {
+    ticket.returnPath.push(nextTeam)
+  } else if (destination === '业务分流') {
+    if (ticket.stage === '待评估') ticket.returnPath.pop()
+    if (ticket.stage === '渠道回访')
+      ticket.returnPath = [ticket.returnPath[0], ticket.returnPath[1] || '业务运营组']
+    nextTeam = ticket.returnPath[ticket.returnPath.length - 1] || '业务运营组'
+    if (ticket.returnPath.length > 2) destination = '专项核实'
+  } else if (destination === '结果回传') {
+    ticket.returnStep =
+      ticket.stage === '结果回传'
+        ? Math.max(ticket.returnStep - 1, 0)
+        : ticket.returnPath.length - 1
+    nextTeam = ticket.returnPath[ticket.returnStep]
+    if (ticket.returnStep === 0) destination = '渠道回访'
+  }
+  ticket.logs.push({
+    at: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+    action: action.label,
+    actor: actor.trim() + ' · ' + (ticket.stage === '待接单' ? nextTeam : previousTeam),
+    detail:
+      detail +
+      ' ｜ ' +
+      ticket.stage +
+      ' → ' +
+      destination +
+      (nextTeam !== previousTeam ? ' · ' + nextTeam : '')
+  })
+  if (destination !== '待接单')
+    ticket.owner =
+      nextTeam === previousTeam || ticket.stage === '待接单' ? actor.trim() : nextTeam + '值班'
+  ticket.team = nextTeam
+  ticket.stage = destination
+  return true
+}

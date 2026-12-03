@@ -15,6 +15,10 @@
 | [当前进度](tasks/current.md) | 完成情况和下一批任务 |
 | [开发记录](tasks/history.md) | 初始化、验证结果和开发决策 |
 
+## 交互原型与数据库结构
+
+登录后台后打开顶栏「反馈工作台」，可用示例记录演练升级、接单、专项核实、评估、修复、发布与回传。演练使用页面内存，刷新恢复示例。可直接查看[工作台预览](docs/反馈工作台预览.png)。[MongoDB 集合定义](koa-server/design/feedback-collections.js)和[临时库验证脚本](koa-server/design/verify-feedback.js)用于核对字段、条件校验及索引。
+
 ## 本机启动
 
 MongoDB 使用本机 27017 端口和 customer_feedback_system 数据库。在项目根目录的两个终端中分别运行 `.\start-backend.bat` 和 `.\start-frontend.bat`。后台入口为 http://localhost:5181/admin/ ，API 为 http://localhost:16021 。首次启动将创建 admin 账号，本机初始密码在 koa-server/.env.development 的 ADMIN_PASSWORD。

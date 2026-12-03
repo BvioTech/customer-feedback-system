@@ -1,0 +1,158 @@
+/**
+ * Internal feedback schema specification. Importing it opens no connection.
+ * Collection validators and indexes can be exercised on an isolated database.
+ * Existing Account, Department, Role, Dict and Notification are reused.
+ */
+const id = { bsonType: 'objectId' };
+const text = { bsonType: 'string', minLength: 1 };
+const date = { bsonType: 'date' };
+const bool = { bsonType: 'bool' };
+const count = { bsonType: ['int', 'long'], minimum: 0 };
+const version = { bsonType: ['int', 'long'], minimum: 1 };
+
+const choice = (...values) => ({ enum: values });
+const list = (items) => ({ bsonType: 'array', items });
+const object = (required, properties) => ({
+  bsonType: 'object', ...(required.length ? { required } : {}), properties, additionalProperties: false,
+});
+
+const staff = object(['personId', 'displayName', 'deptId', 'deptName', 'job', 'grade', 'actedAt'], {
+  personId: id, displayName: text, deptId: id, deptName: text, job: text, grade: text, actedAt: date,
+});
+const automation = object(['serviceKey', 'ruleRevision', 'actedAt'], {
+  serviceKey: text, ruleRevision: version, actedAt: date,
+});
+const actor = { oneOf: [staff, automation] };
+const subjectType = choice('ticket', 'candidate', 'handoff', 'review', 'task', 'release', 'delivery');
+const environment = object([], { platform: text, productVersion: text, channel: text, deployment: text });
+const scope = object(['platforms'], {
+  platforms: list(text), channels: list(text), customerRefs: list(text), deployments: list(text),
+});
+const outcome = choice('approved', 'needs_evidence', 'deferred', 'declined', 'business');
+const workType = choice('defect', 'improvement');
+const idx = (key, options = {}) => ({ key, ...options });
+const unique = (key) => idx(key, { unique: true });
+function collection(required, fields, indexes) {
+  return {
+    validator: { $jsonSchema: object(['createdAt', 'updatedAt', ...required], {
+      _id: id, createdAt: date, updatedAt: date, ...fields,
+    }) },
+    indexes,
+  };
+}
+
+module.exports = {
+  feedback_settings: collection(['kind', 'key', 'revision', 'active', 'rules'], {
+    kind: choice('product', 'channel', 'qualification', 'calendar', 'routing'), key: text,
+    revision: version, active: bool, rules: { bsonType: 'object' },
+  }, [unique({ kind: 1, key: 1, revision: 1 }), idx({ kind: 1, key: 1 }, { unique: true, partialFilterExpression: { active: true } })]),
+
+  channel_messages: collection(['channelId', 'sourceEventId', 'direction', 'rawText', 'occurredAt', 'receivedAt', 'recordedBy'], {
+    channelId: id, sourceEventId: text, threadRef: text, direction: choice('inbound', 'outbound'),
+    senderRef: text, rawText: text, occurredAt: date, receivedAt: date, attachmentIds: list(id), recordedBy: actor,
+  }, [unique({ channelId: 1, sourceEventId: 1 }), idx({ channelId: 1, threadRef: 1, occurredAt: 1 })]),
+
+  feedback_tickets: collection(['number', 'title', 'sourceMessageId', 'partNo', 'channelId', 'recordedBy', 'departmentId', 'status', 'nextAction', 'version'], {
+    number: text, title: text, sourceMessageId: id, partNo: version, channelId: id, customerRef: text,
+    recordedBy: actor, productId: id, environment, impact: text, ownerId: id, departmentId: id,
+    status: choice('received', 'triage', 'awaiting_info', 'tracking', 'verifying', 'closed', 'archived'),
+    nextAction: text, dueAt: date, version,
+  }, [unique({ number: 1 }), unique({ sourceMessageId: 1, partNo: 1 }),
+    idx({ departmentId: 1, status: 1, dueAt: 1 }), idx({ customerRef: 1, createdAt: -1 })]),
+
+  ticket_messages: collection(['ticketId', 'kind', 'author', 'body'], {
+    ticketId: id, kind: choice('channel_contact', 'internal_note'), author: actor, sourceMessageId: id,
+    body: text, attachmentIds: list(id),
+  }, [idx({ ticketId: 1, createdAt: 1, _id: 1 })]),
+
+  evidence_files: collection(['subjectType', 'subjectId', 'storageKey', 'size', 'status'], {
+    subjectType, subjectId: id, storageKey: text, size: count, contentType: text,
+    status: choice('pending', 'linked', 'expired'), purpose: text, uploadedBy: actor,
+  }, [unique({ storageKey: 1 }), idx({ subjectType: 1, subjectId: 1 })]),
+
+  candidates: collection(['productId', 'type', 'summary', 'ownerId', 'status', 'version'], {
+    productId: id, type: workType, summary: text, impact: text, scope, ownerId: id,
+    status: choice('triage', 'specialist', 'review', 'tracking', 'resolved'), version,
+  }, [idx({ productId: 1, status: 1, ownerId: 1 })]),
+
+  candidate_links: collection(['ticketId', 'candidateId', 'active', 'linkedAt', 'reason'], {
+    ticketId: id, candidateId: id, active: bool, linkedAt: date, endedAt: date, reason: text, changedBy: staff,
+  }, [idx({ ticketId: 1 }, { unique: true, partialFilterExpression: { active: true } }), idx({ candidateId: 1, active: 1 })]),
+
+  handoffs: collection(['subjectType', 'subjectId', 'sourceNodeKey', 'activePrincipal', 'direction', 'sourceStage',
+    'targetStage', 'targetDeptId', 'targetDeptName', 'targetJob', 'gradeRule', 'analysis', 'reason', 'expectedOutcome',
+    'initiatedBy', 'dueAt', 'status', 'version'], {
+    subjectType, subjectId: id, prevHandoffId: id, sourceNodeKey: text, activePrincipal: bool,
+    direction: choice('escalate', 'transfer', 'return_evidence', 'reassign', 'return_result'),
+    sourceStage: text, targetStage: text, targetDeptId: id, targetDeptName: text, targetJob: text,
+    gradeRule: text, qualifications: list(text), analysis: text, evidenceIds: list(id),
+    reason: text, expectedOutcome: text, initiatedBy: staff, acceptedBy: staff, assigneeId: id,
+    dueAt: date, acceptedAt: date, completedAt: date,
+    status: choice('pending', 'accepted', 'completed', 'rejected', 'reassigned'), version,
+  }, [idx({ subjectType: 1, subjectId: 1, createdAt: 1 }), idx({ targetDeptId: 1, status: 1, dueAt: 1 }),
+    idx({ assigneeId: 1, status: 1, dueAt: 1 }),
+    idx({ subjectType: 1, subjectId: 1, sourceNodeKey: 1 }, { unique: true, partialFilterExpression: { activePrincipal: true } })]),
+
+  reviews: collection(['candidateId', 'scopeVersion', 'status', 'reviewerId', 'version'], {
+    candidateId: id, scopeVersion: version, evidenceSummary: text, reviewerId: id, dueAt: date,
+    status: choice('pending', 'approved', 'needs_evidence', 'deferred', 'declined', 'business'), version,
+  }, [idx({ status: 1, dueAt: 1 }), idx({ candidateId: 1, scopeVersion: 1 })]),
+
+  review_decisions: collection(['reviewId', 'ordinal', 'outcome', 'reason', 'decidedBy'], {
+    reviewId: id, ordinal: version, outcome, reason: text, decidedBy: staff, acceptanceCriteria: text,
+    linkedTaskId: id, revisitAt: date, targetDeptId: id, missingEvidence: text,
+  }, [unique({ reviewId: 1, ordinal: 1 }), idx({ linkedTaskId: 1, outcome: 1 })]),
+
+  dev_tasks: collection(['originDecisionId', 'candidateId', 'type', 'ownerId', 'status', 'acceptanceCriteria', 'version'], {
+    originDecisionId: id, candidateId: id, type: workType, ownerId: id,
+    status: choice('queued', 'investigating', 'modifying', 'testing', 'verified'), acceptanceCriteria: text, version,
+  }, [unique({ originDecisionId: 1 }), idx({ ownerId: 1, status: 1, updatedAt: -1 })]),
+
+  releases: collection(['productId', 'taskIds', 'identifier', 'platform', 'scope', 'revision', 'status', 'fence'], {
+    productId: id, taskIds: { ...list(id), minItems: 1 }, identifier: text, platform: text, scope,
+    revision: version, status: choice('planned', 'effective', 'withdrawn'), effectiveAt: date, withdrawnAt: date, fence: count,
+  }, [idx({ productId: 1, status: 1, platform: 1 })]),
+
+  deliveries: collection(['ticketId', 'solutionRef', 'forwardPathRefs', 'returnStep', 'status', 'version'], {
+    ticketId: id, solutionRef: text, releaseId: id, releaseRevision: version, forwardPathRefs: list(id),
+    returnStep: count, dueAt: date, status: choice('awaiting_return', 'ready_to_contact', 'awaiting_confirmation',
+      'confirmed', 'failed', 'unreachable', 'archived', 'invalidated'), version, channelId: id,
+    recordedBy: staff, contactedAt: date, verificationNote: text, evidenceIds: list(id),
+  }, [unique({ ticketId: 1, solutionRef: 1 }), idx({ releaseId: 1, status: 1 }), idx({ returnStep: 1, status: 1, dueAt: 1 })]),
+
+  workflow_events: collection(['subjectType', 'subjectId', 'seq', 'action', 'actorSnapshot', 'reason', 'correlationId', 'occurredAt'], {
+    subjectType, subjectId: id, seq: version, action: text, actorSnapshot: actor, prevStatus: text, nextStatus: text,
+    reason: text, evidenceIds: list(id), correlationId: text, occurredAt: date, correctsEventId: id,
+  }, [unique({ subjectType: 1, subjectId: 1, seq: 1 }), idx({ correlationId: 1, occurredAt: 1 })]),
+
+  command_receipts: collection(['principalKey', 'actionScope', 'key', 'bodyHash', 'resultRef', 'expiresAt'], {
+    principalKey: text, actionScope: text, key: text, bodyHash: text, resultRef: id, resultVersion: version, expiresAt: date,
+  }, [unique({ principalKey: 1, actionScope: 1, key: 1 }), idx({ expiresAt: 1 }, { expireAfterSeconds: 0 })]),
+
+  outbox: collection(['eventId', 'destinationKey', 'kind', 'status', 'attempts', 'nextAttemptAt'], {
+    eventId: id, destinationKey: text, kind: text, status: choice('pending', 'leased', 'sent', 'retry', 'manual'),
+    attempts: count, leaseUntil: date, leaseOwner: text, nextAttemptAt: date, externalReceipt: text,
+  }, [unique({ eventId: 1, destinationKey: 1, kind: 1 }), idx({ status: 1, nextAttemptAt: 1 }), idx({ status: 1, leaseUntil: 1 })]),
+
+  channel_checkpoints: collection(['channelId', 'partitionKey', 'cursor'], {
+    channelId: id, partitionKey: text, cursor: text, lastSuccessAt: date, lag: count, lastError: text,
+  }, [unique({ channelId: 1, partitionKey: 1 })]),
+};
+
+// Conditional fields are validated even when records are written outside Mongoose.
+module.exports.handoffs.validator.$jsonSchema.anyOf = [
+  { properties: { status: choice('pending', 'rejected', 'reassigned') } },
+  { properties: { status: choice('accepted') }, required: ['acceptedBy', 'assigneeId', 'acceptedAt'] },
+  { properties: { status: choice('completed') }, required: ['acceptedBy', 'assigneeId', 'acceptedAt', 'completedAt'] },
+];
+module.exports.review_decisions.validator.$jsonSchema.oneOf = [
+  { properties: { outcome: choice('approved') }, required: ['linkedTaskId', 'acceptanceCriteria'] },
+  { properties: { outcome: choice('needs_evidence') }, required: ['missingEvidence', 'targetDeptId'] },
+  { properties: { outcome: choice('deferred') }, required: ['revisitAt'] },
+  { properties: { outcome: choice('declined') } },
+  { properties: { outcome: choice('business') }, required: ['targetDeptId'] },
+];
+module.exports.deliveries.validator.$jsonSchema.anyOf = [
+  { properties: { status: choice('awaiting_return', 'ready_to_contact', 'awaiting_confirmation', 'archived', 'invalidated') } },
+  { properties: { status: choice('confirmed', 'failed', 'unreachable') }, required: ['recordedBy', 'contactedAt', 'channelId', 'verificationNote'] },
+];

@@ -5,6 +5,11 @@ export const menu: Array<MenuItem> = [
     icon: 'House',
   },
   {
+    title: '反馈工作台',
+    url: '/feedback/workbench',
+    icon: 'Document',
+  },
+  {
     title: '系统管理',
     icon: 'Setting',
     url: '/system/users',

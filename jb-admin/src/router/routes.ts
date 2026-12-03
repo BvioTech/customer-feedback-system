@@ -65,5 +65,11 @@ export const systemRoutes = [
 // 汇总所有路由
 export const routes = [
   ...homeRoutes,
+  {
+    path: '/feedback/workbench',
+    name: 'FeedbackWorkbench',
+    meta: { title: '反馈工作台', auth: true },
+    component: () => import('@/views/feedback/FeedbackWorkbench.vue')
+  },
   ...systemRoutes,
 ]
