@@ -1,4 +1,11 @@
-import { applyAction, availableActions, makeTicket, type Ticket } from './prototype'
+import {
+  applyAction,
+  availableActions,
+  makeTicket,
+  currentTier,
+  eventTime,
+  type Ticket
+} from './prototype'
 
 export const staff = [
   { name: '林悦', team: '渠道组', job: '客服专员', grade: '高级' },
@@ -32,7 +39,8 @@ export function assign(ticket: Ticket, member: string, operator: string) {
   if (ticket.target) ticket.target.member = member
   else ticket.owner = member
   ticket.logs.push({
-    at: new Date().toLocaleTimeString('zh-CN'),
+    at: eventTime(),
+    tier: currentTier(ticket),
     action: '人员指派',
     actor: operator,
     detail:
@@ -125,6 +133,10 @@ export function seedTickets() {
       seedStep(t, '批准进入研发', '何佳', criteria)
       t.task = { id: 'DEV-' + t.id.slice(3), criteria, approvedBy: '何佳' }
       if (i >= 8) seedStep(t, '提交复验', '吴桐', '修改完成，按原反馈样本复验')
+      if (i === 10) {
+        seedStep(t, '退回研发', '罗敏', '重新导入导出文件时，门店编码 0018 仍显示为 18。')
+        seedStep(t, '提交复验', '吴桐', '改用文本写入编码列，补测重新导入的场景。')
+      }
       if (i >= 9) seedStep(t, '复验通过', '罗敏', criteria)
       if (i === 10) {
         t.release = { version: '2.4.1', scope: '试点门店 · Windows' }
@@ -139,6 +151,14 @@ export function seedTickets() {
     category: '配置调整',
     evidence: '原邮件确认日报已按时收到',
     actor: '林悦'
+  }
+  // Spread the sample history over a shift so individual rounds can be read chronologically.
+  const now = Date.now()
+  for (const [index, ticket] of tickets.entries()) {
+    const lastUpdate = now - (8 + index) * 60_000
+    ticket.logs.forEach((entry, step) => {
+      entry.at = eventTime(lastUpdate - (ticket.logs.length - 1 - step) * 45 * 60_000)
+    })
   }
   return tickets
 }

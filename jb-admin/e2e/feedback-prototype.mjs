@@ -18,6 +18,27 @@ try {
   const board = page.getByRole('region', { name: '工单列表' });
   await board.waitFor();
   if (process.env.PROTOTYPE_IMAGE) await page.screenshot({ path: process.env.PROTOTYPE_IMAGE });
+  await board.getByRole('button',{name:/导出的门店编码/}).click();
+  const progress = detail.getByRole('region',{name:'闭环进度'});
+  await progress.locator('.track [aria-current="step"]').getByText('二级 · 交付验收').waitFor();
+  assert.equal(await progress.locator('.return-route li').count(),3);
+  const levels = detail.getByRole('region',{name:'分级处置'});
+  assert.equal(await levels.locator('.level').count(),3);
+  if(process.env.DETAIL_IMAGE) await page.screenshot({path:process.env.DETAIL_IMAGE});
+  const development = levels.locator('.level').nth(2);
+  await development.getByRole('button',{name:/查看本级/}).click();
+  await levels.locator('.level-events').getByText('退回研发',{exact:true}).waitFor();
+  const sampleTimes = await levels.locator('.level-events time').allTextContents();
+  assert.equal(new Set(sampleTimes).size,sampleTimes.length);
+  await detail.getByRole('button',{name:'流转历史',exact:true}).click();
+  await detail.getByLabel('经办层级').selectOption('3');
+  await detail.getByLabel('记录类型').selectOption('退回与重开');
+  assert.equal(await detail.locator('.timeline li').count(),1);
+  await detail.getByText(/重新导入导出文件时/).waitFor();
+  await page.setViewportSize({width:650,height:800});
+  assert.ok(await page.locator('.bench').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await page.setViewportSize({width:1400,height:940});
+  await detail.getByRole('button',{name:/返回工单队列/}).click();
   const side = page.locator('.side_menu');
   async function goToModule(name) {
     await side.getByRole('menuitem', {name, exact:true}).click();
@@ -111,6 +132,7 @@ try {
   await act('登记发布', '2.4.1 对试点环境生效');
   await detail.locator('.detail-head').getByText(/二级分析评估/).waitFor();
   await act('原范围退回研发', '二级验收发现一个已批准场景仍失败');
+  await progress.locator('.track li').nth(3).getByText('前轮已办理').waitFor();
   await detail.locator('.detail-head').getByText(/三级研发/).waitFor();
   await act('提交复验', '已修复原验收场景');
   await act('复验通过', '二级反馈的样本通过');
@@ -134,6 +156,7 @@ try {
   await board.getByRole('button', { name: /批量导出后/ }).click();
   await act('登记处理办法', '原渠道给出操作办法');
   await act('确认解决', '原会话已确认');
+  assert.equal(await progress.locator('.track li').filter({hasText:'未经过'}).count(),3);
   await detail.locator('.el-tag').getByText('已结案').waitFor();
   await detail.getByText('关闭依据 · 操作指导').waitFor();
   await goToModule('运营看板');

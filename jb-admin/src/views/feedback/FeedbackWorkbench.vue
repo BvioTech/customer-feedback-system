@@ -1,6 +1,6 @@
 <template>
   <main class="bench">
-    <header class="heading">
+    <header v-if="!isTicket" class="heading">
       <div>
         <h1>反馈工作台</h1>
         <p>一级初筛 → 二级分析评估 → 三级研发处理 · 演练数据，刷新后重置</p>
@@ -40,6 +40,7 @@
         </div>
         <h2>{{ selected.title }}</h2>
       </div>
+      <CaseProgress :ticket="selected" />
       <div class="case-columns">
         <section class="detail panel">
           <div class="tabs">
@@ -48,6 +49,7 @@
             </button>
           </div>
           <template v-if="tab === '事项概览'">
+            <CaseTiers :ticket="selected" />
             <h3>原始反馈</h3>
             <blockquote>{{ selected.quote }}</blockquote>
             <p v-if="linkedGroup">
@@ -93,16 +95,14 @@
           <h3>
             {{ tab === '事项概览' ? '最近动态' : tab === '内部协作' ? '协作记录' : '完整处理记录' }}
           </h3>
-          <ol class="timeline">
-            <li v-for="(entry, i) in visibleLog" :key="i">
-              <div class="event-title">
-                <strong>{{ entry.action }}</strong
-                ><time>{{ entry.at }}</time>
-              </div>
-              <span>{{ entry.actor }}</span>
-              <p>{{ entry.detail }}</p>
-            </li>
-          </ol>
+          <CaseEvents :entries="visibleLog" :filterable="tab === '流转历史'" />
+          <el-button
+            v-if="tab === '事项概览' && selected.logs.length > visibleLog.length"
+            text
+            type="primary"
+            @click="tab = '流转历史'"
+            >查看全部 {{ selected.logs.length }} 条记录</el-button
+          >
           <el-empty v-if="!visibleLog.length" description="暂无协作记录" :image-size="44" />
         </section>
         <aside class="detail panel case-side">
@@ -265,11 +265,15 @@ import OperationsPage from './OperationsPage.vue'
 import WorkflowPage from './WorkflowPage.vue'
 import { useUserStore } from '@/stores/user'
 import DeskQueue from './DeskQueue.vue'
+import CaseProgress from './CaseProgress.vue'
+import CaseTiers from './CaseTiers.vue'
+import CaseEvents from './CaseEvents.vue'
 import { assign, assignable, members } from './desk'
 import {
   applyAction,
   availableActions,
   currentTier,
+  eventTime,
   makeTicket,
   tierNames,
   type Action,
@@ -387,7 +391,8 @@ function openAction(a: Action) {
 function addNote() {
   if (!selected.value || !memo.value) return
   selected.value.logs.push({
-    at: new Date().toLocaleTimeString('zh-CN'),
+    at: eventTime(),
+    tier: currentTier(selected.value),
     action: '内部备注',
     actor: employee.username || '内部员工',
     detail: memo.value

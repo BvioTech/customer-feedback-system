@@ -14,9 +14,16 @@ export type Destination = '业务分流' | '专项核实'
 export type Tier = 1 | 2 | 3
 export const tierNames: Record<Tier, string> = { 1: '一级初筛', 2: '二级分析评估', 3: '三级研发' }
 const stageTier: Record<Exclude<Stage, '待接单'>, Tier> = {
-  一线初筛: 1, 渠道回访: 1, 已结案: 1,
-  业务分流: 2, 专项核实: 2, 待评估: 2, 结果回传: 2,
-  研发修改: 3, 测试复验: 3, 待发布: 3
+  一线初筛: 1,
+  渠道回访: 1,
+  已结案: 1,
+  业务分流: 2,
+  专项核实: 2,
+  待评估: 2,
+  结果回传: 2,
+  研发修改: 3,
+  测试复验: 3,
+  待发布: 3
 }
 export function currentTier(t: Ticket): Tier {
   // Pending assignments still belong to their sender until accepted.
@@ -28,6 +35,25 @@ export interface LogEntry {
   action: string
   actor: string
   detail: string
+  tier?: Tier
+  flow?: {
+    from: Responsibility
+    to: Responsibility
+    reason: string
+    request?: Ticket['target']
+  }
+}
+export interface Responsibility {
+  stage: Stage
+  tier: Tier
+  team: string
+  owner: string
+}
+export function responsibility(t: Ticket): Responsibility {
+  return { stage: t.stage, tier: currentTier(t), team: t.team, owner: t.owner }
+}
+export function eventTime(timestamp = Date.now()) {
+  return new Date(timestamp).toLocaleString('zh-CN', { hour12: false })
 }
 export interface Ticket {
   id: string
@@ -95,7 +121,12 @@ const actions: Record<Stage, Action[]> = {
   ],
   已结案: []
 }
-const returnToEngineering: Action = { label: '原范围退回研发', next: '研发修改', prompt: '对照已批准的验收标准，哪些场景仍然失败？', assignee: '研发组' }
+const returnToEngineering: Action = {
+  label: '原范围退回研发',
+  next: '研发修改',
+  prompt: '对照已批准的验收标准，哪些场景仍然失败？',
+  assignee: '研发组'
+}
 export function availableActions(ticket: Ticket) {
   if (ticket.task && (ticket.stage === '结果回传' || ticket.stage === '业务分流')) {
     return [...actions[ticket.stage], returnToEngineering]
@@ -119,7 +150,8 @@ export function makeTicket(id: string, title: string, source: string, quote: str
     returnStep: 0,
     logs: [
       {
-        at: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+        at: eventTime(),
+        tier: 1,
         action: '收件登记',
         actor: '林悦 · 渠道组',
         detail: source + ' · ' + quote
@@ -137,6 +169,9 @@ export function applyAction(
 ) {
   if (!availableActions(ticket).includes(action) || !actor.trim() || !note.trim()) return false
   const previousTeam = ticket.team
+  const from = responsibility(ticket)
+  const request =
+    ticket.stage === '待接单' ? ticket.target : action.next === '待接单' ? target : undefined
   const fromTier = currentTier(ticket)
   let destination = action.next
   let nextTeam = action.assignee || previousTeam
@@ -196,8 +231,8 @@ export function applyAction(
     nextTeam = ticket.returnPath[ticket.returnStep]
     if (ticket.returnStep === 0) destination = '渠道回访'
   }
-  ticket.logs.push({
-    at: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+  const event: LogEntry = {
+    at: eventTime(),
     action: action.label,
     actor: actor.trim() + ' · ' + (ticket.stage === '待接单' ? nextTeam : previousTeam),
     detail:
@@ -207,13 +242,20 @@ export function applyAction(
       ' → ' +
       destination +
       (nextTeam !== previousTeam ? ' · ' + nextTeam : '') +
-      ' ｜ ' + tierNames[fromTier] + ' → ' + tierNames[destination === '待接单' ? 2 : stageTier[destination]]
-  })
+      ' ｜ ' +
+      tierNames[fromTier] +
+      ' → ' +
+      tierNames[destination === '待接单' ? 2 : stageTier[destination]]
+  }
   if (destination !== '待接单')
     ticket.owner =
       nextTeam === previousTeam || ticket.stage === '待接单' ? actor.trim() : nextTeam + '值班'
   if (destination === '渠道回访') ticket.owner = ticket.contactOwner
   ticket.team = nextTeam
   ticket.stage = destination
+  const to = responsibility(ticket)
+  event.tier = from.stage === '待接单' ? to.tier : from.tier
+  event.flow = { from, to, reason: note.trim(), request: request ? { ...request } : undefined }
+  ticket.logs.push(event)
   return true
 }

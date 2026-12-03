@@ -114,7 +114,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { staff, dueText } from './desk'
-import { currentTier, tierNames, type Ticket } from './prototype'
+import { currentTier, eventTime, tierNames, type Ticket } from './prototype'
 import { useFeedbackSession } from './session'
 import { useUserStore } from '@/stores/user'
 import { feedbackPages, type FeedbackPage } from './pages'
@@ -174,13 +174,13 @@ function saveGroup() {
     ids: [...groupIds.value]
   }
   const event = {
-    at: new Date().toLocaleTimeString('zh-CN'),
+    at: eventTime(),
     action: '归并候选问题',
     actor: employee.username || '内部员工',
     detail: group.id + ' · ' + group.title + ' ｜ ' + group.ids.join('、')
   }
   for (const ticket of freeTickets.value.filter((t) => group.ids.includes(t.id)))
-    ticket.logs.push({ ...event })
+    ticket.logs.push({ ...event, tier: currentTier(ticket) })
   session.groups.push(group)
   groupDialog.value = false
 }
