@@ -1,0 +1,9 @@
+{
+  "ping": "pong",
+  "common": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "confirm": "Confirm",
+    "delete": "Delete"
+  }
+}

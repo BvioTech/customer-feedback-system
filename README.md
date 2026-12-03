@@ -1,0 +1,23 @@
+# 客户反馈闭环系统
+
+本项目基于 jbskeleton 的 Koa2、MongoDB、Vue 3 和 Element Plus。当前已完成前后端脚手架初始化，业务功能按任务清单推进。
+
+## 项目文档
+
+| 文件 | 内容 |
+| --- | --- |
+| [系统设计](docs/系统设计.md) | 多渠道、分流与评估、升级留痕、修复回传 |
+| [开发计划](docs/开发计划.md) | 10 个模块、8 周里程碑和验收条件 |
+| [任务清单](tasks/plan.md) | 按周与模块勾选开发、测试及验收事项 |
+| [当前进度](tasks/current.md) | 完成情况和下一批任务 |
+| [开发记录](tasks/history.md) | 初始化、验证结果和开发决策 |
+
+## 本机启动
+
+MongoDB 使用本机 27017 端口和 customer_feedback_system 数据库。在项目根目录的两个终端中分别运行 `.\start-backend.bat` 和 `.\start-frontend.bat`。后台入口为 http://localhost:5181/admin/ ，API 为 http://localhost:16021 。首次启动将创建 admin 账号，本机初始密码在 koa-server/.env.development 的 ADMIN_PASSWORD。
+
+## 在新的工作目录安装
+
+使用 Node 24.15.0 和 Yarn 1。在 koa-server 与 jb-admin 分别执行 `yarn install --frozen-lockfile`。从 koa-server/.env.example 创建 koa-server/.env.development，为 JWT_SECRET 和 ADMIN_PASSWORD 分别设置随机值。启动本机 MongoDB 后可以分别运行 `yarn dev`。
+
+Windows 启动脚本优先选用 .tools 下的项目级 Node，其他机器可以使用系统安装的兼容版本。Docker Compose 使用根目录 .env 并默认映射 8086 端口，配置字段见 .env.example。后端接口巡检使用 `yarn smoke`，前端类型检查及构建使用 `yarn build`。

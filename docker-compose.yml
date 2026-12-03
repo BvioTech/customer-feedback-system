@@ -1,0 +1,57 @@
+# 一体化部署：一个 app 容器（API + 后台）+ 一个 mongo 容器
+#
+#   cp .env.example .env     # 填 JWT_SECRET
+#   docker compose up -d --build
+#   访问 http://localhost:${APP_PORT}/admin/
+#
+# 变量来自本目录下的 .env（compose 自动读取），不是 koa-server/.env.*
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        # 默认国内源；要用官方源在 .env 里设 NPM_REGISTRY=https://registry.yarnpkg.com
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
+    image: customer-feedback-system:latest
+    ports:
+      - "${APP_PORT:-8086}:80"
+    environment:
+      PORT: 80
+      # mongo 是下面那个服务的名字，容器之间按服务名互访
+      MONGO_URL: mongodb://mongo:27017/${DB_NAME:-customer_feedback_system}
+      # 没设置就直接报错退出，避免带着可预测的密钥上线
+      JWT_SECRET: ${JWT_SECRET:?请先复制 .env.example 为 .env 并设置一个随机的 JWT_SECRET}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?请在 .env 中设置初始管理员密码}
+      ADMINS: ${ADMINS:-admin}
+      SINGLE_SESSION: ${SINGLE_SESSION:-false}
+      # 需要 Redis 缓存时，把下面的 redis 服务一起打开
+      # REDIS_URL: redis://redis:6379/0
+    volumes:
+      - uploads:/app/data/upload
+      - logs:/app/logs
+    depends_on:
+      - mongo
+    restart: unless-stopped
+
+  mongo:
+    image: mongo:6
+    restart: unless-stopped
+    volumes:
+      - mongodata:/data/db
+    # 默认不对外暴露；需要用 Compass 之类连进来时再打开
+    # ports:
+    #   - "27017:27017"
+
+  # redis:
+  #   image: redis:7-alpine
+  #   restart: unless-stopped
+  #   volumes:
+  #     - redisdata:/data
+
+volumes:
+  uploads:
+  logs:
+  mongodata:
+  # redisdata:

@@ -1,0 +1,29 @@
+**/node_modules
+.tools/
+**/dist
+**/.git
+**/logs
+**/*.log
+**/.DS_Store
+**/Thumbs.db
+
+# 本地环境变量文件不进镜像：koa-server/.env.development 里有 JWT_SECRET。
+# 容器的配置一律由 docker-compose 的 environment 注入。
+**/.env
+**/.env.*
+# 例外：前端构建需要它，且里面只有 VITE_ 开头的公开变量
+!jb-admin/.env
+
+# 构建相关文件本身不需要进镜像
+Dockerfile
+docker-compose.yml
+.dockerignore
+
+# 文档和 agent 指引不进镜像
+docs
+tasks
+.claude
+*.md
+**/*.md
+init.ps1
+init.sh

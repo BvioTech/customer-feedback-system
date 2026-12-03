@@ -1,0 +1,410 @@
+@import './variables.less';
+
+body,
+html {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  font-family: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
+    '微软雅黑', Arial, sans-serif;
+  overflow-y: hidden;
+}
+
+#app {
+  font-family:
+    -apple-system,
+    BlinkMacSystemFont,
+    Segoe UI,
+    PingFang SC,
+    Hiragino Sans GB,
+    Microsoft YaHei,
+    Helvetica Neue,
+    Helvetica,
+    Arial,
+    sans-serif,
+    Apple Color Emoji,
+    Segoe UI Emoji,
+    Segoe UI Symbol;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  color: @text-color;
+  width: 100%;
+  height: 100%;
+  background: var(--bg-color-dark);
+  overflow: hidden;
+}
+
+.flex {
+  display: flex;
+  box-sizing: border-box;
+}
+
+.vertical {
+  flex-direction: column;
+}
+
+.align_center {
+  align-items: center;
+}
+
+.flex_center {
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.divider {
+  width: 100%;
+  height: 1px;
+  background-color: #333333;
+}
+
+.bold {
+  font-weight: bold;
+}
+
+.view {
+  width: calc(100% - 1px);
+  height: 100%;
+  box-sizing: border-box;
+  overflow: auto;
+  &::-webkit-scrollbar {
+    height: 10px;
+    width: 10px;
+  }
+  &::-webkit-scrollbar-thumb {
+    width: 10px;
+    height: 10px;
+    background-color: #4a4a4a;
+    border-radius: 3px;
+    cursor: pointer;
+  }
+  .subtitle {
+    margin-bottom: 10px;
+    font-size: 16px;
+    font-weight: bold;
+    color: var(--text-color-secondary);
+  }
+}
+.view--with_footer {
+  padding-bottom: 90px;
+}
+
+.better_scroll {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  &::-webkit-scrollbar {
+    width: 4px;
+  }
+  &::-webkit-scrollbar-thumb {
+    width: 4px;
+    background-color: #4a4a4a;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+}
+
+.card {
+  padding: 10px;
+  background-color: @card-background;
+  max-width: 100%;
+  border-radius: @border-radius-base;
+  // box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  border: 1px solid @border-color-base;
+  display: flex;
+  flex-direction: column;
+  transition: all 0.5s;
+  box-sizing: border-box;
+  &-head {
+    flex: none;
+    font-size: 16px;
+    color: @text-color;
+    font-weight: bold;
+    margin-bottom: 10px;
+  }
+  &-title {
+    flex: none;
+    font-size: 16px;
+    color: @text-color;
+    font-weight: bold;
+    position: relative;
+    padding-left: 10px;
+    display: flex;
+    align-items: flex-start;
+    &::before {
+      content: '';
+      position: absolute;
+      display: inline-block;
+      width: 4px;
+      height: 16px;
+      background-color: @primary-color;
+      left: 0;
+      top: 3px;
+    }
+  }
+  .options {
+    &-title {
+      font-size: 16px;
+      font-weight: bold;
+      color: @text-color;
+    }
+    align-items: center;
+    margin-bottom: 10px;
+  }
+  &-scroll {
+    flex: 1;
+    height: auto;
+    overflow: auto;
+    &::-webkit-scrollbar {
+      width: 4px;
+      cursor: pointer;
+    }
+    &::-webkit-scrollbar-thumb {
+      width: 4px;
+      background-color: #4a4a4a;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+  }
+  &-content {
+    transition: all 0.5s;
+    padding: 10px;
+  }
+}
+.card::-webkit-scrollbar {
+  width: 2px;
+  color: #4a4a4a;
+}
+
+.row {
+  display: flex;
+  margin-bottom: 10px;
+}
+
+.row__mini {
+  font-size: 12px;
+  .row-label {
+    min-width: 50px;
+  }
+}
+
+.row__vertical {
+  flex-direction: column;
+  .row-label {
+    margin-bottom: 6px;
+    color: #409eff;
+    display: flex;
+    align-items: center;
+  }
+  .row-value {
+    // 这里原来写的是 Vue 2 的 /deep/，但本文件是全局样式（main.css 里 @import 进来的），
+    // 根本没有 scoped 属性需要穿透；而且 /deep/ 会让 css 压缩器解析失败，整条规则失效。
+    span {
+      word-break: break-all;
+    }
+  }
+}
+
+// OVERRIDE
+.d2-crud .d2-crud-body {
+  padding-top: 10px !important;
+}
+
+.el-table th.el-table__cell {
+  // background-color: unset;
+}
+
+.el-table th,
+.el-table tr {
+  // background-color: unset;
+}
+
+.el-table--mini,
+.el-table--small,
+.el-table__expand-icon {
+  // font-size: 14px;
+}
+.el-table th.el-table__cell > .cell {
+  white-space: nowrap;
+  padding-left: 4px;
+  padding-right: 0;
+}
+.el-table .caret-wrapper {
+  height: 20px;
+}
+.el-table .sort-caret.ascending {
+  top: -2px;
+}
+.el-table .sort-caret.descending {
+  bottom: 0;
+}
+
+.el-table th.el-table-column--selection > .cell {
+  padding-left: 14px;
+}
+.el-table td.el-table-column--selection.el-table__cell > .cell {
+  padding-left: 14px;
+}
+.el-table td.el-table__cell {
+  padding: 0;
+}
+.el-table td.el-table__cell > .cell {
+  padding-left: 4px;
+  padding-right: 0;
+  .d2p-values-format {
+    display: flex;
+    flex-wrap: wrap;
+    .tag-item {
+      max-width: 100%;
+      text-overflow: ellipsis;
+      overflow: hidden;
+      margin-right: 5px;
+    }
+  }
+}
+
+.d2-crud .group-title {
+  color: @primary-color;
+}
+
+tbody {
+  background-color: @bg-color-light;
+}
+
+// common
+.mg-0 {
+  margin: 0;
+}
+.mg-10 {
+  margin: 10px;
+}
+.mg-20 {
+  margin: 20px;
+}
+.ml-10 {
+  margin-left: 10px;
+}
+.mr-10 {
+  margin-right: 10px;
+}
+.mt-10 {
+  margin-top: 10px;
+}
+.mb-10 {
+  margin-bottom: 10px;
+}
+.ml-20 {
+  margin-left: 20px;
+}
+.mr-20 {
+  margin-right: 20px;
+}
+.mt-20 {
+  margin-top: 20px;
+}
+.mb-20 {
+  margin-bottom: 20px;
+}
+
+.pd-0 {
+  padding: 0;
+}
+.pd-10 {
+  padding: 10px;
+}
+.pd-20 {
+  padding: 20px;
+}
+.pl-10 {
+  padding-left: 10px;
+}
+.pr-10 {
+  padding-right: 10px;
+}
+.pt-10 {
+  padding-top: 10px;
+}
+.pb-10 {
+  padding-bottom: 10px;
+}
+.pl-20 {
+  padding-left: 20px;
+}
+.pr-20 {
+  padding-right: 20px;
+}
+.pt-20 {
+  padding-top: 20px;
+}
+.pb-20 {
+  padding-bottom: 20px;
+}
+
+.row-label {
+  font-weight: bold;
+  color: @text-color;
+  margin-right: 10px;
+  min-width: 100px;
+}
+
+.text--success {
+  color: @success-color;
+  &:hover {
+    color: @success-color;
+  }
+}
+
+.text--warning {
+  color: @warning-color;
+  &:hover {
+    color: @warning-color;
+  }
+}
+
+.text--error {
+  color: @error-color;
+  &:hover {
+    color: @error-color;
+  }
+}
+
+.text--primary {
+  color: @primary-color;
+  &:hover {
+    color: @primary-color;
+  }
+}
+
+.warning {
+  color: @warning-color;
+}
+.danger {
+  color: @danger-color;
+}
+.error {
+  color: @error-color;
+}
+
+// overwrite
+.fs-crud-container {
+  min-height: 0 !important;
+}
+
+// .el-popper.is-light {
+//   background: #5d7ac3 !important;
+// }
+
+.el-menu .el-menu--popup .el-menu--popup-right-start {
+  background-color: unset;
+}
+
+.el-menu {
+  background-color: @bg-color-dark;
+}

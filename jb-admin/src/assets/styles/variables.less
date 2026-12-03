@@ -1,0 +1,149 @@
+// 主题变量
+:root {
+  // 浅色主题
+  --primary-color: #34B7EB;
+  --secondary-color: #1E3A8A;
+  --bg-color: #f5f7fa;
+  --bg-color-light: #ffffff;
+  --bg-color-dark: #e6e8eb;
+  --text-color: rgba(0, 0, 0, 0.85);
+  --text-color-dark: rgba(255, 255, 255, 0.85);
+  --text-color-secondary: rgba(0, 0, 0, 0.65);
+  --heading-color: rgba(0, 0, 0, 0.95);
+  --border-color: #e5e7eb;
+  --card-background: #ffffff;
+  --shadow-color: rgba(0, 0, 0, 0.1);
+  --primary-color-light: #7dd1f1;
+  --primary-color-dark: #1a8fc3;
+
+  --gradient-start: #93def39c;
+  --gradient-end: #c2a4f17c;
+
+  --menu-text-hover: #000;
+
+  // override element-plus primary color
+  --el-color-primary: var(--primary-color);
+  --el-color-primary-light-3: var(--primary-color-light);
+  --el-color-primary-light-5: rgba(0, 200, 255, 0.5);
+  --el-color-primary-light-7: rgba(0, 200, 255, 0.3);
+  --el-color-primary-light-9: rgba(0, 200, 255, 0.1);
+  --el-color-primary-dark-2: var(--primary-color-dark);
+
+  // override vcalendar background dark color
+  // --vc-gray-900: var(--card-background);
+  
+}
+
+// 深色主题
+html[class='dark'] {
+  --primary-color: #00c8ff;
+  --secondary-color: #7028e4;
+  --bg-color: #141414;
+  --bg-color-light: #1e1e1e;
+  --bg-color-dark: #0a0a0a;
+  --text-color: rgba(255, 255, 255, 0.85);
+  --text-color-dark: rgba(0, 0, 0, 0.85);
+  --text-color-secondary: rgba(255, 255, 255, 0.65);
+  --heading-color: rgba(255, 255, 255, 0.95);
+  --border-color: rgba(255, 255, 255, 0.1);
+  --card-background: #242424;
+  --shadow-color: rgba(0, 0, 0, 0.3);
+  --primary-color-light: #33d6ff;
+  --primary-color-dark: #0099cc;
+
+  --gradient-start: #00c8ff7a;
+  --gradient-end: #7028e471;
+
+  --menu-text-hover: #ffffff;
+
+  --el-color-primary: var(--primary-color);
+  --el-color-primary-light-3: var(--primary-color-light);
+  --el-color-primary-light-5: rgba(0, 200, 255, 0.5);
+  --el-color-primary-light-7: rgba(0, 200, 255, 0.3);
+  --el-color-primary-light-9: rgba(0, 200, 255, 0.1);
+  --el-color-primary-dark-2: var(--primary-color-dark);
+
+  // override vcalendar background dark color
+  --vc-gray-900: var(--card-background);
+}
+
+// 主要颜色
+@primary-color: var(--primary-color);
+@secondary-color: var(--secondary-color);
+
+// 状态颜色
+@success-color: #52c41a;
+@warning-color: #faad14;
+@danger-color: #ff4d4f;
+@error-color: #ff4d4f;
+@info-color: @primary-color;
+
+// 背景颜色
+@bg-color: var(--bg-color);
+@bg-color-light: var(--bg-color-light);
+@bg-color-dark: var(--bg-color-dark);
+@card-background: var(--card-background);
+
+// 文本颜色
+@text-color: var(--text-color);
+@text-color-dark: var(--text-color-dark);
+@text-color-secondary: var(--text-color-secondary);
+@heading-color: var(--heading-color);
+
+// 边框和阴影
+@border-color-base: var(--border-color);
+@box-shadow-base: 0 4px 12px var(--shadow-color);
+@box-shadow-hover: 0 6px 18px var(--shadow-color);
+
+// 渐变色
+@gradient-start: var(--gradient-start);
+@gradient-end: var(--gradient-end);
+
+// 其他配置
+@border-radius-base: 6px;
+@font-size-base: 14px;
+
+// 辅助颜色
+@primary-color-light: var(--primary-color-light);
+@primary-color-dark: var(--primary-color-dark);
+
+// 字体和文本颜色
+@text-color-heading: var(--heading-color);
+@text-color-lighter: var(--text-color-secondary);
+@disable-color: rgba(255, 255, 255, 0.35);
+
+// 背景颜色
+@bg-color-disable: rgba(16, 32, 72, 0.1);
+
+// 链接颜色
+@link-color: @primary-color;
+@link-hover-color: @primary-color-light;
+@link-active-color: @primary-color-dark;
+
+// 导航栏颜色
+@nav-text-color: var(--text-color);
+@nav-bg-color: transparent;
+@nav-active-text-color: @primary-color;
+
+// 分割线颜色
+@divider-color: var(--border-color);
+
+// 其他
+@component-background: @bg-color-light;
+
+// 动画时间
+@animation-duration-slow: 0.5s;
+@animation-duration-normal: 0.3s;
+@animation-duration-fast: 0.15s;
+
+// 过渡效果
+@transition-base: all @animation-duration-fast cubic-bezier(0.4, 0, 0.2, 1);
+
+/* Dark Mode Colors */
+@dark-bg-color: #030712; // 更深的背景色
+@dark-bg-color-light: lighten(@dark-bg-color, 5%); // 浅一些的深色背景
+@dark-bg-color-dark: darken(@dark-bg-color, 5%); // 更深的深色背景
+@dark-text-color: rgba(255, 255, 255, 0.9); // 亮一些的文本颜色
+@dark-text-color-secondary: rgba(255, 255, 255, 0.7); // 辅助文本颜色
+@dark-border-color: rgba(255, 255, 255, 0.2); // 亮一些的边框颜色
+@dark-shadow-color: rgba(0, 0, 0, 0.4); // 更深的阴影颜色

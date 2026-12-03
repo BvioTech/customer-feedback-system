@@ -1,0 +1,26 @@
+node_modules/
+.tools/
+dist/
+logs/
+*.log
+
+# 环境变量：只提交 .env.example 和开发默认值
+# 注意用 /.env 而不是 .env —— 后者不带斜杠会匹配任意层级，
+# 把 jb-admin/.env（前端生产配置，Docker 构建要用）也一起忽略掉
+/.env
+koa-server/.env
+koa-server/.env.compose
+koa-server/.env.development
+jb-admin/.env.local
+jb-admin/.env.*.local
+
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
+
+# 运行期产物
+koa-server/public/admin/
+koa-server/public/upload/
+koa-server/public/tmp/
+jb-admin/e2e/screenshots/

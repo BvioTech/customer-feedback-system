@@ -1,0 +1,15 @@
+{
+  "extends": "@vue/tsconfig/tsconfig.dom.json",
+  "include": ["env.d.ts", "src/**/*", "src/**/*.vue", "src/types/*"],
+  "exclude": ["src/**/__tests__/*"],
+  "compilerOptions": {
+    "composite": true,
+    // JbUpload / JbExcel / Cell 三个组件用的是不带 lang="ts" 的 <script>，
+    // vue-tsc 会把它们当成 .vue.js 处理，不开 allowJs 会直接报 TS6504 让 yarn build 失败
+    "allowJs": true,
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"]
+    }
+  }
+}
