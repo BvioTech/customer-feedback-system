@@ -159,7 +159,7 @@
         </aside>
       </div>
     </article>
-    <el-dialog
+    <el-dialog class="feedback-dialog"
       v-model="dialog"
       :title="
         mode === 'contact' ? '移交跟进人' : mode === 'assign' ? '人员指派' : activeAction?.label
@@ -171,7 +171,7 @@
         <template v-if="mode === 'contact' && selected">
           <p class="context">{{ selected.source }} · 当前跟进人 {{ selected.contactOwner }}</p>
           <label
-            >新跟进人<select v-model="person" required aria-label="新跟进人">
+            >新跟进人<select class="feedback-select" v-model="person" required aria-label="新跟进人">
               <option value="" disabled>选择跟进人</option>
               <option v-for="name in contactChoices" :key="name">{{ name }}</option>
             </select></label
@@ -182,7 +182,7 @@
         <template v-else-if="mode === 'assign' && assigned">
           <p class="context">{{ assigned.id }} · {{ assigned.target?.team || assigned.team }}</p>
           <label
-            >指派给<select v-model="person" required>
+            >指派给<select class="feedback-select" v-model="person" required>
               <option value="" disabled>选择部门成员</option>
               <option v-for="s in assignable(assigned)" :key="s.name" :value="s.name">
                 {{ s.name }} · {{ s.job }} · {{ s.grade }}
@@ -196,7 +196,7 @@
         <template v-else-if="mode === 'action' && activeAction && selected">
           <p class="context">{{ selected.id }} · {{ selected.title }}</p>
           <label
-            >操作人员（演练）<select v-model="actor" required>
+            >操作人员（演练）<select class="feedback-select" v-model="actor" required>
               <option v-for="s in operators" :value="s.name" :key="s.name">
                 {{ s.name }} · {{ s.team }} · {{ s.job }}
               </option>
@@ -209,7 +209,7 @@
           <template v-if="activeAction.next === '待接单' && nextRoute">
             <p class="context">下一站：{{ nextRoute.team }} · {{ nextRoute.stage }}</p>
             <label
-              >接收人<select v-model="person">
+              >接收人<select class="feedback-select" v-model="person">
                 <option value="">由团队接单</option>
                 <option
                   v-for="s in members(nextRoute.team, nextRoute.job, nextRoute.grade)"
@@ -241,7 +241,7 @@
             原验收标准　{{ selected.task.criteria }}
           </p>
           <label v-if="activeAction.label === '确认解决'"
-            >解决类别<select v-model="category">
+            >解决类别<select class="feedback-select" v-model="category">
               <option>版本修复</option>
               <option>配置调整</option>
               <option>操作指导</option>
@@ -652,8 +652,7 @@ form label {
   margin-bottom: 12px;
 }
 form input,
-form textarea,
-form select {
+form textarea {
   font: inherit;
   background: var(--el-bg-color);
   color: var(--el-text-color-primary);

@@ -10,6 +10,7 @@
         @click="handleClick(element)"
       >
         <el-dropdown
+          popper-class="feedback-popup"
           trigger="contextmenu"
           :ref="(el: DropdownInstance) => getDropdownRef(el, index)"
           @visible-change="(e: any) => handleVisible(e, index)"
@@ -42,13 +43,9 @@
     </div>
     <!-- scroll control -->
     <div class="scroll-control">
-      <el-icon class="scroll-control-icon" @click="scrollLeft">
-        <ArrowLeft />
-      </el-icon>
-      <el-dropdown>
-        <el-icon class="scroll-control-icon">
-          <Menu />
-        </el-icon>
+      <button type="button" class="menu-trigger" aria-label="向左滚动标签页" @click="scrollLeft"><el-icon class="scroll-control-icon"><ArrowLeft /></el-icon></button>
+      <el-dropdown trigger="click" popper-class="feedback-popup">
+        <button type="button" class="menu-trigger" aria-label="标签页操作"><el-icon class="scroll-control-icon"><Menu /></el-icon></button>
         <template #dropdown>
           <el-dropdown-menu>
             <el-dropdown-item @click="handleClose(undefined)">关闭当前</el-dropdown-item>
@@ -59,9 +56,7 @@
           </el-dropdown-menu>
         </template>
       </el-dropdown>
-      <el-icon class="scroll-control-icon" @click="scrollRight">
-        <ArrowRight />
-      </el-icon>
+      <button type="button" class="menu-trigger" aria-label="向右滚动标签页" @click="scrollRight"><el-icon class="scroll-control-icon"><ArrowRight /></el-icon></button>
     </div>
   </div>
 </template>
@@ -205,16 +200,16 @@ function scrollRight() {
 <style scoped lang="less">
 .tabs {
   flex: 1;
-  border-bottom: 1px solid rgb(214, 214, 214);
+  border-bottom: 1px solid var(--el-border-color-light);
   display: flex;
   overflow: hidden;
 
   .container {
-    background-color: @card-background;
+    background-color: var(--el-fill-color-lighter);
     display: flex;
     flex-direction: row;
     align-items: flex-end;
-    width: calc(100% - 60px);
+    flex: 1; min-width: 0;
     overflow-x: overlay;
     overflow-y: hidden;
     height: 30px;
@@ -235,7 +230,7 @@ function scrollRight() {
       padding: 0 10px;
       flex: none;
       height: 100%;
-      border: 1px solid #e5e5e5;
+      border: 1px solid var(--el-border-color-lighter);
       border-top: none;
       border-bottom: none;
 
@@ -246,10 +241,10 @@ function scrollRight() {
         align-items: center;
 
         .icon {
-          margin-left: 4px;
+          margin-left: 6px;
 
           &:hover {
-            color: rgb(255, 226, 202);
+            color: var(--el-color-primary);
           }
         }
       }
@@ -265,26 +260,29 @@ function scrollRight() {
     flex-direction: row;
     align-items: center;
     justify-content: center;
-    width: 60px;
-    background-color: #fff;
+    flex: none; padding-inline: 4px;
+    background-color: var(--el-bg-color);
+    border-left: 1px solid var(--el-border-color-light);
+    .menu-trigger { width: 26px; height: 26px; }
+    .menu-trigger:hover { background: var(--el-fill-color); }
     height: 30px;
 
     .scroll-control-icon {
       font-size: 16px;
-      color: #333;
+      color: var(--el-text-color-regular);
       margin: 0 4px;
       cursor: pointer;
 
       &:hover {
-        color: #409eff;
+        color: var(--el-color-primary);
       }
     }
   }
 
   .success {
-    background-color: var(--el-color-primary);
-    color: #fff;
-    border-color: var(--el-color-primary) !important;
+    background-color: var(--el-color-primary-light-9);
+    color: var(--el-color-primary);
+    border-color: var(--el-border-color-light);
   }
 }
 </style>

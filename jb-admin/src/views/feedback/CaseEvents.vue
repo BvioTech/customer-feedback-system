@@ -3,7 +3,7 @@
     <small>{{ rows.length }} 条记录</small>
     <label
       >时间顺序
-      <select v-model="newestFirst">
+      <select class="feedback-select" v-model="newestFirst">
         <option :value="false">从收件开始</option>
         <option :value="true">最近在前</option>
       </select>
@@ -20,14 +20,14 @@
       <div class="filter-fields">
         <label
           >经办层级
-          <select v-model="tier">
+          <select class="feedback-select" v-model="tier">
             <option value="">全部层级</option>
             <option v-for="n in orders" :key="n" :value="n">{{ tierNames[n] }}</option>
           </select></label
         >
         <label
           >记录类型
-          <select v-model="kind">
+          <select class="feedback-select" v-model="kind">
             <option>全部记录</option>
             <option>流程动作</option>
             <option>退回与重开</option>
@@ -231,14 +231,6 @@ time,
 .empty {
   font-size: 12px;
   color: var(--el-text-color-secondary);
-}
-select {
-  font: inherit;
-  color: var(--el-text-color-primary);
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color);
-  border-radius: 4px;
-  padding: 4px;
 }
 .timeline {
   list-style: none;

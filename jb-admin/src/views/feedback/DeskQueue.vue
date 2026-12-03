@@ -22,16 +22,16 @@
           aria-label="搜索反馈"
           placeholder="编号、问题或经办人"
         />
-        <select v-model="priority" aria-label="优先级筛选">
+        <select class="feedback-select" v-model="priority" aria-label="优先级筛选">
           <option>全部优先级</option>
           <option v-for="p in ['高', '中', '低']" :key="p">{{ p }}</option>
         </select>
-        <select v-model="sort" aria-label="排序">
+        <select class="feedback-select" v-model="sort" aria-label="排序">
           <option>按处理时限</option>
           <option>按优先级</option>
           <option>按编号</option>
         </select>
-        <select v-model="timeScope" aria-label="时限筛选">
+        <select class="feedback-select" v-model="timeScope" aria-label="时限筛选">
           <option>全部时限</option>
           <option>已超时</option>
           <option>两小时内到期</option>
@@ -49,13 +49,13 @@
           >
         </summary>
         <div class="toolbar">
-          <select v-model="tagFilter" aria-label="分类标签筛选">
+          <select class="feedback-select" v-model="tagFilter" aria-label="分类标签筛选">
             <option value="">全部分类标签</option>
             <option v-for="tag in tagOptions" :key="tag.key" :value="tag.key">
               {{ tag.name }}
             </option>
           </select>
-          <select v-model="urgencyFilter" aria-label="紧急程度筛选">
+          <select class="feedback-select" v-model="urgencyFilter" aria-label="紧急程度筛选">
             <option value="">全部紧急程度</option>
             <option v-for="(name, key) in urgencyNames" :key="key" :value="key">{{ name }}</option>
           </select>
@@ -280,15 +280,6 @@ const rows = computed(() => {
   max-width: 320px;
   min-width: 180px;
   flex: 1;
-}
-.toolbar select {
-  font: inherit;
-  font-size: 13px;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color);
-  border-radius: 5px;
-  color: inherit;
-  padding: 7px;
 }
 .scroll {
   overflow: auto;

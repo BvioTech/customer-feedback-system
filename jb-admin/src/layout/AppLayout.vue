@@ -4,7 +4,7 @@
       <app-menu></app-menu>
     </el-header>
     <el-container>
-      <el-aside v-if="sideMenu.length > 1" :width="collapse ? '60px' : route.path.startsWith('/feedback/') ? 'clamp(165px, 20vw, 213px)' : '160px'">
+      <el-aside v-if="sideMenu.length > 1" :width="collapse ? 'clamp(44px, 8vw, 60px)' : route.path.startsWith('/feedback/') ? 'clamp(165px, 20vw, 213px)' : '160px'">
         <side-menu></side-menu>
       </el-aside>
       <el-main style="padding: 0">

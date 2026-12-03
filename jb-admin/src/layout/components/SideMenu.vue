@@ -55,11 +55,11 @@
       </template>
     </el-menu>
     <div class="footer">
-      <el-button type="primary" @click="onCollapse" size="small" class="collapse-btn" :aria-label="collapse?'展开导航':'收起导航'">
-        <el-icon size="24">
+      <el-button text @click="onCollapse" size="small" class="collapse-btn" :aria-label="collapse?'展开导航':'收起导航'">
+        <el-icon size="16">
           <ArrowRight v-if="collapse" />
           <ArrowLeft v-else />
-        </el-icon>
+        </el-icon><span v-if="!collapse">收起导航</span>
       </el-button>
     </div>
   </div>
@@ -224,7 +224,10 @@ function onCollapse() {
       width: 100%;
       height: 40px;
       border-radius: 0;
-      border: none;
+      border: 0;
+      border-top: 1px solid var(--el-border-color-lighter);
+      color: var(--el-text-color-secondary);
+      background: var(--el-bg-color);
       padding: 0;
       margin: 0;
     }

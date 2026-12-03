@@ -3,16 +3,31 @@
     <header><h1 id="management-title">业务管理</h1></header>
     <el-tabs v-model="active">
       <el-tab-pane label="来源渠道" name="channels" lazy>
+        <template #label
+          ><span class="tab-label"
+            ><el-icon aria-hidden="true"><Connection /></el-icon>来源渠道</span
+          ></template
+        >
         <ChannelDirectory />
       </el-tab-pane>
       <el-tab-pane label="跟进职责" name="people" lazy>
+        <template #label
+          ><span class="tab-label"
+            ><el-icon aria-hidden="true"><User /></el-icon>跟进职责</span
+          ></template
+        >
         <section class="directory" aria-label="跟进职责">
           <div class="tools">
             <div>
               <h2>跟进职责</h2>
               <p>按员工查看负责的渠道，调整新工单的接收人选。</p>
             </div>
-            <input
+          </div>
+          <div class="filters">
+            <el-input
+              class="directory-search"
+              clearable
+              :prefix-icon="Search"
               v-model.trim="personQuery"
               type="search"
               aria-label="搜索员工"
@@ -31,13 +46,13 @@
               </thead>
               <tbody>
                 <tr v-for="p in people" :key="p.name">
-                  <td>
+                  <td data-label="员工">
                     <strong>{{ p.name }}</strong
                     ><small>{{ p.team }} · {{ p.job }}</small>
                   </td>
-                  <td>{{ responsibilities(p.name, true) }}</td>
-                  <td>{{ responsibilities(p.name, false) }}</td>
-                  <td>
+                  <td data-label="默认跟进渠道">{{ responsibilities(p.name, true) }}</td>
+                  <td data-label="其他可跟进渠道">{{ responsibilities(p.name, false) }}</td>
+                  <td data-label="操作">
                     <el-button text type="primary" @click="openPerson(p.name)">调整职责</el-button>
                   </td>
                 </tr>
@@ -48,6 +63,11 @@
         </section>
       </el-tab-pane>
       <el-tab-pane label="分类标签" name="tags" lazy>
+        <template #label
+          ><span class="tab-label"
+            ><el-icon aria-hidden="true"><PriceTag /></el-icon>分类标签</span
+          ></template
+        >
         <section class="directory" aria-label="分类标签词表">
           <div class="tools">
             <div>
@@ -57,7 +77,10 @@
             <el-button type="primary" @click="newTag">新增标签</el-button>
           </div>
           <div class="filters">
-            <input
+            <el-input
+              class="directory-search"
+              clearable
+              :prefix-icon="Search"
               v-model.trim="tagQuery"
               type="search"
               aria-label="搜索标签"
@@ -76,22 +99,22 @@
               </thead>
               <tbody>
                 <tr v-for="t in visibleTags" :key="t.key">
-                  <td>
+                  <td data-label="标签名称">
                     <strong>{{ t.name }}</strong>
                   </td>
-                  <td>
+                  <td data-label="已标记工单">
                     {{
                       session.tickets.filter((ticket) =>
                         ticket.tags.some((item) => item.key === t.key)
                       ).length
                     }}
                   </td>
-                  <td>
+                  <td data-label="状态">
                     <el-tag size="small" :type="t.enabled ? 'success' : 'info'">{{
                       t.enabled ? '启用' : '停用'
                     }}</el-tag>
                   </td>
-                  <td>
+                  <td data-label="操作">
                     <el-button text type="primary" @click="toggleTag(t)">{{
                       t.enabled ? '停用' : '启用'
                     }}</el-button>
@@ -105,6 +128,7 @@
       </el-tab-pane>
     </el-tabs>
     <el-dialog
+      class="feedback-dialog"
       v-model="personDialog"
       :title="'调整跟进职责 · ' + person"
       width="min(500px,94vw)"
@@ -113,6 +137,7 @@
       <form class="edit" @submit.prevent="savePerson">
         <label
           >来源渠道<select
+            class="feedback-select"
             :value="assignment?.id"
             @change="chooseChannel(($event.target as HTMLSelectElement).value)"
           >
@@ -122,14 +147,19 @@
           </select></label
         >
         <label
-          >跟进职责<select v-model="role" aria-label="跟进职责">
+          >跟进职责<select class="feedback-select" v-model="role" aria-label="跟进职责">
             <option value="default">默认跟进人</option>
             <option value="member">可选跟进人</option>
             <option value="none">不参与该渠道</option>
           </select></label
         >
         <label v-if="needsReplacement"
-          >接替默认跟进人<select v-model="replacement" aria-label="接替默认跟进人" required>
+          >接替默认跟进人<select
+            class="feedback-select"
+            v-model="replacement"
+            aria-label="接替默认跟进人"
+            required
+          >
             <option value="" disabled>选择接替人员</option>
             <option v-for="s in staff.filter((s) => s.name !== person)" :key="s.name">
               {{ s.name }}
@@ -146,7 +176,13 @@
         </div>
       </form>
     </el-dialog>
-    <el-dialog v-model="tagDialog" title="新增分类标签" width="min(440px,94vw)" destroy-on-close>
+    <el-dialog
+      class="feedback-dialog"
+      v-model="tagDialog"
+      title="新增分类标签"
+      width="min(440px,94vw)"
+      destroy-on-close
+    >
       <form class="edit" @submit.prevent="submitTag">
         <label
           >标签名称<input
@@ -166,6 +202,7 @@
 </template>
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { Connection, User, PriceTag, Search } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import ChannelDirectory from './ChannelDirectory.vue'
@@ -260,13 +297,62 @@ function toggleTag(tag: { key: string; name: string; enabled: boolean }) {
 }
 h1 {
   margin: 0 0 16px;
-  font-size: 25px;
+  font-size: clamp(22px, 2.4vw, 30px);
+  font-weight: 650;
+  line-height: 1.3;
 }
 .management :deep(.el-tabs__item) {
   font-size: 15px;
 }
 .management :deep(.el-tabs__header) {
   margin-bottom: 20px;
+}
+.tab-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.management :deep(.el-tabs__nav-wrap:after) {
+  height: 1px;
+}
+.management :deep(.el-tabs__item.is-active) {
+  font-weight: 600;
+}
+.management :deep(.el-tabs__item:focus-visible) {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: -2px;
+}
+.management :deep(.filters) {
+  gap: 10px;
+  padding: 12px 22px;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+.management :deep(.filters .directory-search) {
+  max-width: 265px;
+  margin: 0;
+  flex: 1 1 160px;
+}
+.management :deep(th) {
+  font-size: 12px;
+  font-weight: 600;
+  padding-block: 10px;
+}
+.management :deep(td) {
+  padding-block: 12px;
+}
+.management :deep(td strong) {
+  font-weight: 600;
+}
+.management :deep(tbody tr:hover) {
+  background: var(--el-fill-color-lighter);
+}
+.management :deep(.module header),
+.tools {
+  border: 0;
+}
+.management :deep(.module h2) {
+  font-size: 18px;
+  font-weight: 600;
 }
 .directory {
   background: var(--el-bg-color);
@@ -284,6 +370,7 @@ h1 {
 }
 .tools h2 {
   font-size: 18px;
+  font-weight: 600;
 }
 .tools p,
 .edit p {
@@ -299,8 +386,7 @@ h1 {
 .edit {
   gap: 16px;
 }
-.edit input,
-.edit select {
+.edit input {
   box-sizing: border-box;
   width: 100%;
   font: inherit;
@@ -317,6 +403,23 @@ h1 {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+@media (max-width: 560px) {
+  .management :deep(table) { min-width: 0; }
+  .management :deep(thead) { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .management :deep(tbody tr) {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+    gap: 6px 10px; padding: 10px 14px; border-top: 1px solid var(--el-border-color-lighter);
+  }
+  .management :deep(td) { min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
+  .management :deep(td:first-child) { grid-column: 1; grid-row: 1; }
+  .management :deep(td:last-child) { grid-column: 2; grid-row: 1; text-align: right; }
+  .management :deep(td:not(:first-child, :last-child)) { grid-column: 1 / -1; }
+  .management :deep(td:not(:first-child, :last-child)::before) {
+    content: attr(data-label); display: inline-block; min-width: 7em; color: var(--el-text-color-secondary); font-size: 12px;
+  }
+  .management :deep(.el-tabs__item) { padding-inline: 10px; font-size: 13px; }
+  .tab-label { gap: 4px; }
 }
 @media (max-width: 760px) {
   .management {

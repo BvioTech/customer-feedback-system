@@ -38,15 +38,15 @@
     </el-badge>
 
     <div class="user-nickname">欢迎{{ userInfo.name }}</div>
-    <el-dropdown>
-      <div class="flex dropdown">
+    <el-dropdown trigger="click" popper-class="feedback-popup">
+      <button type="button" class="flex dropdown menu-trigger" aria-label="账号菜单">
         <span class="user-avatar ml-10">
           <span class="user-avatar-name">
             {{ userInfo.name[0] }}
           </span>
           <!-- <img src="@/assets/icons/avatar.svg" /> -->
         </span>
-      </div>
+      </button>
       <template #dropdown>
         <el-dropdown-menu>
           <el-dropdown-item @click="changeUserPwd">修改密码</el-dropdown-item>
@@ -473,5 +473,12 @@ html[class="dark"] {
       }
     }
   }
+}
+@media (max-width: 640px) {
+  .app_menu { padding-inline: 8px; gap: 4px; }
+  .app_menu .user-nickname { display: none; }
+  .app_menu .elmenu { min-width: 0; }
+  .app_menu .logo { display: none; }
+  .app_menu .notify-badge { margin-right: 4px; }
 }
 </style>

@@ -1,0 +1,183 @@
+/* Keep native labels, validation and form values for single-choice fields. */
+select.feedback-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 36px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 6px 12px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 8px;
+  background-color: var(--el-bg-color);
+  color: var(--el-text-color-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+select.feedback-select:hover:not(:disabled) {
+  border-color: var(--el-text-color-secondary);
+}
+select.feedback-select:focus-visible,
+.menu-trigger:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 2px;
+}
+select.feedback-select:disabled {
+  color: var(--el-text-color-placeholder);
+  background-color: var(--el-disabled-bg-color);
+  cursor: not-allowed;
+}
+@supports (appearance: base-select) and selector(::picker(select)) {
+  select.feedback-select,
+  select.feedback-select::picker(select) {
+    appearance: base-select;
+  }
+  select.feedback-select::picker-icon {
+    content: '';
+    flex: none;
+    width: 7px;
+    height: 7px;
+    margin-inline-start: auto;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: translateY(-2px) rotate(45deg);
+    color: var(--el-text-color-secondary);
+  }
+  select.feedback-select:open {
+    border-color: var(--el-color-primary);
+  }
+  select.feedback-select:open::picker-icon {
+    transform: translateY(2px) rotate(225deg);
+  }
+  select.feedback-select::picker(select) {
+    width: max-content;
+    min-width: anchor-size(width);
+    max-width: min(32rem, calc(100vw - 24px));
+    max-height: min(320px, 45dvh);
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 5px;
+    margin-block: 4px;
+    border: 1px solid var(--el-border-color);
+    border-radius: 10px;
+    background: var(--el-bg-color-overlay);
+    color: var(--el-text-color-primary);
+    box-shadow: var(--el-box-shadow-light);
+  }
+  select.feedback-select option {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    min-height: 34px;
+    padding: 6px 10px;
+    border-radius: 5px;
+    font-size: 13px;
+    line-height: 1.5;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  select.feedback-select option:checked {
+    background: var(--el-color-primary-light-9);
+    color: var(--el-color-primary);
+    font-weight: 600;
+  }
+  select.feedback-select option::checkmark {
+    order: 1;
+  }
+  select.feedback-select option:hover:not(:disabled),
+  select.feedback-select option:focus-visible {
+    background: var(--el-fill-color);
+  }
+  select.feedback-select option:focus-visible {
+    outline: 1px solid var(--el-color-primary);
+    outline-offset: -1px;
+  }
+  select.feedback-select option:disabled {
+    color: var(--el-text-color-placeholder);
+    cursor: default;
+  }
+}
+
+.feedback-multiselect .el-select__wrapper,
+.bench .el-input__wrapper,
+.management .el-input__wrapper {
+  min-height: 36px;
+  border-radius: 8px;
+}
+.feedback-popup.el-popper {
+  border-radius: 10px;
+  background: var(--el-bg-color-overlay);
+  box-shadow: var(--el-box-shadow-light);
+}
+.feedback-popup .el-dropdown-menu { min-width: 9rem; }
+.feedback-popup .el-dropdown-menu,
+.feedback-popup .el-select-dropdown__list {
+  padding: 5px;
+}
+.feedback-popup .el-dropdown-menu__item,
+.feedback-popup .el-select-dropdown__item {
+  min-height: 34px;
+  height: auto;
+  border-radius: 5px;
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 7px 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.feedback-popup .el-select-dropdown.is-multiple .el-select-dropdown__item {
+  padding-inline-end: 32px;
+}
+.menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.el-dialog.feedback-dialog {
+  max-height: calc(100dvh - 64px);
+  overflow: auto;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 14px;
+  padding: 24px;
+  box-shadow: var(--el-box-shadow-dark);
+}
+.feedback-dialog .el-dialog__header {
+  padding-bottom: 18px;
+}
+.feedback-dialog .el-dialog__title {
+  font-size: 18px;
+  font-weight: 600;
+}
+.feedback-dialog .el-dialog__headerbtn {
+  width: 44px;
+  height: 44px;
+}
+.management .el-button,
+.bench .el-button {
+  border-radius: 7px;
+}
+.management .el-button:not(.is-text),
+.feedback-dialog .el-button:not(.is-text) {
+  min-height: 34px;
+  padding-inline: 14px;
+}
+
+@media (max-width: 650px) {
+  .el-dialog.feedback-dialog {
+    padding: 18px;
+    margin-top: 6dvh;
+    max-height: 88dvh;
+  }
+  select.feedback-select {
+    min-height: 40px;
+  }
+}

@@ -13,7 +13,7 @@
       >
       <label v-if="page === 'work'"
         >演练员工
-        <select v-model="person">
+        <select class="feedback-select" v-model="person">
           <option v-for="s in staff" :key="s.name">{{ s.name }}</option>
         </select></label
       >
@@ -94,7 +94,7 @@
       <div class="filters">
         <label v-if="page === 'inbox'"
           >收件范围
-          <select v-model="inboxScope">
+          <select class="feedback-select" v-model="inboxScope">
             <option>待初筛</option>
             <option>等待二级接单</option>
             <option>待渠道回访</option>
@@ -175,7 +175,7 @@
       <ReleaseJournal v-if="page === 'releases'" @open="(id, tab) => $emit('open', id, tab)" />
     </template>
 
-    <el-dialog v-model="groupDialog" title="归并候选问题" width="min(540px,92vw)" destroy-on-close>
+    <el-dialog class="feedback-dialog" v-model="groupDialog" title="归并候选问题" width="min(540px,92vw)" destroy-on-close>
       <form @submit.prevent="saveGroup">
         <label>候选问题名称<input v-model.trim="groupTitle" required maxlength="100" /></label>
         <fieldset>

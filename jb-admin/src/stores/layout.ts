@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { useMediaQuery } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import { menu, type MenuItem } from '@/menu'
 import { usePageStore } from './page'
@@ -29,7 +30,10 @@ export const useLayoutStore = defineStore('layout', () => {
     localStorage.getItem('isDark') === 'true' ||
       window.matchMedia('(prefers-color-scheme: dark)').matches
   )
-  const collapsed = ref(false)
+  const narrowScreen = useMediaQuery('(max-width: 640px)')
+  const desktopCollapsed = ref(false)
+  const mobileCollapsed = ref(true)
+  const collapsed = computed(() => narrowScreen.value ? mobileCollapsed.value : desktopCollapsed.value)
   watch(
     isDark,
     (v) => {
@@ -45,7 +49,8 @@ export const useLayoutStore = defineStore('layout', () => {
     { immediate: true }
   )
   function toggleCollapse() {
-    collapsed.value = !collapsed.value
+    const preference = narrowScreen.value ? mobileCollapsed : desktopCollapsed
+    preference.value = !preference.value
   }
   const pageStore = usePageStore()
   const userStore = useUserStore()

@@ -149,8 +149,7 @@ td:last-child {
 .metric span {
   font-size: 13px;
 }
-.module select,
-.module input:not([type='checkbox']) {
+.module input:not([type='checkbox'], .el-input__inner) {
   font: inherit;
   color: inherit;
   background: var(--el-bg-color);

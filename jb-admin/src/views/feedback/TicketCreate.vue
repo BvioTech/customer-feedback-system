@@ -29,7 +29,7 @@
             </div>
             <div class="follow-up">
               <label for="intake-contact">原渠道跟进人</label>
-              <select id="intake-contact" v-model="contactOwner" :disabled="!selectedChannel">
+              <select class="feedback-select" id="intake-contact" v-model="contactOwner" :disabled="!selectedChannel">
                 <option v-for="name in selectedChannel?.members" :key="name">{{ name }}</option>
               </select>
             </div>
@@ -107,7 +107,7 @@
             <div class="attribute-grid">
               <div>
                 <label class="field-label" for="ticket-urgency">紧急程度</label>
-                <select id="ticket-urgency" v-model="urgency">
+                <select class="feedback-select" id="ticket-urgency" v-model="urgency">
                   <option v-for="(label, key) in urgencyNames" :key="key" :value="key">
                     {{ label }}
                   </option>
@@ -115,13 +115,16 @@
               </div>
               <div>
                 <label class="field-label" for="ticket-priority">处理优先级</label>
-                <select id="ticket-priority" v-model="priority">
+                <select class="feedback-select" id="ticket-priority" v-model="priority">
                   <option v-for="p in ['高', '中', '低']" :key="p">{{ p }}</option>
                 </select>
               </div>
               <div>
                 <label class="field-label" for="ticket-tags">分类标签</label>
                 <el-select
+                  class="feedback-multiselect"
+                  popper-class="feedback-popup"
+                  size="default"
                   id="ticket-tags"
                   v-model="tags"
                   multiple
@@ -478,9 +481,9 @@ h2 {
   font-weight: 400;
   color: var(--el-text-color-secondary);
 }
+.attribute-grid select { width: 100%; }
 .writing input,
-textarea,
-select {
+textarea {
   width: 100%;
   min-width: 0;
   box-sizing: border-box;

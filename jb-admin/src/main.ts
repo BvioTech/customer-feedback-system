@@ -19,6 +19,7 @@ import router from './router'
 
 import './assets/styles/main.css'
 import './assets/styles/base.less'
+import './assets/styles/feedback-controls.css'
 
 // 引入fast-crud
 import {

@@ -51,7 +51,7 @@
         <strong>{{ metric }}</strong
         ><label
           >来源渠道
-          <select v-model="channel">
+          <select class="feedback-select" v-model="channel">
             <option value="">全部渠道</option>
             <option v-for="c in session.channels" :key="c.id" :value="c.id">{{ c.name }}</option>
           </select></label

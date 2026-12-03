@@ -12,10 +12,10 @@
     >
     <span v-if="ticket.tags.length > 3">另 {{ ticket.tags.length - 3 }} 个</span>
     <el-button text type="primary" @click="open">编辑标签</el-button>
-    <el-dialog v-model="editing" title="标签与紧急程度" width="min(480px,94vw)" destroy-on-close>
+    <el-dialog class="feedback-dialog" v-model="editing" title="标签与紧急程度" width="min(480px,94vw)" destroy-on-close>
       <div class="editor">
         <label
-          >经手人员（演练）<select v-model="actor">
+          >经手人员（演练）<select class="feedback-select" v-model="actor">
             <option
               v-if="user.username && !staff.some((member) => member.name === user.username)"
               :value="user.username"
@@ -51,7 +51,7 @@
         </ul>
         <form @submit.prevent="add(input)">
           <label
-            >标签名称<select v-model="input" required>
+            >标签名称<select class="feedback-select" v-model="input" required>
               <option value="" disabled>选择分类标签</option>
               <option v-for="tag in session.tagOptions" :key="tag.key" :value="tag.name">
                 {{ tag.name }}
@@ -63,7 +63,7 @@
         <h3>紧急程度</h3>
         <form @submit.prevent="saveUrgency">
           <label
-            >客户需要多快得到响应<select v-model="next">
+            >客户需要多快得到响应<select class="feedback-select" v-model="next">
               <option v-for="(name, key) in urgencyNames" :key="key" :value="key">
                 {{ name }}
               </option>
@@ -147,7 +147,6 @@ function saveUrgency() {
 .editor form label {
   width: 100%;
 }
-.editor select,
 .editor input {
   padding: 8px;
   width: 100%;

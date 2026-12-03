@@ -2,7 +2,7 @@
   <section class="journal" aria-label="版本发布记录">
     <div class="journal-head">
       <h3>版本发布记录</h3>
-      <select aria-label="选择发布版本" v-model="version">
+      <select class="feedback-select" aria-label="选择发布版本" v-model="version">
         <option value="">全部版本</option>
         <option v-for="v in versions" :key="v">{{ v }}</option>
       </select>
