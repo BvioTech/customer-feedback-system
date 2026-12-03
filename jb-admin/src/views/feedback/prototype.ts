@@ -35,6 +35,7 @@ export interface Ticket {
   contactOwner: string
   deadline: number
   task?: { id: string; criteria: string; approvedBy: string }
+  release?: { version: string; scope: string }
   resolution?: { category: string; evidence: string; actor: string }
   title: string
   source: string
@@ -211,6 +212,7 @@ export function applyAction(
   if (destination !== '待接单')
     ticket.owner =
       nextTeam === previousTeam || ticket.stage === '待接单' ? actor.trim() : nextTeam + '值班'
+  if (destination === '渠道回访') ticket.owner = ticket.contactOwner
   ticket.team = nextTeam
   ticket.stage = destination
   return true

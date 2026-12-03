@@ -102,14 +102,13 @@ import {
   Stamp
 } from '@element-plus/icons-vue'
 import { currentTier, tierNames, type Ticket } from './prototype'
-import { dueText, dueTime, inView, views, type DeskView } from './desk'
+import { dueText, dueTime, inView, views } from './desk'
+import { storeToRefs } from 'pinia'
+import { useFeedbackSession } from './session'
 const props = defineProps<{ tickets: Ticket[] }>()
 defineEmits<{ open: [id: string]; assign: [id: string]; intake: [] }>()
 const icons = [List, Collection, Connection, Stamp, Phone, Finished]
-const view = ref<DeskView>('全部工单'),
-  search = ref(''),
-  priority = ref('全部优先级'),
-  sort = ref('按处理时限')
+const { view, search, priority, sort } = storeToRefs(useFeedbackSession())
 const now = ref(Date.now())
 let timer: ReturnType<typeof setInterval>
 onMounted(() => {

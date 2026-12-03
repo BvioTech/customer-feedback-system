@@ -1,3 +1,7 @@
+import { feedbackPages } from '@/views/feedback/pages'
+import { markRaw, type Component } from 'vue'
+import { List, Tickets, MessageBox, Connection, Stamp, SetUp, Promotion, Finished, DataAnalysis, Setting } from '@element-plus/icons-vue'
+const feedbackIcons = { workbench: List, work: Tickets, inbox: MessageBox, triage: Connection, reviews: Stamp, tasks: SetUp, releases: Promotion, deliveries: Finished, reports: DataAnalysis, settings: Setting }
 export const menu: Array<MenuItem> = [
   {
     title: '首页',
@@ -8,6 +12,8 @@ export const menu: Array<MenuItem> = [
     title: '反馈工作台',
     url: '/feedback/workbench',
     icon: 'Document',
+    module: 'feedback',
+    child: feedbackPages.map(p => ({ title: p.title, url: '/feedback/' + p.key, icon: markRaw(feedbackIcons[p.key]) })),
   },
   {
     title: '系统管理',
@@ -49,7 +55,7 @@ export const menu: Array<MenuItem> = [
 export interface MenuItem {
   title: string;
   url?: string;
-  icon?: string;
+  icon?: string | Component;
   child?: MenuItem[];
   disabled?: boolean;
   module?: string;

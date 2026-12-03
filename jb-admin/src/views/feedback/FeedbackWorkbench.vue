@@ -7,17 +7,35 @@
       </div>
     </header>
     <DeskQueue
-      v-show="!selected"
+      v-if="!isTicket && section === 'workbench'"
       :tickets="tickets"
       @open="openTicket"
       @assign="openAssignment"
       @intake="openIntake"
     />
+    <OperationsPage
+      v-else-if="!isTicket && (section === 'reports' || section === 'settings')"
+      :page="section"
+      @open="openTicket"
+    />
+    <WorkflowPage
+      v-else-if="!isTicket && workflowSection"
+      :page="workflowSection"
+      @open="openTicket"
+      @intake="openIntake"
+    />
+    <el-empty v-if="isTicket && !selected" description="当前演练中没有这条工单"
+      ><el-button @click="backToSource">返回列表</el-button></el-empty
+    >
     <article v-if="selected" class="case" aria-label="反馈详情">
-      <button class="back" @click="selectedId = ''">← 返回工单队列</button>
+      <button class="back" @click="backToSource">
+        ← 返回{{ origin.key === 'workbench' ? '工单队列' : origin.title }}
+      </button>
       <div class="case-heading">
         <div class="detail-head">
-          <span>{{ selected.id }} · {{ selected.source }} · {{ tierNames[currentTier(selected)] }}</span
+          <span
+            >{{ selected.id }} · {{ selected.source }} ·
+            {{ tierNames[currentTier(selected)] }}</span
           ><el-tag>{{ selected.stage }}</el-tag>
         </div>
         <h2>{{ selected.title }}</h2>
@@ -32,6 +50,15 @@
           <template v-if="tab === '事项概览'">
             <h3>原始反馈</h3>
             <blockquote>{{ selected.quote }}</blockquote>
+            <p v-if="linkedGroup">
+              关联问题　{{ linkedGroup.id }} · {{ linkedGroup.title }}（{{
+                linkedGroup.ids.join('、')
+              }}）
+            </p>
+            <section v-if="selected.release" class="pending">
+              <strong>最近发布　{{ selected.release.version }}</strong>
+              <p>生效范围　{{ selected.release.scope }}</p>
+            </section>
             <div v-if="selected.target" class="pending">
               <strong>待 {{ selected.target.team }} 接单</strong>
               <p>
@@ -182,6 +209,10 @@
           <label v-if="activeAction.label === '批准进入研发'"
             >可验证的验收标准<input v-model.trim="criteria" required maxlength="320"
           /></label>
+          <div v-if="activeAction.label === '登记发布'" class="form-grid">
+            <label>发布版本<input v-model.trim="version" required maxlength="80" /></label
+            ><label>生效范围<input v-model.trim="scope" required maxlength="200" /></label>
+          </div>
           <p v-if="selected.task && selected.stage === '测试复验'" class="context">
             原验收标准　{{ selected.task.criteria }}
           </p>
@@ -226,16 +257,45 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { useRoute, useRouter } from 'vue-router'
+import { storeToRefs } from 'pinia'
+import { feedbackPages, type FeedbackPage } from './pages'
+import { useFeedbackSession } from './session'
+import OperationsPage from './OperationsPage.vue'
+import WorkflowPage from './WorkflowPage.vue'
 import { useUserStore } from '@/stores/user'
 import DeskQueue from './DeskQueue.vue'
-import { assign, assignable, members, seedTickets } from './desk'
-import { applyAction, availableActions, currentTier, makeTicket, tierNames, type Action, type Ticket } from './prototype'
+import { assign, assignable, members } from './desk'
+import {
+  applyAction,
+  availableActions,
+  currentTier,
+  makeTicket,
+  tierNames,
+  type Action,
+  type Ticket
+} from './prototype'
 const employee = useUserStore()
-const sources = ['客服会话', '邮件', '电话', '现场访谈']
-const tickets = ref(seedTickets()),
-  selectedId = ref(''),
-  assignmentId = ref('')
-const selected = computed(() => tickets.value.find((t) => t.id === selectedId.value))
+const route = useRoute(),
+  router = useRouter(),
+  session = useFeedbackSession()
+session.enter(employee.username || 'demo')
+const { tickets } = storeToRefs(session)
+const sources = computed(() => session.channels.map((c) => c.name))
+const section = computed(() => (route.meta.section as FeedbackPage) || 'workbench')
+const workflowSection = computed(() => {
+  const key = section.value
+  return key === 'settings' || key === 'reports' || key === 'workbench' ? undefined : key
+})
+const isTicket = computed(() => route.name === 'FeedbackTicket')
+const origin = computed(
+  () => feedbackPages.find((p) => p.key === route.query.origin) || feedbackPages[0]
+)
+const assignmentId = ref('')
+const selected = computed(() => tickets.value.find((t) => t.id === route.params.id))
+const linkedGroup = computed(() =>
+  session.groups.find((g) => selected.value && g.ids.includes(selected.value.id))
+)
 const assigned = computed(() => tickets.value.find((t) => t.id === assignmentId.value))
 const tabs = ['事项概览', '内部协作', '流转历史'],
   tab = ref(tabs[0]),
@@ -257,9 +317,11 @@ const note = ref(''),
   expectedOutcome = ref(''),
   person = ref(''),
   criteria = ref(''),
+  version = ref(''),
+  scope = ref(''),
   category = ref('版本修复')
 const title = ref(''),
-  channel = ref(sources[0]),
+  channel = ref(sources.value[0]),
   newPriority = ref<Ticket['priority']>('中')
 const targetTeams = computed(() =>
   selected.value?.stage === '业务分流' ? ['技术支持组'] : ['业务运营组', '结算运营组']
@@ -281,16 +343,17 @@ watch([job, grade], () => {
   person.value = ''
 })
 function openTicket(id: string) {
-  selectedId.value = id
-  tab.value = tabs[0]
-  memo.value = ''
+  router.push({ name: 'FeedbackTicket', params: { id }, query: { origin: section.value } })
+}
+function backToSource() {
+  router.push('/feedback/' + origin.value.key)
 }
 function openIntake() {
   mode.value = 'intake'
   title.value = ''
   note.value = ''
   newPriority.value = '中'
-  channel.value = sources[0]
+  channel.value = sources.value[0]
   dialog.value = true
 }
 function openAssignment(id: string) {
@@ -304,6 +367,8 @@ function openAction(a: Action) {
   mode.value = 'action'
   note.value = ''
   criteria.value = ''
+  version.value = ''
+  scope.value = ''
   expectedOutcome.value = ''
   person.value = ''
   grade.value = '不限'
@@ -341,6 +406,8 @@ function submit() {
     let evidence = note.value
     if (a.label === '批准进入研发') evidence += ' ｜ 验收标准 ' + criteria.value
     if (a.label === '确认解决') evidence += ' ｜ 解决类别 ' + category.value
+    if (a.label === '登记发布')
+      evidence += ' ｜ 版本 ' + version.value + ' ｜ 生效范围 ' + scope.value
     if (
       !applyAction(t, a, actor.value, evidence, {
         stage: dest,
@@ -353,6 +420,7 @@ function submit() {
       })
     )
       return
+    if (a.label === '登记发布') t.release = { version: version.value, scope: scope.value }
     if (a.label === '批准进入研发')
       t.task = {
         id: t.task?.id || 'DEV-' + t.id.slice(3),
@@ -369,6 +437,9 @@ function submit() {
       note.value
     )
     t.priority = newPriority.value
+    t.owner = t.contactOwner =
+      session.channels.find((c) => c.name === channel.value)?.owner || t.owner
+    t.logs[0].actor = employee.username || '内部员工'
     tickets.value.unshift(t)
     openTicket(t.id)
   }

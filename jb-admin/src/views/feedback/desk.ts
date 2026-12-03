@@ -84,16 +84,20 @@ export function seedTickets() {
     ['打印回单的抬头被截断', '客服会话', '较长的企业名称在打印时少了最后四个字。'],
     ['希望按门店保存对账筛选条件', '现场访谈', '每周都要手动选相同的十二家门店。'],
     ['新员工找不到历史账单', '邮件', '开通查询权限后仍看不到上个月的账单。'],
-    ['下载明细时提示超时', '电话', '月底数据有两万行，重新下载仍然超时。']
+    ['下载明细时提示超时', '电话', '月底数据有两万行，重新下载仍然超时。'],
+    ['夜间退款通知重复', '邮件', '同一笔退款在夜间收到了两封通知。'],
+    ['门店切换后出现旧账期', '客服会话', '切到下一家门店后仍看到上一家账期。'],
+    ['导出的门店编码丢失前导零', '电话', '编码 0018 导出后变成了 18。'],
+    ['订阅日报的时间不正确', '邮件', '日报到达时间比设置的时间早了一小时。']
   ]
   const tickets = samples.map(([title, source, quote], i) =>
     makeTicket('FB-' + (101 + i), title, source, quote)
   )
   for (const [i, t] of tickets.entries()) {
     t.priority = i === 1 || i === 7 ? '高' : i === 5 ? '低' : '中'
-    t.deadline = Date.now() + [4, 1, 5, 6, 12, 24, 2, -1][i] * 3600000
+    t.deadline = Date.now() + [4, 1, 5, 6, 12, 24, 2, -1, 6, 12, 4, 8][i] * 3600000
   }
-  for (const i of [1, 3, 4, 5]) {
+  for (const i of [1, 3, 4, 5, 8, 9, 10]) {
     const t = tickets[i]
     const due = new Date(t.deadline)
     const local = new Date(due.getTime() - due.getTimezoneOffset() * 60000)
@@ -111,11 +115,30 @@ export function seedTickets() {
     seedStep(t, '接单', '张宁', '核对原始资料')
     if (i === 3) continue
     seedStep(t, '提交评估', '张宁', '多个环境复现，需确定处理范围')
-    if (i === 5) {
-      seedStep(t, '批准进入研发', '何佳', '批准保存门店条件，重新登录后筛选结果应一致')
-      t.task = { id: 'DEV-106', criteria: '重新登录后可恢复已保存的门店条件', approvedBy: '何佳' }
+    if (i === 5 || i >= 8) {
+      const criteria = [
+        '重新登录后可恢复已保存的门店条件',
+        '同一笔退款仅发送一次通知',
+        '切换门店时重新加载账期',
+        '导出编码与原始门店编码逐字一致'
+      ][i === 5 ? 0 : i - 7]
+      seedStep(t, '批准进入研发', '何佳', criteria)
+      t.task = { id: 'DEV-' + t.id.slice(3), criteria, approvedBy: '何佳' }
+      if (i >= 8) seedStep(t, '提交复验', '吴桐', '修改完成，按原反馈样本复验')
+      if (i >= 9) seedStep(t, '复验通过', '罗敏', criteria)
+      if (i === 10) {
+        t.release = { version: '2.4.1', scope: '试点门店 · Windows' }
+        seedStep(t, '登记发布', '孙昕', '2.4.1 已在 Windows 试点门店生效')
+      }
     }
   }
   seedStep(tickets[6], '登记处理办法', '林悦', '重新同步账号的账单读取权限后复测')
+  seedStep(tickets[11], '登记处理办法', '林悦', '更新订阅时区后重新发送日报')
+  seedStep(tickets[11], '确认解决', '林悦', '已按原时间收到日报')
+  tickets[11].resolution = {
+    category: '配置调整',
+    evidence: '原邮件确认日报已按时收到',
+    actor: '林悦'
+  }
   return tickets
 }

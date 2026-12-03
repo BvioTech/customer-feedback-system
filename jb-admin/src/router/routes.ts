@@ -1,3 +1,4 @@
+import { feedbackPages } from '@/views/feedback/pages'
 // 首页
 export const homeRoutes = [
   {
@@ -65,6 +66,16 @@ export const systemRoutes = [
 // 汇总所有路由
 export const routes = [
   ...homeRoutes,
+  ...feedbackPages.filter(p => p.key !== 'workbench').map(p => ({
+    path: '/feedback/' + p.key, name: 'Feedback_' + p.key,
+    meta: {title: p.title, auth: true, section: p.key},
+    component: () => import('@/views/feedback/FeedbackWorkbench.vue')
+  })),
+  {
+    path: '/feedback/tickets/:id', name: 'FeedbackTicket',
+    meta: {title: '反馈详情', auth: true},
+    component: () => import('@/views/feedback/FeedbackWorkbench.vue')
+  },
   {
     path: '/feedback/workbench',
     name: 'FeedbackWorkbench',
