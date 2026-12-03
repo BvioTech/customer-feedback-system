@@ -101,16 +101,24 @@ export function seedTickets() {
       '电话',
       '财务同事在后台导出门店明细，用表格软件打开后，0018 变成了 18，0007 变成了 7。后台页面上还是完整的四位编码。\n\n我们试过重新下载，也请另一家门店导了一份。两份文件导入对账工具后都匹配不到门店，只能逐行手工补零。希望确认是导出文件的字段类型变了，还是导入时需要额外设置。'
     ],
-    ['订阅日报的时间不正确', '邮件', '日报到达时间比设置的时间早了一小时。']
+    ['订阅日报的时间不正确', '邮件', '日报到达时间比设置的时间早了一小时。'],
+    ['离线收银后出现重复小票', '电话', '断网恢复后，同一笔订单打印了两张小票。'],
+    ['补发账单仍发到旧邮箱', '邮件', '重新设置了门店邮箱，补发账单时仍收到旧地址的投递回执。'],
+    ['撤销订单后库存未还原', '客服会话', '撤销包含赠品的订单，主商品库存恢复了，赠品少了一件。'],
+    [
+      '找不到季度归档账单',
+      '现场访谈',
+      '新的财务同事只会看本月账单，不知道如何取回上一季度的归档记录。'
+    ]
   ]
   const tickets = samples.map(([title, source, quote], i) =>
     makeTicket('FB-' + (101 + i), title, source, quote)
   )
   for (const [i, t] of tickets.entries()) {
     t.priority = i === 1 || i === 7 ? '高' : i === 5 ? '低' : '中'
-    t.deadline = Date.now() + [4, 1, 5, 6, 12, 24, 2, -1, 6, 12, 4, 8][i] * 3600000
+    t.deadline = Date.now() + [4, 1, 5, 6, 12, 24, 2, -1, 6, 12, 4, 8, 5, 2, 9, 8][i] * 3600000
   }
-  for (const i of [1, 3, 4, 5, 8, 9, 10]) {
+  for (const i of [1, 3, 4, 5, 8, 9, 10, 12, 14, 15]) {
     const t = tickets[i]
     const due = new Date(t.deadline)
     const local = new Date(due.getTime() - due.getTimezoneOffset() * 60000)
@@ -128,6 +136,22 @@ export function seedTickets() {
     seedStep(t, '接单', '张宁', '核对原始资料')
     if (i === 3) continue
     seedStep(t, '提交评估', '张宁', '多个环境复现，需确定处理范围')
+    if (i === 12) {
+      seedStep(t, '退回补证', '何佳', '缺少离线队列重试日志，请核对两张小票是否对应同一流水。')
+      continue
+    }
+    if (i === 15) {
+      seedStep(t, '转业务处置', '何佳', '归档查询已具备，由运营组补充操作指引并安排回访。')
+      continue
+    }
+    if (i === 14) {
+      const criteria = '撤销后主商品和赠品库存均恢复到下单前的数量'
+      seedStep(t, '批准进入研发', '何佳', criteria)
+      t.task = { id: 'DEV-115', criteria, approvedBy: '何佳' }
+      seedStep(t, '提交复验', '吴桐', '已处理主商品与赠品的库存回滚')
+      seedStep(t, '退回研发', '罗敏', '同一订单含两种赠品时，第二种仍少一件。')
+      continue
+    }
     if (i === 5 || i >= 8) {
       const criteria = [
         '重新登录后可恢复已保存的门店条件',
@@ -146,10 +170,23 @@ export function seedTickets() {
       if (i === 10) {
         t.release = { version: '2.4.1', scope: '试点门店 · Windows' }
         seedStep(t, '登记发布', '孙昕', '2.4.1 已在 Windows 试点门店生效')
+        t.logs[t.logs.length - 1].release = { ...t.release }
       }
     }
   }
   seedStep(tickets[6], '登记处理办法', '林悦', '重新同步账号的账单读取权限后复测')
+  seedStep(tickets[13], '登记处理办法', '林悦', '重新保存通知邮箱，补发一份账单。')
+  seedStep(
+    tickets[13],
+    '仍有问题',
+    '林悦',
+    '门店复测时仍投递到旧邮箱，请业务组核实补发任务读取的地址。'
+  )
+  tickets[4].context = {
+    environment: '收银台打印长企业名称的退款回单。',
+    impact: '两家试点门店需要手工补写抬头，财务无法直接归档。',
+    expectation: '长企业名称自动换行，完整保留抬头。'
+  }
   seedStep(tickets[11], '登记处理办法', '林悦', '更新订阅时区后重新发送日报')
   seedStep(tickets[11], '确认解决', '林悦', '已按原时间收到日报')
   tickets[11].resolution = {
@@ -166,6 +203,13 @@ export function seedTickets() {
     })
   }
   const sample = tickets[10]
+  attachMaterials(tickets[4], tickets[4].logs[0], '两家门店上报的打印对照结果。', [
+    new File(
+      ['案例 A：抬头末尾缺少四个字。\n案例 B：开启紧凑打印后缺少六个字。'],
+      '回单打印核对.txt',
+      { type: 'text/plain' }
+    )
+  ])
   sample.context = {
     environment: 'Windows 门店终端。导出月度明细，在表格软件中打开，再导入对账工具。',
     impact: '试点两家门店的月末核对转为手工处理。',

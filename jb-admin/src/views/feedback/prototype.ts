@@ -32,6 +32,7 @@ export function currentTier(t: Ticket): Tier {
   return stageTier[t.stage]
 }
 export interface LogEntry {
+  release?: { version: string; scope: string }
   materialId?: string
   at: string
   action: string

@@ -1,0 +1,224 @@
+<template>
+  <div class="review-desk">
+    <div class="filters">
+      <button v-for="f in statuses" :key="f" :aria-pressed="status === f" @click="status = f">
+        {{ f }} <small>{{ count(f) }}</small></button
+      ><el-input v-model="query" clearable placeholder="搜索事项或编号" aria-label="搜索评估" />
+    </div>
+    <div class="review-layout">
+      <aside aria-label="评估队列">
+        <button
+          v-for="t in filtered"
+          :key="t.id"
+          class="review-item"
+          :aria-pressed="selected?.id === t.id"
+          @click="id = t.id"
+        >
+          <small>{{ t.id }} · {{ reviewStatus(t) }}</small
+          ><strong>{{ t.title }}</strong
+          ><span>{{ t.source }} · {{ t.priority }}优先级</span></button
+        ><el-empty v-if="!filtered.length" description="没有匹配的评估事项" :image-size="48" />
+      </aside>
+      <section v-if="selected" class="brief" aria-label="评估依据">
+        <div class="brief-head">
+          <div>
+            <small>{{ selected.id }} · {{ reviewStatus(selected) }}</small>
+            <h3>{{ selected.title }}</h3>
+          </div>
+          <button class="link" @click="$emit('open', selected.id)">查看原单</button>
+        </div>
+        <dl>
+          <dt>提交依据</dt>
+          <dd>{{ reason(latest(selected, ['提交评估'])) || '尚无提交说明' }}</dd>
+          <dt>实际影响</dt>
+          <dd>{{ selected.context?.impact || '未登记影响范围' }}</dd>
+          <dt>期望结果</dt>
+          <dd>{{ selected.context?.expectation || '未单独登记' }}</dd>
+          <template v-if="selected.task"
+            ><dt>验收标准</dt>
+            <dd>{{ selected.task.criteria }} · {{ selected.task.approvedBy }}</dd></template
+          >
+        </dl>
+        <h4>原始案例与证据</h4>
+        <div v-for="t in related" :key="t.id" class="evidence-line">
+          <div>
+            <b>{{ t.id }} · {{ t.source }}</b>
+            <p>{{ excerpt(t.quote, 120) }}</p>
+          </div>
+          <button class="link" @click="$emit('open', t.id, 'materials')">
+            正文与附件（{{ fileCount(t) }}）
+          </button>
+        </div>
+        <h4>评估记录</h4>
+        <ol class="decisions">
+          <li v-for="(e, i) in decisions" :key="i">
+            <strong>{{ e.action }}</strong
+            ><span>{{ e.actor }} · {{ e.at }}</span>
+            <p>{{ reason(e) }}</p>
+          </li>
+        </ol>
+        <div v-if="selected.stage === '待评估'" class="decision-buttons">
+          <el-button
+            v-for="(a, i) in availableActions(selected)"
+            :key="a.label"
+            :type="i === 0 ? 'primary' : 'default'"
+            @click="$emit('act', selected.id, a.label)"
+            >{{ a.label }}</el-button
+          >
+        </div>
+      </section>
+    </div>
+  </div>
+</template>
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { storeToRefs } from 'pinia'
+import { useFeedbackSession } from './session'
+import { availableActions } from './prototype'
+import { fileCount, excerpt } from './materials'
+import { latest, reason, reviewActions, reviewStatus } from './queueFacts'
+defineEmits<{
+  open: [id: string, tab?: 'materials' | 'history']
+  act: [id: string, label: string]
+}>()
+const session = useFeedbackSession(),
+  query = ref('')
+const { reviewFilter: status, reviewId: id } = storeToRefs(session)
+const statuses = ['待决定', '待补证', '已批准', '转业务处置', '全部']
+const cases = computed(() =>
+  session.tickets.filter((t) => t.stage === '待评估' || !!latest(t, reviewActions))
+)
+function count(s: string) {
+  return cases.value.filter((t) => s === '全部' || reviewStatus(t) === s).length
+}
+const filtered = computed(() =>
+  cases.value.filter(
+    (t) =>
+      (status.value === '全部' || reviewStatus(t) === status.value) &&
+      (t.title + t.id).toLowerCase().includes(query.value.trim().toLowerCase())
+  )
+)
+const selected = computed(() => filtered.value.find((t) => t.id === id.value) || filtered.value[0])
+const decisions = computed(
+  () =>
+    selected.value?.logs
+      .filter((e) => reviewActions.includes(e.action))
+      .slice()
+      .reverse() || []
+)
+const related = computed(() => {
+  const t = selected.value
+  if (!t) return []
+  const group = session.groups.find((g) => g.ids.includes(t.id))
+  return [t, ...session.tickets.filter((c) => c.id !== t.id && group?.ids.includes(c.id))]
+})
+</script>
+<style scoped src="./module.css"></style>
+<style scoped>
+.review-layout {
+  display: grid;
+  grid-template-columns: minmax(200px, 30%) minmax(0, 1fr);
+  border-top: 1px solid var(--el-border-color-light);
+}
+aside {
+  padding: 12px;
+  background: var(--el-fill-color-lighter);
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.review-item {
+  border: 1px solid var(--el-border-color-light);
+  background: var(--el-bg-color);
+  border-radius: 6px;
+  color: inherit;
+  padding: 12px;
+  text-align: left;
+  cursor: pointer;
+  display: grid;
+  gap: 5px;
+}
+.review-item[aria-pressed='true'] {
+  border-color: var(--el-color-primary);
+}
+.review-item span,
+.decisions span,
+.evidence-line p {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.brief {
+  padding: 18px 22px;
+  min-width: 0;
+}
+.brief h3 {
+  margin: 5px 0;
+}
+.brief h4 {
+  margin: 15px 0 6px;
+}
+.brief-head,
+.evidence-line,
+.decision-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.brief dl {
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  gap: 8px;
+  margin: 12px 0;
+  background: var(--el-fill-color-light);
+  padding: 12px;
+  font-size: 13px;
+}
+.brief dd,
+.brief p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.brief dt {
+  color: var(--el-text-color-secondary);
+}
+.evidence-line {
+  align-items: start;
+  padding: 8px 0;
+}
+.evidence-line button {
+  flex-shrink: 0;
+}
+.decisions {
+  padding-left: 18px;
+}
+.decisions li {
+  margin: 8px 0;
+  font-size: 13px;
+}
+.decisions span {
+  margin-left: 8px;
+}
+.decision-buttons {
+  justify-content: start;
+  flex-wrap: wrap;
+}
+.decision-buttons .el-button {
+  margin: 0;
+}
+@media (max-width: 800px) {
+  .review-layout {
+    grid-template-columns: 1fr;
+  }
+  aside {
+    max-height: 230px;
+    overflow: auto;
+  }
+  .brief {
+    padding: 12px;
+  }
+  .evidence-line {
+    flex-wrap: wrap;
+  }
+}
+</style>

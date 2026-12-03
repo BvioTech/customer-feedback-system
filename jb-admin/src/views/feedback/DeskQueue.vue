@@ -32,6 +32,11 @@
           <option>按优先级</option>
           <option>按编号</option>
         </select>
+        <select v-model="timeScope" aria-label="时限筛选">
+          <option>全部时限</option>
+          <option>已超时</option>
+          <option>两小时内到期</option>
+        </select>
       </div>
       <div class="scroll">
         <table>
@@ -41,6 +46,7 @@
               <th>优先级</th>
               <th>责任层级 / 阶段</th>
               <th>处理组 / 经办人</th>
+              <th>最近处置</th>
               <th>处理时限</th>
             </tr>
           </thead>
@@ -50,6 +56,13 @@
                 <button class="issue" @click="$emit('open', t.id)">
                   <strong>{{ t.title }}</strong
                   ><span>{{ t.id }}　·　{{ t.source }}</span>
+                </button>
+                <button
+                  v-if="fileCount(t)"
+                  class="person"
+                  @click="$emit('open', t.id, 'materials')"
+                >
+                  {{ fileCount(t) }} 份附件
                 </button>
               </td>
               <td>
@@ -66,7 +79,8 @@
                 <small>{{ tierNames[currentTier(t)] }}</small>
               </td>
               <td>
-                <div>{{ t.target?.team || t.team }}</div>
+                <div>{{ t.team }}</div>
+                <small v-if="t.target">当前 {{ t.owner }} · 待 {{ t.target.team }} 接单</small>
                 <button
                   v-if="t.stage !== '已结案'"
                   class="person"
@@ -76,6 +90,9 @@
                   {{ t.target ? t.target.member || '选择接收人' : t.owner }}
                   <el-icon><ArrowDown /></el-icon></button
                 ><small v-else>{{ t.owner }}</small>
+              </td>
+              <td>
+                {{ latest(t)?.action || '待登记' }}<small>{{ latest(t)?.at }}</small>
               </td>
               <td :class="{ late: t.stage !== '已结案' && dueTime(t) < now }">
                 {{ dueText(t, now) }}
@@ -102,13 +119,19 @@ import {
   Stamp
 } from '@element-plus/icons-vue'
 import { currentTier, tierNames, type Ticket } from './prototype'
+import { latest } from './queueFacts'
+import { fileCount } from './materials'
 import { dueText, dueTime, inView, views } from './desk'
 import { storeToRefs } from 'pinia'
 import { useFeedbackSession } from './session'
 const props = defineProps<{ tickets: Ticket[] }>()
-defineEmits<{ open: [id: string]; assign: [id: string]; intake: [] }>()
+defineEmits<{
+  open: [id: string, tab?: 'materials' | 'history']
+  assign: [id: string]
+  intake: []
+}>()
 const icons = [List, Collection, Connection, Stamp, Phone, Finished]
-const { view, search, priority, sort } = storeToRefs(useFeedbackSession())
+const { view, search, priority, sort, timeScope } = storeToRefs(useFeedbackSession())
 const now = ref(Date.now())
 let timer: ReturnType<typeof setInterval>
 onMounted(() => {
@@ -121,6 +144,11 @@ const rows = computed(() => {
     .filter(
       (t) =>
         inView(t, view.value) &&
+        (timeScope.value === '全部时限' ||
+          (t.stage !== '已结案' &&
+            (timeScope.value === '已超时'
+              ? dueTime(t) < now.value
+              : dueTime(t) >= now.value && dueTime(t) <= now.value + 7_200_000))) &&
         (priority.value === '全部优先级' || priority.value === t.priority) &&
         [t.id, t.title, t.source, t.owner, t.team, t.target?.member, t.target?.team]
           .join(' ')

@@ -1,6 +1,6 @@
 <template>
   <main class="bench">
-    <header v-if="!isTicket" class="heading">
+    <header v-if="!isTicket && section === 'workbench'" class="heading">
       <div>
         <h1>反馈工作台</h1>
         <p>一级初筛 → 二级分析评估 → 三级研发处理 · 演练数据，刷新后重置</p>
@@ -23,6 +23,7 @@
       :page="workflowSection"
       @open="openTicket"
       @intake="openIntake"
+      @act="startFromQueue"
     />
     <el-empty v-if="isTicket && !selected" description="当前演练中没有这条工单"
       ><el-button @click="backToSource">返回列表</el-button></el-empty
@@ -288,7 +289,7 @@
   </main>
 </template>
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, ref, shallowRef, watch, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
@@ -328,8 +329,10 @@ const workflowSection = computed(() => {
   return key === 'settings' || key === 'reports' || key === 'workbench' ? undefined : key
 })
 const isTicket = computed(() => route.name === 'FeedbackTicket')
-const origin = computed(
-  () => feedbackPages.find((p) => p.key === route.query.origin) || feedbackPages[0]
+const origin = computed(() =>
+  route.query.origin === 'home'
+    ? { key: 'home', title: '办理首页' }
+    : feedbackPages.find((p) => p.key === route.query.origin) || feedbackPages[0]
 )
 const assignmentId = ref('')
 const selected = computed(() => tickets.value.find((t) => t.id === route.params.id))
@@ -338,7 +341,13 @@ const linkedGroup = computed(() =>
 )
 const assigned = computed(() => tickets.value.find((t) => t.id === assignmentId.value))
 const tabs = ['事项概览', '反馈与材料', '内部协作', '流转历史'],
-  tab = ref(route.query.tab === 'materials' ? '反馈与材料' : tabs[0]),
+  tab = ref(
+    route.query.tab === 'materials'
+      ? '反馈与材料'
+      : route.query.tab === 'history'
+        ? '流转历史'
+        : tabs[0]
+  ),
   memo = ref('')
 const materialFocus = ref('')
 function showMaterial(id = '') {
@@ -389,11 +398,27 @@ watch(team, () => {
 watch([job, grade], () => {
   person.value = ''
 })
-function openTicket(id: string) {
-  router.push({ name: 'FeedbackTicket', params: { id }, query: { origin: section.value } })
+function openTicket(id: string, tab?: 'materials' | 'history') {
+  router.push({ name: 'FeedbackTicket', params: { id }, query: { origin: section.value, tab } })
 }
+function startFromQueue(id: string, label: string, actor?: string) {
+  session.pendingAction = { id, label, actor }
+  openTicket(id)
+}
+onMounted(() => {
+  const intent = session.pendingAction,
+    t = selected.value
+  if (!intent || !t || t.id !== intent.id) return
+  session.pendingAction = undefined
+  const action = availableActions(t).find((a) => a.label === intent.label)
+  if (action) {
+    openAction(action)
+    if (intent.actor && operators.value.some((s) => s.name === intent.actor))
+      actor.value = intent.actor
+  }
+})
 function backToSource() {
-  router.push('/feedback/' + origin.value.key)
+  router.push(origin.value.key === 'home' ? '/index' : '/feedback/' + origin.value.key)
 }
 function openIntake() {
   draftFiles.value = []
@@ -477,7 +502,10 @@ function submit() {
       draftFiles.value.length ? note.value : '',
       draftFiles.value
     )
-    if (a.label === '登记发布') t.release = { version: version.value, scope: scope.value }
+    if (a.label === '登记发布') {
+      t.release = { version: version.value, scope: scope.value }
+      t.logs[t.logs.length - 1].release = { ...t.release }
+    }
     if (a.label === '批准进入研发')
       t.task = {
         id: t.task?.id || 'DEV-' + t.id.slice(3),

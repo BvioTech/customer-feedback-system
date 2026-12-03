@@ -178,8 +178,120 @@ td:last-child {
   margin-top: 16px;
 }
 .task:hover,
+.review-item:hover,
 .metric:hover {
   border-color: var(--el-color-primary);
+}
+.breakdown {
+  padding: 14px 22px;
+  border-top: 1px solid var(--el-border-color-light);
+}
+.subhead,
+.reader-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.subhead {
+  justify-content: space-between;
+}
+.breakdown h3,
+.subhead h3 {
+  font-size: 15px;
+  margin: 0 0 8px;
+}
+.bars {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 6px 16px;
+}
+.bars button {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font: inherit;
+  font-size: 12px;
+  color: inherit;
+  border: 0;
+  border-radius: 4px;
+  background: var(--el-fill-color-lighter);
+  padding: 7px;
+  cursor: pointer;
+}
+.bars button[aria-pressed='true'] {
+  outline: 1px solid var(--el-color-primary);
+}
+.bars i {
+  height: 5px;
+  background: var(--el-border-color-light);
+  border-radius: 3px;
+}
+.bars em {
+  display: block;
+  height: 100%;
+  background: var(--el-color-primary);
+  border-radius: 3px;
+}
+.compare,
+.material-link {
+  margin-top: 8px;
+  font-size: 12px;
+}
+.case-compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+.case-compare > div {
+  padding: 10px;
+  background: var(--el-bg-color);
+  margin-top: 8px;
+  border-radius: 5px;
+}
+.case-compare p,
+.inbox-reader p {
+  white-space: pre-wrap;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.case-compare small,
+.case-compare .link {
+  display: block;
+  margin-top: 6px;
+}
+.relay {
+  display: flex;
+  align-items: start;
+  gap: 7px;
+  flex-wrap: wrap;
+  padding: 0;
+  list-style: none;
+}
+.relay li {
+  border-inline-start: 2px solid var(--el-border-color);
+  padding-left: 6px;
+}
+.relay .here {
+  color: var(--el-color-primary);
+  border-color: currentColor;
+}
+.relay small {
+  margin: 0;
+}
+.inbox-reader .original {
+  background: var(--el-fill-color-light);
+  padding: 14px;
+  border-radius: 5px;
+}
+.reader-actions {
+  border-top: 1px solid var(--el-border-color);
+  margin-top: 18px;
+}
+.reader-actions h4 {
+  width: 100%;
+  margin: 14px 0 0;
 }
 @media (max-width: 800px) {
   .module header,

@@ -1,183 +1,272 @@
 <template>
-  <div class="view index-view flex">
-    <div class="content pr-10">
-      <div class="banner card">
-        <div class="card-content">JB ADMIN V3</div>
+  <main class="employee-home" aria-label="反馈办理首页">
+    <header class="home-head">
+      <div>
+        <h1>反馈办理首页</h1>
+        <p>当前演练共 {{ session.tickets.length }} 张工单，刷新后恢复示例。</p>
       </div>
-      <div class="charts card mt-10">
-        <div class="card-head flex">
-          全局搜索
-          <div class="spacer"></div>
-          <div class="flex">
-            <el-input
-              v-model="searchParam"
-              size="small"
-              class="mr-10"
-              style="width: 400px"
-              placeholder="订单号"
-            ></el-input>
-            <el-button type="primary" size="small">查询</el-button>
+      <form @submit.prevent="searchTickets">
+        <el-input
+          v-model.trim="query"
+          clearable
+          aria-label="查找工单"
+          placeholder="工单编号、反馈标题或经办人"
+        /><el-button type="primary" native-type="submit">查找工单</el-button>
+      </form>
+    </header>
+    <div class="home-layout">
+      <div class="main-col">
+        <nav aria-label="办理入口">
+          <button v-for="item in entries" :key="item.path" @click="go(item.path)">
+            <strong>{{ item.name }}</strong
+            ><span>{{ item.count }} {{ item.unit }}</span>
+          </button>
+        </nav>
+        <section class="home-panel">
+          <div class="panel-head">
+            <h2>临期与超时工单</h2>
+            <button class="link" @click="searchTickets">查看总览</button>
           </div>
-        </div>
-        <div class="divider mb-10"></div>
-        <div class="card-content flex"></div>
-      </div>
-      <div class="todo card mt-10">
-        <div class="card-head">待办事项</div>
-        <div class="card-content">
-          <el-tabs v-model="activeTab" class="tabs" @tab-click="onTabClick">
-            <el-tab-pane v-for="tab in todoTabs" :key="tab" :label="tab" :name="tab">
-              <div class="todo-list">
-                <el-checkbox-group v-model="todoList" v-if="todoList.length">
-                  <el-checkbox v-for="item in todoList" :key="item" :label="item">{{
-                    item
-                  }}</el-checkbox>
-                </el-checkbox-group>
-                <el-empty v-else></el-empty>
+          <ul>
+            <li v-for="t in urgent" :key="t.id">
+              <div>
+                <button class="link" @click="open(t.id)">{{ t.title }}</button
+                ><small>{{ t.id }} · {{ ownerLabel(t) }}</small>
               </div>
-            </el-tab-pane>
-          </el-tabs>
-        </div>
+              <b>{{ dueText(t, now) }}</b>
+            </li>
+          </ul>
+          <el-empty
+            v-if="!urgent.length"
+            description="暂无两小时内到期或已超时的工单"
+            :image-size="45"
+          />
+        </section>
+        <section class="home-panel">
+          <div class="panel-head"><h2>最近工单动态</h2></div>
+          <ul>
+            <li v-for="row in recent" :key="row.ticket.id">
+              <div>
+                <button class="link" @click="open(row.ticket.id, 'history')">
+                  {{ row.ticket.title }}</button
+                ><small>{{ row.event.action }} · {{ row.event.actor }}</small>
+              </div>
+              <time>{{ row.event.at }}</time>
+            </li>
+          </ul>
+        </section>
       </div>
+      <aside>
+        <section class="home-panel">
+          <h2>工作日历</h2>
+          <vc-calendar
+            style="width: 100%"
+            :attributes="calendar"
+            borderless
+            title-position="left"
+            :trim-weeks="true"
+            timezone="Asia/Shanghai"
+            :is-dark="isDark"
+          />
+        </section>
+        <LogCard />
+      </aside>
     </div>
-    <div class="side">
-      <div class="calendar card">
-        <div class="card-head">工作日历</div>
-        <vc-calendar
-          ref="vCalendar"
-          style="width: 100%"
-          :attributes="calendarAttributes"
-          borderless
-          title-position="left"
-          :show-iso-weeknumbers="true"
-          :trim-weeks="true"
-          timezone="Asia/Shanghai"
-          :is-dark="isDark"
-          color="grey"
-        >
-        </vc-calendar>
-      </div>
-      <log-card />
-    </div>
-  </div>
+  </main>
 </template>
-
 <script setup lang="ts">
-import { ref, onMounted } from "vue";
-import type { TabsPaneContext } from "element-plus";
-import LogCard from "./components/LogCard.vue";
+import { computed, ref, onMounted, onUnmounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { useDark } from '@vueuse/core'
-
-const isDark = useDark()
-
-const todoTabs = ["全部", "待办事项", "已办事项", "已完成事项"];
-const searchParam = ref("");
-
-const vCalendar = ref();
-
-const todoList = ref([]);
-
-const activeTab = ref("全部");
-
-
-const calendarAttributes = ref([
-  {
-    key: "today",
-    label: "今天",
-    color: "red",
-    highlight: {
-      color: "blue",
-      fillMode: "outline",
-    },
-    dates: new Date(),
-  },
-  {
-    key: "notifications",
-    borderless: true,
-    color: "blue",
-    titlePosition: "left",
-    dot: "blue",
-    dates: [new Date(2023, 11, 1), new Date(2023, 11, 2), new Date(2023, 11, 3)],
-    popover: {
-      label: "Notifications",
-      visibility: "focus",
-    },
-  },
-]);
-
-function moveDateTo() {
-  vCalendar.value = new Date();
-}
-
-function onTabClick(tab: TabsPaneContext, event: Event) {}
-
+import LogCard from './components/LogCard.vue'
+import { useFeedbackSession } from '@/views/feedback/session'
+import { useUserStore } from '@/stores/user'
+import { dueText, dueTime } from '@/views/feedback/desk'
+import { ownerLabel } from '@/views/feedback/queueFacts'
+const session = useFeedbackSession(),
+  user = useUserStore(),
+  router = useRouter(),
+  isDark = useDark()
+session.enter(user.username || 'demo')
+const query = ref(''),
+  now = ref(Date.now())
+let timer: ReturnType<typeof setInterval>
 onMounted(() => {
-  moveDateTo();
-});
-</script>
-
-<style scoped lang="less">
-.card {
-  padding: 10px;
-}
-
-.index-view {
-  .content {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-
-    .banner {
-      flex: none;
-      width: 100%;
-      font-size: 36px;
-      font-weight: bold;
-      text-align: center;
-      line-height: 90px;
-    }
-
-    .filter {
-      flex: none;
-    }
-
-    .charts {
-      flex-wrap: wrap;
-
-      .line {
-        height: 200px;
-        width: 300px;
-      }
-
-      .pie {
-        height: 200px;
-        width: 200px;
-        flex: 1;
-      }
-    }
-
-    .todo {
-      height: 300px;
-      flex: 1;
-
-      .card-content {
-        overflow: hidden;
-      }
-    }
+  timer = setInterval(() => (now.value = Date.now()), 30_000)
+})
+onUnmounted(() => clearInterval(timer))
+const entries = computed(() => [
+  {
+    name: '一级收件箱',
+    path: 'inbox',
+    count: session.tickets.filter((t) => t.stage === '一线初筛').length,
+    unit: '条待初筛'
+  },
+  {
+    name: '二级准入评估',
+    path: 'reviews',
+    count: session.tickets.filter((t) => t.stage === '待评估').length,
+    unit: '条待决定'
+  },
+  {
+    name: '三级研发与测试',
+    path: 'tasks',
+    count: session.tickets.filter((t) => ['研发修改', '测试复验', '待发布'].includes(t.stage))
+      .length,
+    unit: '项处理中'
+  },
+  {
+    name: '验收与回访',
+    path: 'deliveries',
+    count: session.tickets.filter((t) => ['结果回传', '渠道回访'].includes(t.stage)).length,
+    unit: '条待验收或回访'
   }
-
-  .side {
-    width: 300px;
-    flex: none;
-    display: flex;
-    flex-direction: column;
-
-    .calendar {
-    }
-
-    .changes {
-      flex: 1;
-      height: 100px;
-    }
+])
+const urgent = computed(() =>
+  session.tickets
+    .filter((t) => t.stage !== '已结案' && dueTime(t) <= now.value + 7_200_000)
+    .sort((a, b) => dueTime(a) - dueTime(b))
+)
+const recent = computed(() =>
+  session.tickets
+    .flatMap((ticket) => {
+      const event = ticket.logs[ticket.logs.length - 1]
+      return event ? [{ ticket, event }] : []
+    })
+    .sort((a, b) => Date.parse(b.event.at) - Date.parse(a.event.at))
+    .slice(0, 5)
+)
+const calendar = computed(() => [
+  { key: 'today', highlight: { fillMode: 'outline' }, dates: new Date(now.value) }
+])
+function go(path: string) {
+  if (path === 'reviews') session.reviewFilter = '待决定'
+  router.push('/feedback/' + path)
+}
+function open(id: string, tab?: 'history') {
+  router.push({ name: 'FeedbackTicket', params: { id }, query: { origin: 'home', tab } })
+}
+function searchTickets() {
+  session.search = query.value
+  session.view = '全部工单'
+  session.priority = '全部优先级'
+  session.timeScope = '全部时限'
+  go('workbench')
+}
+</script>
+<style scoped>
+.employee-home {
+  box-sizing: border-box;
+  height: calc(100% - 42px);
+  overflow: auto;
+  padding: 22px clamp(14px, 3vw, 42px);
+  background: var(--el-bg-color-page);
+  color: var(--el-text-color-primary);
+}
+.home-head,
+.panel-head,
+form,
+li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.home-head {
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.home-head form {
+  min-width: min(280px, 100%);
+}
+h1 {
+  font-size: 24px;
+  margin: 0;
+}
+h2 {
+  font-size: 16px;
+  margin: 0 0 8px;
+}
+p,
+small,
+time {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  margin: 4px 0;
+}
+.home-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 310px);
+  gap: 16px;
+}
+.main-col,
+aside {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+}
+nav {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+}
+nav button,
+.home-panel {
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 8px;
+  padding: 14px;
+  background: var(--el-bg-color);
+}
+nav button {
+  display: grid;
+  text-align: left;
+  gap: 5px;
+  cursor: pointer;
+}
+nav button:hover {
+  border-color: var(--el-color-primary);
+}
+nav span {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+.home-panel ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+li {
+  border-top: 1px solid var(--el-border-color-lighter);
+  padding: 9px 0;
+  font-size: 13px;
+}
+li small {
+  display: block;
+}
+.link {
+  font: inherit;
+  color: var(--el-color-primary);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
+aside :deep(.changes) {
+  min-height: 160px;
+}
+@media (max-width: 850px) {
+  .home-layout {
+    grid-template-columns: 1fr;
+  }
+  .home-head form {
+    width: 100%;
+  }
+  .employee-home {
+    padding: 14px;
   }
 }
 </style>

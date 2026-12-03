@@ -1,0 +1,92 @@
+<template>
+  <section class="journal" aria-label="版本发布记录">
+    <div class="journal-head">
+      <h3>版本发布记录</h3>
+      <select aria-label="选择发布版本" v-model="version">
+        <option value="">全部版本</option>
+        <option v-for="v in versions" :key="v">{{ v }}</option>
+      </select>
+    </div>
+    <ul>
+      <li v-for="row in filtered" :key="row.key">
+        <div>
+          <strong>{{ row.version }}</strong
+          ><span>{{ row.scope }}</span>
+        </div>
+        <button class="link" @click="$emit('open', row.ticket.id, 'history')">
+          {{ row.ticket.id }} · {{ row.ticket.title }}</button
+        ><small>{{ row.at }} · {{ row.actor }}</small>
+      </li>
+    </ul>
+    <p v-if="!filtered.length">尚未登记发布</p>
+  </section>
+</template>
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { useFeedbackSession } from './session'
+defineEmits<{ open: [id: string, tab?: 'materials' | 'history'] }>()
+const session = useFeedbackSession(),
+  version = ref('')
+const rows = computed(() =>
+  session.tickets
+    .flatMap((ticket) => {
+      const events = ticket.logs.filter((e) => e.action === '登记发布')
+      return events.map((e, i) => {
+        const release = e.release || (i === events.length - 1 ? ticket.release : undefined)
+        return {
+          key: ticket.id + '-' + i,
+          ticket,
+          version: release?.version || '未记录版本',
+          scope: release?.scope || '范围未登记',
+          at: e.at,
+          actor: e.actor,
+          seq: i
+        }
+      })
+    })
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.seq - a.seq)
+)
+const versions = computed(() => [...new Set(rows.value.map((r) => r.version))])
+const filtered = computed(() =>
+  rows.value.filter((r) => !version.value || r.version === version.value)
+)
+</script>
+<style scoped src="./module.css"></style>
+<style scoped>
+.journal {
+  padding: 16px 22px;
+  border-top: 1px solid var(--el-border-color-light);
+}
+.journal-head,
+.journal li,
+.journal li div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.journal-head {
+  justify-content: space-between;
+}
+.journal h3 {
+  font-size: 15px;
+}
+.journal ul {
+  padding: 0;
+  margin: 8px 0 0;
+  list-style: none;
+  max-height: 270px;
+  overflow: auto;
+}
+.journal li {
+  padding: 9px 0;
+  border-top: 1px solid var(--el-border-color-lighter);
+  font-size: 13px;
+}
+.journal small {
+  margin: 0 0 0 auto;
+}
+.journal strong {
+  color: var(--el-color-primary);
+}
+</style>

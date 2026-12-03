@@ -25,22 +25,70 @@
         <div class="links">
           <button v-for="id in g.ids" :key="id" @click="$emit('open', id)">{{ id }}</button>
         </div>
+        <button
+          class="link compare"
+          :aria-expanded="compareId === g.id"
+          @click="compareId = compareId === g.id ? '' : g.id"
+        >
+          {{ compareId === g.id ? '收起案例' : '对照来源案例' }} · {{ g.ids.length }} 条
+        </button>
+        <div v-if="compareId === g.id" class="case-compare">
+          <div v-for="t in session.tickets.filter((t) => g.ids.includes(t.id))" :key="t.id">
+            <strong>{{ t.source }} · {{ t.title }}</strong>
+            <p>{{ excerpt(t.quote, 140) }}</p>
+            <small>{{ t.context?.impact || '未登记影响范围' }} · {{ t.stage }}</small>
+            <button class="link" @click="$emit('open', t.id, 'materials')">
+              核对原始材料（{{ fileCount(t) }}）
+            </button>
+          </div>
+        </div>
       </div>
     </div>
 
-    <div v-if="page === 'tasks'" class="lanes">
-      <section v-for="lane in lanes" :key="lane">
-        <h3>
-          {{ lane }} <small>{{ laneRows(lane).length }}</small>
-        </h3>
-        <button v-for="t in laneRows(lane)" :key="t.id" class="task" @click="$emit('open', t.id)">
-          <small>{{ t.task?.id }} · {{ t.id }}</small
-          ><strong>{{ t.title }}</strong> <span>验收标准 · {{ t.task?.criteria }}</span
-          ><small>处理人　{{ t.owner }}</small>
-        </button>
-        <p v-if="!laneRows(lane).length" class="empty">暂无任务</p>
-      </section>
-    </div>
+    <ReviewDesk
+      v-if="page === 'reviews'"
+      @open="(id, tab) => $emit('open', id, tab)"
+      @act="(id, label) => $emit('act', id, label)"
+    />
+    <template v-else-if="page === 'tasks'"
+      ><div class="filters">
+        <button
+          v-for="f in ['全部任务', '需返修', '有复验记录']"
+          :key="f"
+          :aria-pressed="taskFilter === f"
+          @click="taskFilter = f"
+        >
+          {{ f }}</button
+        ><el-input
+          aria-label="搜索研发任务"
+          v-model="query"
+          clearable
+          placeholder="任务号、标题、经办人"
+        />
+      </div>
+      <div class="lanes">
+        <section v-for="lane in lanes" :key="lane">
+          <h3>
+            {{ lane }} <small>{{ laneRows(lane).length }}</small>
+          </h3>
+          <button v-for="t in laneRows(lane)" :key="t.id" class="task" @click="$emit('open', t.id)">
+            <small>{{ t.task?.id }} · {{ t.id }}</small
+            ><strong>{{ t.title }}</strong> <span>验收标准 · {{ t.task?.criteria }}</span>
+            <span v-if="latest(t, ['退回研发', '原范围退回研发', '复验通过', '提交复验'])"
+              >最近复验 ·
+              {{
+                excerpt(
+                  reason(latest(t, ['退回研发', '原范围退回研发', '复验通过', '提交复验'])),
+                  85
+                )
+              }}</span
+            >
+            <small>{{ ownerLabel(t) }} · {{ fileCount(t) }} 份附件</small>
+          </button>
+          <p v-if="!laneRows(lane).length" class="empty">暂无任务</p>
+        </section>
+      </div></template
+    >
 
     <template v-else>
       <div class="filters">
@@ -48,17 +96,22 @@
           >收件范围
           <select v-model="inboxScope">
             <option>待初筛</option>
+            <option>等待二级接单</option>
+            <option>待渠道回访</option>
             <option>全部收件</option>
           </select></label
         >
         <button v-for="f in filters" :key="f" :aria-pressed="active === f" @click="active = f">
           {{ f }}
+          <small>{{
+            f === '全部' ? rows.length : rows.filter((t) => bucket(t) === f).length
+          }}</small>
         </button>
         <el-input
           v-model="query"
           clearable
           aria-label="搜索本页记录"
-          placeholder="搜索标题、编号"
+          placeholder="标题、编号、经办人或渠道"
         />
       </div>
       <div class="scroll">
@@ -75,16 +128,51 @@
               <td>
                 <button class="link" @click="$emit('open', t.id)">{{ t.title }}</button
                 ><small>{{ t.id }} · {{ t.source }}</small>
+                <button
+                  v-if="fileCount(t)"
+                  class="link material-link"
+                  @click="$emit('open', t.id, 'materials')"
+                >
+                  {{ fileCount(t) }} 份附件
+                </button>
               </td>
-              <td v-for="c in columns" :key="c.label">{{ c.value(t) }}</td>
+              <td v-for="c in columns" :key="c.label">
+                <ol
+                  v-if="
+                    page === 'deliveries' &&
+                    c.label === '回传路径 / 回访人' &&
+                    t.stage === '结果回传'
+                  "
+                  class="relay"
+                >
+                  <li
+                    v-for="(team, i) in [...t.returnPath].reverse()"
+                    :key="i"
+                    :class="{ here: t.returnPath.length - 1 - i === t.returnStep }"
+                  >
+                    {{ team
+                    }}<small>{{
+                      t.returnPath.length - 1 - i > t.returnStep
+                        ? '已验收'
+                        : t.returnPath.length - 1 - i === t.returnStep
+                          ? '当前验收'
+                          : i === t.returnPath.length - 1
+                            ? '待回访'
+                            : '待验收'
+                    }}</small>
+                  </li>
+                </ol>
+                <template v-else>{{ c.value(t) }}</template>
+              </td>
               <td>
-                <el-button size="small" @click="$emit('open', t.id)">{{ rowAction(t) }}</el-button>
+                <el-button size="small" @click="handleRow(t)">{{ rowAction(t) }}</el-button>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
       <el-empty v-if="!results.length" description="当前条件下没有记录" :image-size="48" />
+      <ReleaseJournal v-if="page === 'releases'" @open="(id, tab) => $emit('open', id, tab)" />
     </template>
 
     <el-dialog v-model="groupDialog" title="归并候选问题" width="min(540px,92vw)" destroy-on-close>
@@ -108,20 +196,60 @@
         </div>
       </form>
     </el-dialog>
+    <el-drawer v-model="reading" title="初筛来件" size="min(570px,94vw)" destroy-on-close>
+      <section v-if="incoming" class="inbox-reader">
+        <small>{{ incoming.id }} · {{ incoming.source }} · {{ incoming.logs[0]?.at }}</small>
+        <h3>{{ incoming.title }}</h3>
+        <p class="original">{{ incoming.quote }}</p>
+        <p><strong>渠道跟进人</strong>　{{ incoming.contactOwner }}</p>
+        <p v-if="incoming.context?.impact">
+          <strong>实际影响</strong>　{{ incoming.context.impact }}
+        </p>
+        <button class="link" @click="$emit('open', incoming.id, 'materials')">
+          查看完整反馈与材料（{{ fileCount(incoming) }} 份附件）
+        </button>
+        <div class="reader-actions">
+          <h4>初筛处置</h4>
+          <el-button
+            v-for="(a, i) in availableActions(incoming)"
+            :key="a.label"
+            :type="i === 0 ? 'primary' : 'default'"
+            @click="$emit('act', incoming.id, a.label)"
+            >{{ a.label }}</el-button
+          >
+        </div>
+      </section>
+    </el-drawer>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { staff, dueText } from './desk'
-import { currentTier, eventTime, tierNames, type Ticket } from './prototype'
+import { storeToRefs } from 'pinia'
+import { staff, dueText, dueTime } from './desk'
+import { availableActions, currentTier, eventTime, tierNames, type Ticket } from './prototype'
 import { useFeedbackSession } from './session'
-import { excerpt } from './materials'
+import { excerpt, fileCount } from './materials'
+import {
+  latest,
+  reason,
+  ownerLabel,
+  workRole,
+  rework,
+  returnRoute,
+  returnedDelivery
+} from './queueFacts'
+import ReviewDesk from './ReviewDesk.vue'
+import ReleaseJournal from './ReleaseJournal.vue'
 import { useUserStore } from '@/stores/user'
 import { feedbackPages, type FeedbackPage } from './pages'
 type Section = Exclude<FeedbackPage, 'settings' | 'reports' | 'workbench'>
 const props = defineProps<{ page: Section }>()
-defineEmits<{ open: [id: string]; intake: [] }>()
+const emit = defineEmits<{
+  open: [id: string, tab?: 'materials' | 'history']
+  intake: []
+  act: [id: string, label: string, actor?: string]
+}>()
 const session = useFeedbackSession()
 const employee = useUserStore()
 const purpose: Record<Section, string> = {
@@ -134,10 +262,15 @@ const purpose: Record<Section, string> = {
   deliveries: '按原路径验收，回到原渠道逐单记录结果。'
 }
 const pageTitle = computed(() => feedbackPages.find((p) => p.key === props.page)?.title)
-const person = ref('林悦'),
+const { workPerson: person } = storeToRefs(session)
+const compareId = ref(''),
+  taskFilter = ref('全部任务'),
   inboxScope = ref('待初筛'),
   query = ref(''),
   active = ref('全部')
+const reading = ref(false),
+  inboxId = ref('')
+const incoming = computed(() => session.tickets.find((t) => t.id === inboxId.value))
 const groupDialog = ref(false),
   groupTitle = ref(''),
   groupIds = ref<string[]>([])
@@ -146,6 +279,9 @@ function laneRows(lane: string) {
   return session.tickets.filter(
     (t) =>
       t.task &&
+      searchMatches(t) &&
+      (taskFilter.value === '全部任务' ||
+        (taskFilter.value === '需返修' ? rework(t) : !!latest(t, ['复验通过', '退回研发']))) &&
       (lane === '已交付'
         ? !!t.release && !['研发修改', '测试复验', '待发布'].includes(t.stage)
         : t.stage === lane)
@@ -185,51 +321,61 @@ function saveGroup() {
   session.groups.push(group)
   groupDialog.value = false
 }
-function mine(t: Ticket) {
-  const recipient = staff.find((s) => s.name === person.value)
-  if (t.stage === '已结案' || !recipient) return false
-  if (t.owner === person.value || (t.owner.endsWith('值班') && t.team === recipient.team))
-    return true
-  return (
-    t.target?.team === recipient.team &&
-    t.target.job === recipient.job &&
-    (t.target.grade === '不限' || t.target.grade === recipient.grade) &&
-    (!t.target.member || t.target.member === person.value)
-  )
+const department = computed(() => staff.find((s) => s.name === person.value)?.team || '')
+function relation(t: Ticket) {
+  return workRole(t, person.value, department.value)
+}
+function searchMatches(t: Ticket) {
+  return [
+    t.id,
+    t.title,
+    t.owner,
+    t.team,
+    t.contactOwner,
+    t.source,
+    t.task?.id,
+    t.target?.member,
+    t.target?.team,
+    t.release?.version
+  ]
+    .join(' ')
+    .toLowerCase()
+    .includes(query.value.trim().toLowerCase())
+}
+function bucket(t: Ticket) {
+  if (props.page === 'inbox') return t.source
+  if (props.page === 'work') return relation(t)
+  if (props.page === 'deliveries' && returnedDelivery(t)) return '退回跟进'
+  return t.stage
 }
 const rows = computed(() =>
   session.tickets.filter((t) => {
     switch (props.page) {
       case 'inbox':
-        return inboxScope.value === '全部收件' || t.stage === '一线初筛'
+        if (inboxScope.value === '全部收件') return true
+        if (inboxScope.value === '等待二级接单') return t.stage === '待接单' && currentTier(t) === 1
+        return t.stage === (inboxScope.value === '待渠道回访' ? '渠道回访' : '一线初筛')
       case 'work':
-        return mine(t)
+        return !!relation(t)
       case 'triage':
         return ['待接单', '业务分流', '专项核实'].includes(t.stage)
-      case 'reviews':
-        return t.stage === '待评估' || t.logs.some((e) => e.action === '提交评估')
       case 'releases':
         return t.stage === '待发布' || !!t.release
       case 'deliveries':
-        return ['结果回传', '渠道回访', '已结案'].includes(t.stage)
+        return ['结果回传', '渠道回访', '已结案'].includes(t.stage) || returnedDelivery(t)
       default:
         return false
     }
   })
 )
-const filters = computed(() => [
-  '全部',
-  ...new Set(rows.value.map((t) => (props.page === 'inbox' ? t.source : t.stage)))
-])
+const filters = computed(() => ['全部', ...new Set(rows.value.map(bucket))])
 watch(filters, (items) => {
   if (!items.includes(active.value)) active.value = '全部'
 })
 const results = computed(() =>
-  rows.value.filter(
-    (t) =>
-      (active.value === '全部' || active.value === (props.page === 'inbox' ? t.source : t.stage)) &&
-      (t.id + t.title).toLowerCase().includes(query.value.trim().toLowerCase())
-  )
+  rows.value
+    .filter((t) => (active.value === '全部' || active.value === bucket(t)) && searchMatches(t))
+    .sort((a, b) => (props.page === 'work' ? dueTime(a) - dueTime(b) : 0))
 )
 type Column = { label: string; value: (t: Ticket) => string }
 const stage: Column = { label: '处理阶段', value: (t) => t.stage }
@@ -237,44 +383,47 @@ const cols: Record<Section, Column[]> = {
   inbox: [
     { label: '渠道原话', value: (t) => excerpt(t.quote, 90) },
     { label: '渠道跟进人', value: (t) => t.contactOwner },
+    { label: '登记时间', value: (t) => t.logs[0]?.at || '未登记' },
     stage
   ],
   work: [
-    { label: '责任层级', value: (t) => tierNames[currentTier(t)] },
-    stage,
+    { label: '我的责任', value: relation },
+    {
+      label: '当前责任 / 等待接收',
+      value: (t) =>
+        ownerLabel(t) +
+        (t.target ? ' → ' + t.target.team + ' · ' + (t.target.member || t.target.job) : '')
+    },
+    { label: '责任层级 / 阶段', value: (t) => tierNames[currentTier(t)] + ' · ' + t.stage },
     { label: '处理期限', value: (t) => dueText(t, Date.now()) }
   ],
   triage: [
     { label: '候选问题', value: groupName },
-    { label: '优先级', value: (t) => t.priority },
-    stage
-  ],
-  reviews: [
-    { label: '候选问题', value: groupName },
     {
-      label: '评估依据',
+      label: '核实依据',
       value: (t) =>
-        t.logs
-          .filter((e) => e.action === '提交评估')
-          .slice(-1)[0]
-          ?.detail.split(' ｜ ')[0] || t.quote
+        excerpt(reason(latest(t, ['升级到业务组', '请二级专项协查', '退回补证'])) || t.quote, 95)
     },
     {
-      label: '决定 / 验收标准',
+      label: '接手方 / 接收资格',
       value: (t) =>
-        t.task
-          ? '已批准 · ' + t.task.criteria
-          : t.logs.some((e) => e.action === '转业务处置')
-            ? '转业务处置'
-            : t.stage
-    }
+        t.target
+          ? [t.target.team, t.target.job, t.target.grade, t.target.member || '部门队列'].join(' · ')
+          : ownerLabel(t)
+    },
+    stage
   ],
+  reviews: [],
   tasks: [],
   releases: [
     { label: '研发任务', value: (t) => t.task?.id || '—' },
     {
       label: '版本 / 生效范围',
       value: (t) => (t.release ? t.release.version + ' · ' + t.release.scope : '待登记')
+    },
+    {
+      label: '测试结论',
+      value: (t) => excerpt(reason(latest(t, ['复验通过', '退回研发'])) || '尚无复验结论', 90)
     },
     stage
   ],
@@ -289,20 +438,45 @@ const cols: Record<Section, Column[]> = {
               .slice(-1)[0]
               ?.detail.split(' ｜ ')[0] || '待登记'
     },
-    { label: '当前接手方', value: (t) => t.team + ' · ' + t.owner },
+    { label: '回传路径 / 回访人', value: returnRoute },
     {
       label: '回访结果',
-      value: (t) => (t.resolution ? t.resolution.category + ' · ' + t.resolution.evidence : t.stage)
+      value: (t) =>
+        t.resolution
+          ? t.resolution.category + ' · ' + t.resolution.evidence
+          : returnedDelivery(t)
+            ? '退回跟进 · ' + reason(latest(t, ['仍有问题', '原范围退回研发']))
+            : t.stage
     }
   ]
 }
 const columns = computed(() => cols[props.page])
 function rowAction(t: Ticket) {
-  if (props.page === 'reviews' && t.stage === '待评估') return '办理评估'
+  if (props.page === 'work' && relation(t) === '待我接单') return '接单'
+  if (props.page === 'inbox' && t.stage === '一线初筛') return '办理初筛'
   if (props.page === 'releases' && t.stage === '待发布') return '登记发布'
   if (props.page === 'deliveries')
-    return t.stage === '已结案' ? '查关闭依据' : t.stage === '结果回传' ? '办理验收' : '登记回访'
+    return returnedDelivery(t)
+      ? '跟进退回'
+      : t.stage === '已结案'
+        ? '查关闭依据'
+        : t.stage === '结果回传'
+          ? '办理验收'
+          : '登记回访'
   return '查看原单'
+}
+function handleRow(t: Ticket) {
+  const label = rowAction(t)
+  if (label === '办理初筛') {
+    inboxId.value = t.id
+    reading.value = true
+    return
+  }
+  if (label === '登记发布' || label === '接单') {
+    emit('act', t.id, label, label === '接单' ? person.value : undefined)
+    return
+  }
+  emit('open', t.id)
 }
 </script>
 <style scoped src="./module.css"></style>
