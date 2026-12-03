@@ -1,7 +1,7 @@
 # 客户反馈闭环系统
 
 本项目基于 Josley 的 jbskeleton，产品需求见 docs/系统设计.md，当前任务见 tasks/plan.md。任何基于它的新项目，都由 `koa-server`（API）+ `jb-admin`（后台）两部分组成，
-按需再加一个面向终端用户的客户端（Flutter / 小程序 / H5 / Electron，用官方模板另建目录）。
+本项目面向内部员工，全部业务页面归入现有 jb-admin；客户反馈由渠道人员登记或从既有渠道同步。
 
 ```
 jbskeleton/
