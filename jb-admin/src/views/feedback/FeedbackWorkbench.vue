@@ -13,6 +13,7 @@
       @assign="openAssignment"
       @intake="openIntake"
     />
+    <ChannelDirectory v-else-if="!isTicket && section === 'channels'" />
     <OperationsPage
       v-else-if="!isTicket && (section === 'reports' || section === 'settings')"
       :page="section"
@@ -139,6 +140,9 @@
             <div>
               <dt>原渠道跟进人</dt>
               <dd>{{ selected.contactOwner }}</dd>
+              <el-button v-if="selected.stage !== '已结案'" text type="primary" @click="openContact"
+                >移交跟进人</el-button
+              >
             </div>
             <div>
               <dt>优先级</dt>
@@ -158,12 +162,25 @@
     </article>
     <el-dialog
       v-model="dialog"
-      :title="mode === 'assign' ? '人员指派' : activeAction?.label"
+      :title="
+        mode === 'contact' ? '移交跟进人' : mode === 'assign' ? '人员指派' : activeAction?.label
+      "
       width="min(580px,94vw)"
       destroy-on-close
     >
       <form @submit.prevent="submit">
-        <template v-if="mode === 'assign' && assigned">
+        <template v-if="mode === 'contact' && selected">
+          <p class="context">{{ selected.source }} · 当前跟进人 {{ selected.contactOwner }}</p>
+          <label
+            >新跟进人<select v-model="person" required aria-label="新跟进人">
+              <option value="" disabled>选择跟进人</option>
+              <option v-for="name in contactChoices" :key="name">{{ name }}</option>
+            </select></label
+          >
+          <p v-if="!contactChoices.length">请先在「渠道与跟进人」为该渠道添加可选人员。</p>
+          <label>移交原因<textarea v-model.trim="note" rows="3" required /></label>
+        </template>
+        <template v-else-if="mode === 'assign' && assigned">
           <p class="context">{{ assigned.id }} · {{ assigned.target?.team || assigned.team }}</p>
           <label
             >指派给<select v-model="person" required>
@@ -251,6 +268,7 @@ import { storeToRefs } from 'pinia'
 import { feedbackPages, feedbackPage, type FeedbackPage } from './pages'
 import { useFeedbackSession } from './session'
 import OperationsPage from './OperationsPage.vue'
+import ChannelDirectory from './ChannelDirectory.vue'
 import WorkflowPage from './WorkflowPage.vue'
 import { useUserStore } from '@/stores/user'
 import DeskQueue from './DeskQueue.vue'
@@ -261,7 +279,7 @@ import CaseMaterials from './CaseMaterials.vue'
 import TicketLabels from './TicketLabels.vue'
 import FilePicker from './FilePicker.vue'
 import { attachMaterials, excerpt, fileCount } from './materials'
-import { assign, assignable, members } from './desk'
+import { assign, assignable, members, staff } from './desk'
 import {
   applyAction,
   availableActions,
@@ -280,7 +298,9 @@ const { tickets } = storeToRefs(session)
 const section = computed(() => (route.meta.section as FeedbackPage) || 'workbench')
 const workflowSection = computed(() => {
   const key = section.value
-  return key === 'settings' || key === 'reports' || key === 'workbench' ? undefined : key
+  return key === 'settings' || key === 'reports' || key === 'channels' || key === 'workbench'
+    ? undefined
+    : key
 })
 const isTicket = computed(() => route.name === 'FeedbackTicket')
 const origin = computed(() =>
@@ -317,7 +337,7 @@ const visibleLog = computed(() => {
   return tab.value === '内部协作' ? logs.filter((e) => e.action === '内部备注') : logs
 })
 const dialog = ref(false),
-  mode = ref<'assign' | 'action'>('action'),
+  mode = ref<'assign' | 'action' | 'contact'>('action'),
   activeAction = shallowRef<Action>()
 const note = ref(''),
   actor = ref(''),
@@ -333,6 +353,8 @@ const operators = computed(() => {
   const t = selected.value
   if (!t) return []
   if (t.target) return assignable(t).filter((s) => !t.target?.member || t.target.member === s.name)
+  if (t.team === '渠道组' && t.owner === t.contactOwner)
+    return staff.filter((s) => s.name === t.contactOwner)
   const pool = members(t.team)
   const owner = pool.find((s) => s.name === t.owner)
   return owner ? [owner] : pool
@@ -368,6 +390,16 @@ function openAssignment(id: string) {
   person.value = ''
   dialog.value = true
 }
+const contactChoices = computed(() => {
+  const t = selected.value
+  return t ? session.channelFor(t)?.members.filter((name) => name !== t.contactOwner) || [] : []
+})
+function openContact() {
+  mode.value = 'contact'
+  note.value = ''
+  person.value = ''
+  dialog.value = true
+}
 function openAction(a: Action) {
   draftFiles.value = []
   activeAction.value = a
@@ -400,7 +432,19 @@ function addNote() {
   memo.value = ''
 }
 function submit() {
-  if (mode.value === 'assign') {
+  if (mode.value === 'contact') {
+    if (!selected.value) return
+    const error = session.reassignContact(
+      selected.value,
+      person.value,
+      note.value,
+      employee.username || '内部员工'
+    )
+    if (error) {
+      ElMessage.warning(error)
+      return
+    }
+  } else if (mode.value === 'assign') {
     if (!assigned.value || !assign(assigned.value, person.value, employee.username || '内部员工'))
       return
   } else if (mode.value === 'action') {

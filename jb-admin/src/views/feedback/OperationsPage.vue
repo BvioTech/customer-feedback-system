@@ -52,8 +52,8 @@
         ><label
           >来源渠道
           <select v-model="channel">
-            <option>全部渠道</option>
-            <option v-for="c in session.channels" :key="c.name">{{ c.name }}</option>
+            <option value="">全部渠道</option>
+            <option v-for="c in session.channels" :key="c.id" :value="c.id">{{ c.name }}</option>
           </select></label
         >
       </div>
@@ -128,7 +128,7 @@ onMounted(() => {
 })
 onUnmounted(() => clearInterval(timer))
 const metric = ref('全部反馈'),
-  channel = ref('全部渠道')
+  channel = ref('')
 const metrics: { name: string; test: (t: Ticket) => boolean }[] = [
   { name: '全部反馈', test: () => true },
   { name: '未结超时', test: (t) => t.stage !== '已结案' && dueTime(t) < now.value },
@@ -137,7 +137,7 @@ const metrics: { name: string; test: (t: Ticket) => boolean }[] = [
   { name: '已关闭', test: (t) => t.stage === '已结案' }
 ]
 const channelRows = computed(() =>
-  session.tickets.filter((t) => channel.value === '全部渠道' || t.source === channel.value)
+  session.tickets.filter((t) => !channel.value || session.channelFor(t)?.id === channel.value)
 )
 const metricCases = computed(() =>
   channelRows.value.filter(metrics.find((m) => m.name === metric.value)!.test)

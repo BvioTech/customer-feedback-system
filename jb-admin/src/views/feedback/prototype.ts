@@ -13,10 +13,10 @@ export type Stage =
   | '已结案'
 export type Destination = '业务分流' | '专项核实'
 export const intakeChannels = [
-  { name: '客服会话', owner: '林悦' },
-  { name: '邮件', owner: '陈禾' },
-  { name: '电话', owner: '林悦' },
-  { name: '现场访谈', owner: '陈禾' }
+  { id: 'chat', name: '客服会话', owner: '林悦' },
+  { id: 'email', name: '邮件', owner: '陈禾' },
+  { id: 'phone', name: '电话', owner: '林悦' },
+  { id: 'visit', name: '现场访谈', owner: '陈禾' }
 ] as const
 export function handoffRoute(stage: Stage) {
   if (stage === '一线初筛')
@@ -99,6 +99,7 @@ export function eventTime(timestamp = Date.now()) {
   return new Date(timestamp).toLocaleString('zh-CN', { hour12: false })
 }
 export interface Ticket {
+  channelId?: string
   context?: FeedbackContext
   materials?: MaterialBatch[]
   id: string
@@ -230,14 +231,21 @@ export function availableActions(ticket: Ticket) {
   return actions[ticket.stage]
 }
 
-export function makeTicket(id: string, title: string, source: string, quote: string): Ticket {
-  const owner = intakeChannels.find((c) => c.name === source)?.owner || '林悦'
+export function makeTicket(
+  id: string,
+  title: string,
+  source: string,
+  quote: string,
+  channel: { id: string; owner: string } | undefined = intakeChannels.find((c) => c.name === source)
+): Ticket {
+  const owner = channel?.owner || '林悦'
   return {
     id,
     priority: '中',
     urgency: 'unassessed',
     tags: [],
     contactOwner: owner,
+    channelId: channel?.id,
     deadline: Date.now() + 4 * 3600000,
     title,
     source,

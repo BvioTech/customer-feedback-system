@@ -25,6 +25,16 @@ async function verify() {
     await db.collection('channel_messages').insertOne({ ...attachmentOnly });
     await assert.rejects(db.collection('channel_messages').insertOne({ ...attachmentOnly, sourceEventId: 'mail-103', attachmentIds: [] }), { code: 121 });
     const contact = { ...actor, personId: new ObjectId(), displayName: '原渠道坐席', deptId: new ObjectId(), deptName: '渠道组', job: '坐席' };
+    const settings = db.collection('feedback_settings');
+    const channelRules = { name: '客户群', normalizedName: '客户群', enabled: true,
+      memberIds: [contact.personId], defaultOwnerId: contact.personId, changedBy: actor };
+    const channelSetting = record({ kind: 'channel', key: channelId.toHexString(), revision: 1, active: true, rules: channelRules });
+    await settings.insertOne({ ...channelSetting });
+    await assert.rejects(settings.insertOne({ ...channelSetting, key: 'another-channel' }), { code: 11000 });
+    await assert.rejects(settings.updateOne({ key: channelSetting.key }, { $set: { 'rules.defaultOwnerId': actor.personId } }), { code: 121 });
+    await assert.rejects(settings.updateOne({ key: channelSetting.key }, { $set: { 'rules.memberIds': [] } }), { code: 121 });
+    await settings.updateOne({ key: channelSetting.key }, { $set: { active: false } });
+    await settings.insertOne({ ...channelSetting, revision: 2, rules: { ...channelRules, enabled: false } });
     const ticket = record({ number: 'FB-101', title: '退款日期错位', sourceMessageId: source.insertedId, partNo: 1,
       recordedBy: actor, contactOwnerId: contact.personId, ownerId: contact.personId, departmentId: contact.deptId, channelId,
       currentStage: 'intake', priority: 'normal', urgency: 'unassessed', status: 'triage', version: 1, nextAction: '升级业务核实' });

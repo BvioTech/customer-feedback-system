@@ -60,7 +60,8 @@ module.exports = {
   feedback_settings: collection(['kind', 'key', 'revision', 'active', 'rules'], {
     kind: choice('product', 'channel', 'qualification', 'calendar', 'routing'), key: text,
     revision: version, active: bool, rules: { bsonType: 'object' },
-  }, [unique({ kind: 1, key: 1, revision: 1 }), idx({ kind: 1, key: 1 }, { unique: true, partialFilterExpression: { active: true } })]),
+  }, [unique({ kind: 1, key: 1, revision: 1 }), idx({ kind: 1, key: 1 }, { unique: true, partialFilterExpression: { active: true } }),
+    idx({ 'rules.normalizedName': 1 }, { unique: true, partialFilterExpression: { kind: 'channel', active: true } })]),
 
   channel_messages: collection(['channelId', 'sourceEventId', 'direction', 'occurredAt', 'receivedAt', 'recordedBy'], {
     channelId: id, sourceEventId: text, threadRef: text, direction: choice('inbound', 'outbound'),
@@ -76,7 +77,7 @@ module.exports = {
   }, [unique({ ticketId: 1, tagId: 1, 'markedBy.personId': 1 }), idx({ tagId: 1, ticketId: 1 })]),
 
   feedback_tickets: collection(['number', 'title', 'sourceMessageId', 'partNo', 'channelId', 'recordedBy', 'contactOwnerId', 'priority', 'urgency', 'currentStage', 'departmentId', 'status', 'nextAction', 'version'], {
-    number: text, title: text, sourceMessageId: id, partNo: version, channelId: id, customerRef: text,
+    number: text, title: text, sourceMessageId: id, partNo: version, channelId: id, channelRevision: version, customerRef: text,
     recordedBy: actor, productId: id, environment, reproduction: text, impact: text, expectedResult: text, ownerId: id, departmentId: id,
     status: ticketStatus, currentStage: stage, priority, urgency, contactOwnerId: id, deliveryId: id,
     classification: choice('complaint', 'defect', 'inquiry', 'suggestion'),
@@ -172,6 +173,17 @@ module.exports = {
 };
 
 // Conditional fields are validated even when records are written outside Mongoose.
+module.exports.feedback_settings.validator.$or = [
+  { kind: { $ne: 'channel' } },
+  { $and: [
+    { $jsonSchema: { properties: { rules: object(
+      ['name', 'normalizedName', 'enabled', 'memberIds', 'defaultOwnerId', 'changedBy'],
+      { name: { ...text, maxLength: 32 }, normalizedName: text, enabled: bool,
+        memberIds: { ...list(id), minItems: 1, uniqueItems: true }, defaultOwnerId: id, changedBy: staff }
+    ) } } },
+    { $expr: { $in: ['$rules.defaultOwnerId', { $cond: [{ $isArray: '$rules.memberIds' }, '$rules.memberIds', []] }] } },
+  ] },
+];
 module.exports.channel_messages.validator.$jsonSchema.anyOf = [
   { required: ['rawText'] }, { required: ['attachmentIds'], properties: { attachmentIds: { minItems: 1 } } },
 ];

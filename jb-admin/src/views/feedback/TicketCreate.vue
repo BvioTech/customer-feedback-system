@@ -15,25 +15,28 @@
               <strong id="source-heading">来源渠道</strong>
               <div class="choices">
                 <label
-                  v-for="channel in session.channels"
-                  :key="channel.name"
+                  v-for="channel in session.enabledChannels"
+                  :key="channel.id"
                   class="choice"
-                  :class="{ chosen: source === channel.name }"
+                  :class="{ chosen: source === channel.id }"
                 >
-                  <input
-                    v-model="source"
-                    type="radio"
-                    name="ticket-channel"
-                    :value="channel.name"
-                  />
-                  <el-icon aria-hidden="true"><component :is="sourceIcons[channel.name]" /></el-icon
+                  <input v-model="source" type="radio" name="ticket-channel" :value="channel.id" />
+                  <el-icon aria-hidden="true"
+                    ><component :is="sourceIcons[channel.id] || Message" /></el-icon
                   >{{ channel.name }}
                 </label>
               </div>
             </div>
             <div class="follow-up">
-              <span>原渠道跟进人</span><strong>{{ contactOwner }}</strong>
+              <label for="intake-contact">原渠道跟进人</label>
+              <select id="intake-contact" v-model="contactOwner" :disabled="!selectedChannel">
+                <option v-for="name in selectedChannel?.members" :key="name">{{ name }}</option>
+              </select>
+              <el-button text type="primary" @click="manageChannels = true"
+                >管理渠道与跟进人</el-button
+              >
             </div>
+            <p v-if="!selectedChannel">暂无启用渠道，请先添加或启用一个渠道。</p>
           </section>
 
           <section class="capture panel" aria-label="反馈内容与附件">
@@ -150,17 +153,28 @@
           </div>
           <div class="actions">
             <el-button @click="finish('/feedback/' + origin.key)">取消</el-button>
-            <el-button type="primary" native-type="submit" :loading="submitting"
+            <el-button
+              type="primary"
+              native-type="submit"
+              :loading="submitting"
+              :disabled="!selectedChannel"
               >创建工单<el-icon class="submit-arrow"><ArrowRight /></el-icon
             ></el-button>
           </div>
         </div>
       </footer>
     </form>
+    <el-dialog
+      v-model="manageChannels"
+      title="管理渠道与跟进人"
+      width="min(720px,95vw)"
+      destroy-on-close
+      ><ChannelDirectory
+    /></el-dialog>
   </main>
 </template>
 <script setup lang="ts">
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 import {
   ArrowLeft,
@@ -180,6 +194,7 @@ import { feedbackPage } from './pages'
 import { makeTicket, urgencyNames, type Ticket, type Urgency } from './prototype'
 import { attachMaterials, blankContext } from './materials'
 import FilePicker from './FilePicker.vue'
+import ChannelDirectory from './ChannelDirectory.vue'
 
 const route = useRoute(),
   router = useRouter(),
@@ -190,14 +205,38 @@ session.enter(employee.username || 'demo')
 const origin = computed(() => feedbackPage(route.query.origin === 'inbox' ? 'inbox' : 'workbench'))
 const title = ref(''),
   body = ref(''),
-  source = ref<string>(session.channels[0].name)
+  source = ref(session.enabledChannels[0]?.id || '')
 const priority = ref<Ticket['priority']>('中'),
   urgency = ref<Urgency>('unassessed'),
   tags = ref<string[]>([])
 const context = ref(blankContext()),
   files = shallowRef<File[]>([])
-const sourceIcons = { 客服会话: ChatDotRound, 邮件: Message, 电话: Phone, 现场访谈: User }
+const sourceIcons: Record<string, typeof Message> = {
+  chat: ChatDotRound,
+  email: Message,
+  phone: Phone,
+  visit: User
+}
+const manageChannels = ref(false),
+  overrideOwner = ref('')
+const selectedChannel = computed(() => session.enabledChannels.find((c) => c.id === source.value))
+watch(
+  () => session.enabledChannels,
+  (channels) => {
+    if (!channels.some((c) => c.id === source.value)) source.value = channels[0]?.id || ''
+    if (!selectedChannel.value?.members.includes(overrideOwner.value)) overrideOwner.value = ''
+  },
+  { flush: 'sync' }
+)
+watch(
+  source,
+  () => {
+    overrideOwner.value = ''
+  },
+  { flush: 'sync' }
+)
 const completeness = computed(() => {
+  if (!selectedChannel.value) return '待启用来源渠道'
   const needsTitle = !title.value.trim()
   const needsEvidence = !body.value.trim() && !files.value.length
   if (needsTitle && needsEvidence) return '待填写标题，待补充正文或附件'
@@ -205,7 +244,12 @@ const completeness = computed(() => {
   if (needsEvidence) return '待补充正文或附件'
   return '已具备建单信息'
 })
-const contactOwner = computed(() => session.channels.find((c) => c.name === source.value)?.owner)
+const contactOwner = computed({
+  get: () => overrideOwner.value || selectedChannel.value?.owner || '',
+  set: (name: string) => {
+    overrideOwner.value = name
+  }
+})
 const titleInput = ref<HTMLInputElement>(),
   bodyInput = ref<HTMLTextAreaElement>()
 const attempted = ref(false),
@@ -218,6 +262,8 @@ async function finish(location: RouteLocationRaw) {
 }
 async function submit() {
   if (submitting.value) return
+  const channel = selectedChannel.value
+  if (!channel || !channel.members.includes(contactOwner.value)) return
   attempted.value = true
   if (!title.value.trim()) {
     title.value = ''
@@ -233,8 +279,9 @@ async function submit() {
   const ticket = makeTicket(
     'FB-' + (101 + session.tickets.length),
     title.value.trim(),
-    source.value,
-    body.value.trim() ? body.value : ''
+    channel.name,
+    body.value.trim() ? body.value : '',
+    { id: channel.id, owner: contactOwner.value }
   )
   const recordedBy = employee.username || '内部员工'
   ticket.priority = priority.value
@@ -242,6 +289,7 @@ async function submit() {
   ticket.context = { ...context.value }
   ticket.logs[0].actor = recordedBy
   ticket.logs[0].detail += ' · 紧急程度：' + urgencyNames[ticket.urgency]
+  ticket.logs[0].detail += ' · 原渠道跟进人：' + ticket.contactOwner
   attachMaterials(ticket, ticket.logs[0], '', files.value)
   for (const name of tags.value) session.addTicketTag(ticket, name, recordedBy)
   session.tickets.unshift(ticket)
@@ -327,6 +375,7 @@ h2 {
 }
 .intake-strip {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
@@ -388,6 +437,13 @@ h2 {
   border-left: 1px solid var(--el-border-color-light);
   padding-left: 16px;
   white-space: nowrap;
+}
+.follow-up select {
+  width: auto;
+  max-width: 100%;
+}
+.follow-up {
+  flex-wrap: wrap;
 }
 .follow-up span,
 .section-head > span,

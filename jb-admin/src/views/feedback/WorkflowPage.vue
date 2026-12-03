@@ -243,7 +243,7 @@ import ReviewDesk from './ReviewDesk.vue'
 import ReleaseJournal from './ReleaseJournal.vue'
 import { useUserStore } from '@/stores/user'
 import { feedbackPages, type FeedbackPage } from './pages'
-type Section = Exclude<FeedbackPage, 'settings' | 'reports' | 'workbench'>
+type Section = Exclude<FeedbackPage, 'settings' | 'reports' | 'channels' | 'workbench'>
 const props = defineProps<{ page: Section }>()
 const emit = defineEmits<{
   open: [id: string, tab?: 'materials' | 'history']
