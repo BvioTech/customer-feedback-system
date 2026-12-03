@@ -1,27 +1,37 @@
 <template>
   <nav class="feedback-nav" :class="{ compact: collapsed }" aria-label="反馈工作台导航">
     <section v-for="group in groups" :key="group.name" :aria-label="group.name">
-      <h2 v-if="!collapsed">{{ group.name }}</h2>
-      <router-link
-        v-for="item in group.entries"
-        :key="item.page.key"
-        :to="item.url"
-        :class="{ selected: activeUrl === item.url }"
-        :aria-current="activeUrl === item.url ? 'location' : undefined"
-        :aria-label="item.page.title"
-        :title="[item.page.stage, item.page.title, item.page.hint].filter(Boolean).join(' · ')"
+      <h2 v-if="!collapsed && group.name === '日常工作'">{{ group.name }}</h2>
+      <button
+        v-else-if="!collapsed"
+        class="group-toggle"
+        :aria-expanded="expanded === group.name"
+        @click="expanded = expanded === group.name ? '' : group.name"
       >
-        <span class="tier" v-if="item.page.stage && !collapsed" aria-hidden="true">{{
-          item.page.stage
-        }}</span>
-        <el-icon v-else aria-hidden="true"><component :is="item.icon" /></el-icon>
-        <span v-if="!collapsed">{{ item.page.title }}</span>
-      </router-link>
+        {{ group.name }}<span aria-hidden="true">{{ expanded === group.name ? '▾' : '▸' }}</span>
+      </button>
+      <div v-show="collapsed || group.name === '日常工作' || expanded === group.name">
+        <router-link
+          v-for="item in group.entries"
+          :key="item.page.key"
+          :to="item.url"
+          :class="{ selected: activeUrl === item.url }"
+          :aria-current="activeUrl === item.url ? 'location' : undefined"
+          :aria-label="item.page.title"
+          :title="[item.page.stage, item.page.title, item.page.hint].filter(Boolean).join(' · ')"
+        >
+          <span class="tier" v-if="item.page.stage && !collapsed" aria-hidden="true">{{
+            item.page.stage
+          }}</span>
+          <el-icon v-else aria-hidden="true"><component :is="item.icon" /></el-icon>
+          <span v-if="!collapsed">{{ item.page.title }}</span>
+        </router-link>
+      </div>
     </section>
   </nav>
 </template>
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import type { MenuItem } from '@/menu'
 import { feedbackPages } from '@/views/feedback/pages'
@@ -44,6 +54,15 @@ const activeUrl = computed(() => {
   const origin = feedbackPages.find((p) => p.key === route.query.origin)?.key || 'workbench'
   return '/feedback/' + origin
 })
+const expanded = ref('')
+watch(
+  activeUrl,
+  (url) => {
+    const group = groups.value.find((g) => g.entries.some((entry) => entry.url === url))
+    expanded.value = group && group.name !== '日常工作' ? group.name : ''
+  },
+  { immediate: true }
+)
 </script>
 <style scoped>
 .feedback-nav {
@@ -62,6 +81,18 @@ h2 {
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.04em;
+}
+.group-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 7px;
+  border: 0;
+  background: none;
+  color: var(--el-text-color-primary);
+  font: inherit;
+  cursor: pointer;
 }
 a {
   display: flex;

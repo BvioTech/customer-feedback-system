@@ -6,6 +6,7 @@ if (!process.env.E2E_PWD) throw new Error('Set E2E_PWD to the test employee pass
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 1400, height: 940 } });
+  page.setDefaultTimeout(12000);
   const errors = [];
   page.on('pageerror', (err) => errors.push(err.message));
   await page.goto(base + '/admin/feedback/workbench');
@@ -38,14 +39,16 @@ try {
   await progress.locator('.track [aria-current="step"]').getByText('二级 · 交付验收').waitFor();
   assert.equal(await progress.locator('.return-route li').count(),3);
   const levels = detail.getByRole('region',{name:'分级处置'});
-  assert.equal(await levels.locator('.level').count(),3);
+  assert.equal(await levels.count(),0);
   if(process.env.DETAIL_IMAGE) await page.screenshot({path:process.env.DETAIL_IMAGE});
+  await detail.getByRole('button',{name:'流转历史',exact:true}).click();
+  assert.equal(await levels.locator('.level').count(),3);
   const development = levels.locator('.level').nth(2);
   await development.getByRole('button',{name:/查看本级/}).click();
   await levels.locator('.level-events').getByText('退回研发',{exact:true}).waitFor();
   const sampleTimes = await levels.locator('.level-events time').allTextContents();
   assert.equal(new Set(sampleTimes).size,sampleTimes.length);
-  await detail.getByRole('button',{name:'流转历史',exact:true}).click();
+  await development.getByRole('button',{name:/收起本级/}).click();
   await detail.getByLabel('经办层级').selectOption('3');
   await detail.getByLabel('记录类型').selectOption('退回与重开');
   assert.equal(await detail.locator('.timeline li').count(),1);
@@ -56,7 +59,8 @@ try {
   await detail.getByRole('button',{name:/返回全部工单/}).click();
   const side = page.locator('.side_menu');
   const navigation=side.getByRole('navigation',{name:'反馈工作台导航'});
-  assert.deepEqual(await navigation.getByRole('heading').allTextContents(),['日常工作','反馈处理流程','统计与设置']);
+  assert.deepEqual(await navigation.getByRole('link').allTextContents(),['我的待办','全部工单']);
+  await navigation.getByRole('button',{name:'反馈处理流程'}).click();
   assert.deepEqual((await navigation.getByRole('region',{name:'反馈处理流程'}).getByRole('link').allTextContents()).map(s=>s.replace(/\s+/g,'')),['一级登记与初筛','二级核实与分流','二级评估是否交研发','三级修复与测试','三级登记发布','回传验收与回访']);
   await side.getByRole('button',{name:'收起导航'}).click();
   await navigation.getByRole('link',{name:'评估是否交研发',exact:true}).click();
@@ -66,6 +70,8 @@ try {
   assert.equal(await navigation.getByRole('link',{name:'评估是否交研发',exact:true}).getAttribute('aria-current'),'location');
   await detail.getByRole('button',{name:/返回评估是否交研发/}).click();
   async function goToModule(name) {
+    const region = navigation.getByRole('region').filter({has:page.locator('a[aria-label="'+name+'"]')});
+    if (!await region.getByRole('link',{name,exact:true}).isVisible()) await region.getByRole('button').click();
     await side.getByRole('link', {name, exact:true}).click();
     await page.locator('.module').getByRole('heading', {name, exact:true}).waitFor();
   }
@@ -142,7 +148,7 @@ try {
   await page.getByRole('button',{name:'移除 选错文件.txt'}).click();
   await page.getByRole('button',{name:'保存记录'}).click();
   await detail.waitFor();
-  assert.equal(await detail.locator('dd').nth(2).innerText(),'陈禾');
+  assert.equal(await detail.locator('dt').filter({hasText:'原渠道跟进人'}).locator('+ dd').innerText(),'陈禾');
   await detail.getByRole('button',{name:'反馈与材料',exact:true}).click();
   const materials = detail.getByRole('region',{name:'反馈正文与附件'});
   assert.equal(await materials.locator('p.body').first().textContent(),original);
@@ -178,7 +184,7 @@ try {
   await grouping.getByRole('button',{name:'保存归并'}).click();
   await page.getByText(/P-02 · 关联演练样例/).waitFor();
   await page.locator('.summary').filter({hasText:'关联演练样例'}).getByRole('button').first().click();
-  await detail.getByRole('button',{name:'流转历史'}).click();
+  await detail.getByRole('button',{name:'流转历史',exact:true}).click();
   await detail.locator('.timeline').getByText('归并候选问题',{exact:true}).waitFor();
   await side.getByRole('link',{name:'全部工单',exact:true}).click();
   await board.waitFor();
@@ -188,7 +194,7 @@ try {
   await page.getByLabel('指派给').selectOption('张宁');
   await page.getByRole('button', { name: '确认指派' }).click();
   await board.getByRole('button', { name: /月底对账时/ }).click();
-  await detail.getByText('待 结算运营组 接单', { exact: false }).waitFor();
+  await progress.getByText('结算运营组 · 张宁', { exact:true }).waitFor();
   await detail.getByRole('button', {name:'接单',exact:true}).click();
   assert.equal(await page.getByLabel('操作人员（演练）').locator('option').count(),1);
   assert.equal(await page.getByLabel('操作人员（演练）').inputValue(),'张宁');
@@ -235,6 +241,7 @@ try {
   await act('提交评估', '跨年样本亦可复现');
   await act('批准进入研发', '三笔样本日期须正确');
   await detail.locator('.detail-head').getByText(/三级研发/).waitFor();
+  await detail.locator('summary').filter({hasText:'关联问题与研发记录'}).click();
   await detail.getByText('验收标准　三个跨日样本与原账期一致', {exact:true}).waitFor();
   await act('提交复验', '已修正跨日边界');
   await act('退回研发', '一笔跨年样本仍失败');
@@ -262,14 +269,14 @@ try {
   await goToModule('验收与回访');
   await page.locator('.module tbody tr').filter({hasText:'对账验证样本'}).getByRole('button',{name:'办理验收'}).click();
   for (const department of ['产品评估组', '技术支持组', '业务运营组']) {
-    assert.equal(await detail.locator('dd').first().innerText(), department);
+    assert.ok((await progress.locator('.handoff b').first().innerText()).includes(department));
     await act('回传下一节点', '已验证本节点负责的场景');
   }
   await detail.locator('.detail-head').getByText(/一级初筛/).waitFor();
-  assert.equal(await detail.locator('dd').nth(1).innerText(), await detail.locator('dd').nth(2).innerText());
+  assert.ok((await progress.locator('.handoff b').first().innerText()).endsWith(await detail.locator('dd').first().innerText()));
   await act('仍有问题', '第三笔仍失败');
   await detail.getByRole('button', { name: '提交评估' }).waitFor();
-  assert.equal(await detail.locator('dd').first().innerText(), '业务运营组');
+  assert.ok((await progress.locator('.handoff b').first().innerText()).startsWith('业务运营组'));
   await side.getByRole('link',{name:'全部工单',exact:true}).click();
   await page.getByRole('group',{name:'工单状态筛选'}).getByRole('button', { name: /^全部工单/ }).click();
   await board.getByRole('button', { name: /批量导出后/ }).click();

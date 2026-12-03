@@ -29,9 +29,7 @@
       ><el-button @click="backToSource">返回列表</el-button></el-empty
     >
     <article v-if="selected" class="case" aria-label="反馈详情">
-      <button class="back" @click="backToSource">
-        ← 返回{{ origin.title }}
-      </button>
+      <button class="back" @click="backToSource">← 返回{{ origin.title }}</button>
       <div class="case-heading">
         <div class="detail-head">
           <span
@@ -50,34 +48,28 @@
             </button>
           </div>
           <template v-if="tab === '事项概览'">
-            <CaseTiers :ticket="selected" @material="showMaterial" />
             <h3>原始反馈</h3>
             <blockquote class="excerpt">{{ excerpt(selected.quote, 240) }}</blockquote>
             <el-button text type="primary" @click="showMaterial()"
               >查看完整反馈与材料（{{ fileCount(selected) }} 份附件）</el-button
             >
-            <p v-if="linkedGroup">
-              关联问题　{{ linkedGroup.id }} · {{ linkedGroup.title }}（{{
-                linkedGroup.ids.join('、')
-              }}）
-            </p>
-            <section v-if="selected.release" class="pending">
-              <strong>最近发布　{{ selected.release.version }}</strong>
-              <p>生效范围　{{ selected.release.scope }}</p>
-            </section>
-            <div v-if="selected.target" class="pending">
-              <strong>待 {{ selected.target.team }} 接单</strong>
-              <p>
-                {{ selected.target.job }} · {{ selected.target.grade }} ·
-                {{ selected.target.member || '部门队列' }}
+            <details v-if="linkedGroup || selected.task || selected.release">
+              <summary>关联问题与研发记录</summary>
+              <p v-if="linkedGroup">
+                关联问题　{{ linkedGroup.id }} · {{ linkedGroup.title }}（{{
+                  linkedGroup.ids.join('、')
+                }}）
               </p>
-              <p>{{ selected.target.expectedOutcome }}</p>
-            </div>
-            <section v-if="selected.task" class="pending">
-              <strong>关联研发工作项　{{ selected.task.id }}</strong>
-              <p>验收标准　{{ selected.task.criteria }}</p>
-              <p>批准人　{{ selected.task.approvedBy }}</p>
-            </section>
+              <section v-if="selected.release" class="pending">
+                <strong>最近发布　{{ selected.release.version }}</strong>
+                <p>生效范围　{{ selected.release.scope }}</p>
+              </section>
+              <section v-if="selected.task" class="pending">
+                <strong>关联研发工作项　{{ selected.task.id }}</strong>
+                <p>验收标准　{{ selected.task.criteria }}</p>
+                <p>批准人　{{ selected.task.approvedBy }}</p>
+              </section>
+            </details>
             <section v-if="selected.resolution" class="pending">
               <strong>关闭依据 · {{ selected.resolution.category }}</strong>
               <p>{{ selected.resolution.evidence }}</p>
@@ -97,37 +89,36 @@
               ><el-button native-type="submit">记录备注</el-button>
             </form></template
           >
-          <template v-if="tab !== '反馈与材料'"
+          <CaseTiers v-if="tab === '流转历史'" :ticket="selected" @material="showMaterial" />
+          <p v-if="tab === '事项概览' && visibleLog[0]" class="last-event">
+            最近处置 · {{ visibleLog[0].action }} · {{ visibleLog[0].actor }}
+            <el-button text type="primary" @click="tab = '流转历史'"
+              >查看流转历史（{{ selected.logs.length }}）</el-button
+            >
+          </p>
+          <template v-if="tab === '流转历史' || tab === '内部协作'"
             ><h3>
-              {{
-                tab === '事项概览' ? '最近动态' : tab === '内部协作' ? '协作记录' : '完整处理记录'
-              }}
+              {{ tab === '内部协作' ? '协作记录' : '完整处理记录' }}
             </h3>
             <CaseEvents
               :entries="visibleLog"
               :filterable="tab === '流转历史'"
               @material="showMaterial" />
-            <el-button
-              v-if="tab === '事项概览' && selected.logs.length > visibleLog.length"
-              text
-              type="primary"
-              @click="tab = '流转历史'"
-              >查看全部 {{ selected.logs.length }} 条记录</el-button
-            >
             <el-empty v-if="!visibleLog.length" description="暂无协作记录" :image-size="44"
           /></template>
         </section>
         <aside class="detail panel case-side">
-          <h3>责任与指派</h3>
+          <h3>{{ selected.stage === '已结案' ? '结案信息' : '办理这张工单' }}</h3>
+          <div class="buttons">
+            <el-button
+              v-for="(action, i) in availableActions(selected)"
+              :key="action.label"
+              :type="i === 0 ? 'primary' : 'default'"
+              @click="openAction(action)"
+              >{{ action.label }}</el-button
+            >
+          </div>
           <dl>
-            <div>
-              <dt>当前责任部门</dt>
-              <dd>{{ selected.team }}</dd>
-            </div>
-            <div>
-              <dt>当前处理人</dt>
-              <dd>{{ selected.owner }}</dd>
-            </div>
             <div>
               <dt>原渠道跟进人</dt>
               <dd>{{ selected.contactOwner }}</dd>
@@ -140,17 +131,11 @@
           <el-button v-if="selected.stage !== '已结案'" @click="openAssignment(selected.id)"
             >人员指派</el-button
           >
-          <h3>当前可办事项</h3>
-          <div class="buttons">
-            <el-button
-              v-for="(action, i) in availableActions(selected)"
-              :key="action.label"
-              :type="i === 0 ? 'primary' : 'default'"
-              @click="openAction(action)"
-              >{{ action.label }}</el-button
-            >
+          <div v-if="selected.target" class="pending">
+            <strong>接单要求</strong>
+            <p>{{ selected.target.job }} · {{ selected.target.grade }}</p>
+            <p>{{ selected.target.expectedOutcome }}</p>
           </div>
-          <p v-if="selected.stage === '已结案'">验收与关闭记录已归档。</p>
         </aside>
       </div>
     </article>
@@ -358,7 +343,7 @@ const draftFiles = shallowRef<File[]>([]),
   intakeContext = ref(blankContext())
 const visibleLog = computed(() => {
   const logs = [...(selected.value?.logs || [])].reverse()
-  if (tab.value === '事项概览') return logs.slice(0, 3)
+  if (tab.value === '事项概览') return logs.slice(0, 1)
   return tab.value === '内部协作' ? logs.filter((e) => e.action === '内部备注') : logs
 })
 const dialog = ref(false),
@@ -792,6 +777,18 @@ form textarea {
 }
 .case-side h3:first-child {
   margin-top: 0;
+}
+.detail details {
+  margin: 14px 0;
+}
+.detail summary {
+  cursor: pointer;
+  color: var(--el-color-primary);
+}
+.last-event {
+  border-top: 1px solid var(--el-border-color-light);
+  padding-top: 12px;
+  color: var(--el-text-color-secondary);
 }
 .pending {
   margin-top: 14px;
