@@ -11,6 +11,7 @@ export type Stage =
   | '结果回传'
   | '渠道回访'
   | '已结案'
+type DecisionStage = '一线初筛' | '业务分流' | '专项核实' | '待评估'
 export type Destination = '业务分流' | '专项核实'
 export const intakeChannels = [
   { id: 'chat', name: '客服会话', owner: '林悦' },
@@ -69,7 +70,7 @@ const stageTier: Record<Exclude<Stage, '待接单'>, Tier> = {
 export function currentTier(t: Ticket): Tier {
   // Pending assignments still belong to their sender until accepted.
   if (t.stage === '待接单') return t.target?.stage === '专项核实' ? 2 : 1
-  return stageTier[t.stage]
+  return stageTier[t.resolution?.stoppedAt || t.stage]
 }
 export interface LogEntry {
   release?: { version: string; scope: string }
@@ -110,7 +111,7 @@ export interface Ticket {
   deadline: number
   task?: { id: string; criteria: string; approvedBy: string }
   release?: { version: string; scope: string }
-  resolution?: { category: string; evidence: string; actor: string }
+  resolution?: { category: string; evidence: string; actor: string; stoppedAt?: DecisionStage }
   title: string
   source: string
   quote: string
@@ -191,6 +192,13 @@ export function changeUrgency(ticket: Ticket, next: Urgency, actor: string, reas
     detail: urgencyNames[previous] + ' → ' + urgencyNames[next] + '。' + reason.trim()
   })
 }
+const stopAction: Action = { label: '终止并关闭', next: '已结案', prompt: '终止原因' }
+function isDecisionStage(stage: Stage): stage is DecisionStage {
+  return stage === '一线初筛' || stage === '业务分流' || stage === '专项核实' || stage === '待评估'
+}
+export function stageLabel(t: Ticket) {
+  return t.resolution?.stoppedAt ? '已终止' : t.stage
+}
 const actions: Record<Stage, Action[]> = {
   一线初筛: [
     { label: '升级到业务组', next: '待接单', prompt: '分析依据与升级原因' },
@@ -231,10 +239,11 @@ const returnToEngineering: Action = {
   assignee: '研发组'
 }
 export function availableActions(ticket: Ticket) {
-  if (ticket.task && (ticket.stage === '结果回传' || ticket.stage === '业务分流')) {
-    return [...actions[ticket.stage], returnToEngineering]
-  }
-  return actions[ticket.stage]
+  const options = [...actions[ticket.stage]]
+  if (ticket.task && (ticket.stage === '结果回传' || ticket.stage === '业务分流'))
+    options.push(returnToEngineering)
+  if (isDecisionStage(ticket.stage)) options.push(stopAction)
+  return options
 }
 
 export function makeTicket(
@@ -344,6 +353,9 @@ export function applyAction(
     nextTeam = ticket.returnPath[ticket.returnStep]
     if (ticket.returnStep === 0) destination = '渠道回访'
   }
+  if (action === stopAction && isDecisionStage(ticket.stage)) {
+    ticket.resolution = { category: '终止关闭', evidence: note.trim(), actor: actor.trim(), stoppedAt: ticket.stage }
+  }
   const event: LogEntry = {
     at: eventTime(),
     action: action.label,
@@ -358,7 +370,7 @@ export function applyAction(
       ' ｜ ' +
       tierNames[fromTier] +
       ' → ' +
-      tierNames[destination === '待接单' ? 2 : stageTier[destination]]
+      tierNames[action === stopAction ? fromTier : destination === '待接单' ? 2 : stageTier[destination]]
   }
   if (destination !== '待接单')
     ticket.owner =

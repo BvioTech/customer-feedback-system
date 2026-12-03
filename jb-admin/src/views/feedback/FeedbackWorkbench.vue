@@ -35,7 +35,7 @@
           <span
             >{{ selected.id }} · {{ selected.source }} ·
             {{ tierNames[currentTier(selected)] }}</span
-          ><el-tag>{{ selected.stage }}</el-tag>
+          ><el-tag>{{ stageLabel(selected) }}</el-tag>
         </div>
         <h2>{{ selected.title }}</h2>
         <TicketLabels :key="selected.id" :ticket="selected" />
@@ -257,8 +257,8 @@
         </template>
         <div class="buttons footer">
           <el-button @click="dialog = false">取消</el-button
-          ><el-button type="primary" native-type="submit">{{
-            mode === 'assign' ? '确认指派' : '保存记录'
+          ><el-button :type="terminating ? 'danger' : 'primary'" native-type="submit">{{
+            mode === 'assign' ? '确认指派' : terminating ? '确认终止并关闭' : '保存记录'
           }}</el-button>
         </div>
       </form>
@@ -289,6 +289,7 @@ import { attachMaterials, excerpt, fileCount } from './materials'
 import { assign, assignable, members, staff } from './desk'
 import {
   applyAction,
+  stageLabel,
   availableActions,
   currentTier,
   handoffRoute,
@@ -356,6 +357,7 @@ const note = ref(''),
   version = ref(''),
   scope = ref(''),
   category = ref('版本修复')
+const terminating = computed(() => mode.value === 'action' && activeAction.value?.label === '终止并关闭')
 const actionTicketId = ref('')
 const actionTicket = computed(() => tickets.value.find((t) => t.id === actionTicketId.value))
 const nextRoute = computed(() => actionTicket.value && handoffRoute(actionTicket.value.stage))

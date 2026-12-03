@@ -18,6 +18,7 @@
             v-for="action in actions.slice(1)"
             :key="action.label"
             :command="action.label"
+            :divided="action.label === '终止并关闭'"
             >{{ action.label }}</el-dropdown-item
           ></el-dropdown-menu
         ></template

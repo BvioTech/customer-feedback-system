@@ -91,7 +91,7 @@ defineEmits<{
 const session = useFeedbackSession(),
   query = ref('')
 const { reviewFilter: status, reviewId: id } = storeToRefs(session)
-const statuses = ['待决定', '待补证', '已批准', '转业务处置', '全部']
+const statuses = ['待决定', '待补证', '已批准', '转业务处置', '已终止', '全部']
 const cases = computed(() =>
   session.tickets.filter((t) => t.stage === '待评估' || !!latest(t, reviewActions))
 )
@@ -109,7 +109,7 @@ const selected = computed(() => filtered.value.find((t) => t.id === id.value) ||
 const decisions = computed(
   () =>
     selected.value?.logs
-      .filter((e) => reviewActions.includes(e.action))
+      .filter((e) => reviewActions.includes(e.action) || e.action === '终止并关闭')
       .slice()
       .reverse() || []
 )

@@ -181,6 +181,8 @@ function headline(entry: LogEntry) {
       return from.team + '完成验收，交' + to.team + (to.stage === '渠道回访' ? '回访' : '继续验收')
     case '仍有问题':
       return '原渠道回访仍有问题，交' + to.team + '重新核实'
+    case '终止并关闭':
+      return from.team + '在' + from.stage + '阶段终止并关闭工单'
     case '确认解决':
       return '原渠道回访确认解决，工单关闭'
     case '转业务处置':
@@ -193,6 +195,7 @@ function headline(entry: LogEntry) {
 }
 function reasonLabel(entry: LogEntry) {
   if (returns.includes(entry.action)) return '退回原因'
+  if (entry.action === '终止并关闭') return '终止原因'
   if (entry.action === '接单') return '排查计划'
   if (entry.flow?.to.stage === '待接单') return '交接原因'
   if (entry.action === '批准进入研发') return '批准依据'

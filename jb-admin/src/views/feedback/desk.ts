@@ -71,7 +71,7 @@ export function dueTime(t: Ticket) {
   return t.target ? new Date(t.target.due).getTime() : t.deadline
 }
 export function dueText(t: Ticket, now: number) {
-  if (t.stage === '已结案') return '已完成'
+  if (t.stage === '已结案') return t.resolution?.stoppedAt ? '已终止' : '已完成'
   const mins = Math.ceil((dueTime(t) - now) / 60000)
   const duration =
     Math.abs(mins) >= 60 ? Math.floor(Math.abs(mins) / 60) + ' 小时' : Math.abs(mins) + ' 分钟'

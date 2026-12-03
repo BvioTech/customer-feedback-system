@@ -46,7 +46,7 @@
 </template>
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { currentTier, type Ticket, type Tier } from './prototype'
+import { stageLabel, currentTier, type Ticket, type Tier } from './prototype'
 import CaseEvents from './CaseEvents.vue'
 const props = defineProps<{ ticket: Ticket }>()
 defineEmits<{ material: [id: string] }>()
@@ -71,8 +71,8 @@ const summaries = computed(() =>
     const pastReturn = t.stage === '渠道回访' || t.stage === '结果回传' || t.stage === '已结案'
     const status = current
       ? t.stage
-      : t.stage === '已结案' && tier === 1
-        ? '已结案'
+      : t.stage === '已结案' && tier === currentTier(t)
+        ? stageLabel(t)
         : pending
           ? '待接收'
           : reached

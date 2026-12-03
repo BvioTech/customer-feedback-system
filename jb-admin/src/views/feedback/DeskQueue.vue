@@ -107,7 +107,7 @@
                 <span
                   class="badge"
                   :class="{ waiting: t.stage === '待接单', finished: t.stage === '已结案' }"
-                  >{{ t.stage }}</span
+                  >{{ stageLabel(t) }}</span
                 >
                 <small>{{ tierNames[currentTier(t)] }}</small>
               </td>
@@ -152,7 +152,7 @@ import TicketActions from './TicketActions.vue'
 
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ArrowDown, Plus, Search } from '@element-plus/icons-vue'
-import { currentTier, urgencyNames, tierNames, type Ticket } from './prototype'
+import { stageLabel, currentTier, urgencyNames, tierNames, type Ticket } from './prototype'
 import { latest } from './queueFacts'
 import { fileCount } from './materials'
 import { dueText, dueTime, inView, views } from './desk'

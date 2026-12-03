@@ -60,6 +60,12 @@ async function verify() {
     await assert.rejects(tickets.updateOne({ _id: ticketId }, { $set: { priority: 'urgent' } }), { code: 121 });
     await assert.rejects(tickets.updateOne({ _id: ticketId }, { $set: { currentStage: 'testing' } }), { code: 121 });
     await assert.rejects(tickets.updateOne({ _id: ticketId }, { $set: { currentStage: 'closed', status: 'closed' } }), { code: 121 });
+    const ended = { ...ticket, number: 'FB-END', partNo: 2, currentStage: 'review', status: 'terminated', nextAction: '已终止' };
+    await assert.rejects(tickets.insertOne({ ...ended }), { code: 121 });
+    await assert.rejects(tickets.insertOne({ ...ended, termination: { actor, reason: '   ' } }), { code: 121 });
+    const termination = { actor, reason: '重复登记，原单继续办理' };
+    await assert.rejects(tickets.insertOne({ ...ended, currentStage: 'testing', termination }), { code: 121 });
+    await tickets.insertOne({ ...ended, termination });
     const link = record({ ticketId, candidateId: new ObjectId(), active: true, linkedAt: now, reason: '复现一致' });
     const links = db.collection('candidate_links');
     const first = await links.insertOne({ ...link });

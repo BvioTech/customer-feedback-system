@@ -33,7 +33,8 @@ const workType = choice('defect', 'improvement');
 const priority = choice('low', 'normal', 'high');
 const urgency = choice('unassessed', 'routine', 'urgent', 'critical');
 const tagName = { ...text, maxLength: 32 };
-const ticketStatus = choice('received', 'triage', 'awaiting_info', 'tracking', 'verifying', 'closed', 'archived');
+const ticketStatus = choice('received', 'triage', 'awaiting_info', 'tracking', 'verifying', 'closed', 'archived', 'terminated');
+const decisionStages = ['intake', 'business', 'specialist', 'review'];
 const stagesByTier = [
   ['intake', 'follow_up', 'closed', 'archived'],
   ['business', 'specialist', 'review', 'acceptance'],
@@ -80,6 +81,7 @@ module.exports = {
     number: text, title: text, sourceMessageId: id, partNo: version, channelId: id, channelRevision: version, customerRef: text,
     recordedBy: actor, productId: id, environment, reproduction: text, impact: text, expectedResult: text, ownerId: id, departmentId: id,
     status: ticketStatus, currentStage: stage, priority, urgency, contactOwnerId: id, deliveryId: id,
+    termination: object(['reason', 'actor'], { reason: { ...text, pattern: '\\S' }, actor: staff }),
     classification: choice('complaint', 'defect', 'inquiry', 'suggestion'),
     nextAction: text, dueAt: date, version,
   }, [unique({ number: 1 }), unique({ sourceMessageId: 1, partNo: 1 }),
@@ -194,6 +196,10 @@ module.exports.feedback_tickets.validator.$or = [
   { currentStage: { $in: ['acceptance', 'follow_up'] }, status: 'verifying', deliveryId: { $exists: true } },
   { currentStage: 'closed', status: 'closed', deliveryId: { $exists: true } },
   { currentStage: 'archived', status: 'archived' },
+  { currentStage: { $in: decisionStages }, status: 'terminated', termination: { $exists: true } },
+];
+module.exports.feedback_tickets.validator.$and = [
+  { $or: [{ status: 'terminated' }, { termination: { $exists: false } }] },
 ];
 module.exports.workflow_events.validator.$or = [
   { subjectType: { $ne: 'ticket' } },
@@ -201,6 +207,12 @@ module.exports.workflow_events.validator.$or = [
   { subjectType: 'ticket', action: { $ne: 'ticket_created' }, beforeTicket: { $exists: true }, afterTicket: { $exists: true } },
 ];
 module.exports.workflow_events.validator.$and = [
+  { $or: [
+    { action: { $ne: 'terminate' } },
+    { subjectType: 'ticket', 'beforeTicket.currentStage': { $in: decisionStages },
+      'beforeTicket.status': { $in: ['received', 'triage', 'tracking', 'awaiting_info'] }, 'afterTicket.status': 'terminated',
+      'actorSnapshot.personId': { $exists: true }, $expr: { $eq: ['$beforeTicket.currentStage', '$afterTicket.currentStage'] } },
+  ] },
   { $or: [
     { action: { $nin: ['add_tag', 'remove_tag'] } },
     { subjectType: 'ticket', tagId: { $exists: true }, tagName: { $exists: true }, 'actorSnapshot.personId': { $exists: true } },

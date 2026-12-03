@@ -62,7 +62,7 @@
 </template>
 <script setup lang="ts">
 import { computed } from 'vue'
-import { currentTier, responsibility, type Responsibility, type Ticket } from './prototype'
+import { stageLabel, currentTier, responsibility, type Responsibility, type Ticket } from './prototype'
 import { dueTime } from './desk'
 const props = defineProps<{ ticket: Ticket }>()
 const steps = [
@@ -74,6 +74,7 @@ const steps = [
 ]
 function phase(node: Responsibility) {
   if (node.stage === '结果回传') return 3
+  if (node.stage === '已结案' && props.ticket.resolution?.stoppedAt) return node.tier - 1
   if (node.stage === '渠道回访' || node.stage === '已结案') return 4
   return node.tier - 1
 }
@@ -90,13 +91,13 @@ const visited = computed(() => {
 function state(i: number) {
   if (i === active.value)
     return props.ticket.stage === '已结案'
-      ? '已结案'
+      ? stageLabel(props.ticket)
       : props.ticket.stage === '待接单'
         ? '等待接单'
         : '当前环节'
   if (visited.value.has(i)) return i > active.value ? '前轮已办理' : '已办理'
   if (props.ticket.target && i === 1 && currentTier(props.ticket) === 1) return '待接收'
-  return i < active.value ? '未经过' : '尚未进入'
+  return i < active.value || props.ticket.stage === '已结案' ? '未经过' : '尚未进入'
 }
 const next = computed(() => {
   const t = props.ticket

@@ -273,7 +273,7 @@ import { feedbackIcons } from '@/menu'
 import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { staff, dueText, dueTime } from './desk'
-import { availableActions, currentTier, eventTime, tierNames, type Ticket } from './prototype'
+import { stageLabel, availableActions, currentTier, eventTime, tierNames, type Ticket } from './prototype'
 import { useFeedbackSession } from './session'
 import { excerpt, fileCount } from './materials'
 import {
@@ -329,7 +329,7 @@ function laneRows(lane: string) {
       (taskFilter.value === '全部任务' ||
         (taskFilter.value === '需返修' ? rework(t) : !!latest(t, ['复验通过', '退回研发']))) &&
       (lane === '已交付'
-        ? !!t.release && !['研发修改', '测试复验', '待发布'].includes(t.stage)
+        ? !t.resolution?.stoppedAt && !!t.release && !['研发修改', '测试复验', '待发布'].includes(t.stage)
         : t.stage === lane)
   )
 }
@@ -408,7 +408,7 @@ const rows = computed(() =>
       case 'releases':
         return t.stage === '待发布' || !!t.release
       case 'deliveries':
-        return ['结果回传', '渠道回访', '已结案'].includes(t.stage) || returnedDelivery(t)
+        return !t.resolution?.stoppedAt && (['结果回传', '渠道回访', '已结案'].includes(t.stage) || returnedDelivery(t))
       default:
         return false
     }
@@ -424,7 +424,7 @@ const results = computed(() =>
     .sort((a, b) => (props.page === 'work' ? dueTime(a) - dueTime(b) : 0))
 )
 type Column = { label: string; value: (t: Ticket) => string }
-const stage: Column = { label: '处理阶段', value: (t) => t.stage }
+const stage: Column = { label: '处理阶段', value: stageLabel }
 const cols: Record<Section, Column[]> = {
   inbox: [
     { label: '渠道原话', value: (t) => excerpt(t.quote, 90) },
