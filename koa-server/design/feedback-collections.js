@@ -30,6 +30,19 @@ const scope = object(['platforms'], {
 });
 const outcome = choice('approved', 'needs_evidence', 'deferred', 'declined', 'business');
 const workType = choice('defect', 'improvement');
+const priority = choice('low', 'normal', 'high');
+const ticketStatus = choice('received', 'triage', 'awaiting_info', 'tracking', 'verifying', 'closed', 'archived');
+const stagesByTier = [
+  ['intake', 'follow_up', 'closed', 'archived'],
+  ['business', 'specialist', 'review', 'acceptance'],
+  ['development', 'testing', 'release'],
+];
+const stage = choice(...stagesByTier.flat());
+const ticketState = object(['status', 'currentStage', 'priority', 'contactOwnerId', 'contactOwnerName', 'departmentId', 'departmentName'], {
+  status: ticketStatus, currentStage: stage, priority, contactOwnerId: id, contactOwnerName: text,
+  departmentId: id, departmentName: text, ownerId: id, ownerName: text, deliveryId: id,
+});
+ticketState.dependencies = { ownerId: ['ownerName'], ownerName: ['ownerId'] };
 const idx = (key, options = {}) => ({ key, ...options });
 const unique = (key) => idx(key, { unique: true });
 function collection(required, fields, indexes) {
@@ -47,18 +60,21 @@ module.exports = {
     revision: version, active: bool, rules: { bsonType: 'object' },
   }, [unique({ kind: 1, key: 1, revision: 1 }), idx({ kind: 1, key: 1 }, { unique: true, partialFilterExpression: { active: true } })]),
 
-  channel_messages: collection(['channelId', 'sourceEventId', 'direction', 'rawText', 'occurredAt', 'receivedAt', 'recordedBy'], {
+  channel_messages: collection(['channelId', 'sourceEventId', 'direction', 'occurredAt', 'receivedAt', 'recordedBy'], {
     channelId: id, sourceEventId: text, threadRef: text, direction: choice('inbound', 'outbound'),
     senderRef: text, rawText: text, occurredAt: date, receivedAt: date, attachmentIds: list(id), recordedBy: actor,
   }, [unique({ channelId: 1, sourceEventId: 1 }), idx({ channelId: 1, threadRef: 1, occurredAt: 1 })]),
 
-  feedback_tickets: collection(['number', 'title', 'sourceMessageId', 'partNo', 'channelId', 'recordedBy', 'departmentId', 'status', 'nextAction', 'version'], {
+  feedback_tickets: collection(['number', 'title', 'sourceMessageId', 'partNo', 'channelId', 'recordedBy', 'contactOwnerId', 'priority', 'currentStage', 'departmentId', 'status', 'nextAction', 'version'], {
     number: text, title: text, sourceMessageId: id, partNo: version, channelId: id, customerRef: text,
     recordedBy: actor, productId: id, environment, reproduction: text, impact: text, expectedResult: text, ownerId: id, departmentId: id,
-    status: choice('received', 'triage', 'awaiting_info', 'tracking', 'verifying', 'closed', 'archived'),
+    status: ticketStatus, currentStage: stage, priority, contactOwnerId: id, deliveryId: id,
+    classification: choice('complaint', 'defect', 'inquiry', 'suggestion'),
     nextAction: text, dueAt: date, version,
   }, [unique({ number: 1 }), unique({ sourceMessageId: 1, partNo: 1 }),
-    idx({ departmentId: 1, status: 1, dueAt: 1 }), idx({ customerRef: 1, createdAt: -1 })]),
+    idx({ departmentId: 1, status: 1, dueAt: 1 }), idx({ customerRef: 1, createdAt: -1 }),
+    idx({ ownerId: 1, status: 1, dueAt: 1 }), idx({ contactOwnerId: 1, status: 1, dueAt: 1 }),
+    idx({ currentStage: 1, priority: 1, dueAt: 1 })]),
 
   ticket_messages: collection(['ticketId', 'kind', 'author'], {
     ticketId: id, kind: choice('channel_contact', 'internal_note', 'evidence'), author: actor, sourceMessageId: id,
@@ -66,7 +82,7 @@ module.exports = {
   }, [idx({ ticketId: 1, createdAt: 1, _id: 1 })]),
 
   evidence_files: collection(['subjectType', 'subjectId', 'storageKey', 'size', 'status'], {
-    subjectType, subjectId: id, storageKey: text, originalName: text, size: count, contentType: text,
+    subjectType: choice(...subjectType.enum, 'channel_message'), subjectId: id, storageKey: text, originalName: text, size: count, contentType: text,
     status: choice('pending', 'linked', 'expired'), purpose: text, uploadedBy: actor,
   }, [unique({ storageKey: 1 }), idx({ subjectType: 1, subjectId: 1 })]),
 
@@ -80,14 +96,16 @@ module.exports = {
   }, [idx({ ticketId: 1 }, { unique: true, partialFilterExpression: { active: true } }), idx({ candidateId: 1, active: 1 })]),
 
   handoffs: collection(['subjectType', 'subjectId', 'sourceNodeKey', 'activePrincipal', 'direction', 'sourceStage',
-    'sourceTier', 'targetTier', 'targetStage', 'targetDeptId', 'targetDeptName', 'targetJob', 'gradeRule', 'analysis', 'reason', 'expectedOutcome',
-    'initiatedBy', 'dueAt', 'status', 'version'], {
+    'sourceTier', 'targetTier', 'sourceDeptId', 'sourceDeptName', 'targetStage', 'assignmentType', 'targetDeptId', 'targetDeptName', 'targetJob', 'gradeRule', 'analysis', 'reason', 'expectedOutcome',
+    'analyzedBy', 'initiatedBy', 'dueAt', 'status', 'version'], {
     subjectType, subjectId: id, prevHandoffId: id, sourceNodeKey: text, activePrincipal: bool,
     direction: choice('escalate', 'transfer', 'return_evidence', 'reassign', 'return_result'),
     sourceTier: choice(1, 2, 3), targetTier: choice(1, 2, 3),
-    sourceStage: text, targetStage: text, targetDeptId: id, targetDeptName: text, targetJob: text,
+    sourceStage: stage, targetStage: stage, sourceDeptId: id, sourceDeptName: text, targetDeptId: id, targetDeptName: text, targetJob: text,
+    assignmentType: text, requestedAssigneeId: id, requestedAssigneeName: text, approvalDecisionId: id,
     gradeRule: text, qualifications: list(text), analysis: text, evidenceIds: list(id),
-    reason: text, expectedOutcome: text, initiatedBy: staff, acceptedBy: staff, assigneeId: id,
+    reason: text, expectedOutcome: text, analyzedBy: staff, initiatedBy: staff, acceptedBy: staff, assigneeId: id,
+    completedBy: staff, conclusion: text, resultEvidenceIds: list(id),
     dueAt: date, acceptedAt: date, completedAt: date,
     status: choice('pending', 'accepted', 'completed', 'rejected', 'reassigned'), version,
   }, [idx({ subjectType: 1, subjectId: 1, createdAt: 1 }), idx({ targetDeptId: 1, status: 1, dueAt: 1 }),
@@ -101,11 +119,11 @@ module.exports = {
 
   review_decisions: collection(['reviewId', 'ordinal', 'outcome', 'reason', 'decidedBy'], {
     reviewId: id, ordinal: version, outcome, reason: text, decidedBy: staff, acceptanceCriteria: text,
-    linkedTaskId: id, revisitAt: date, targetDeptId: id, missingEvidence: text,
+    linkedTaskId: id, revisitAt: date, targetDeptId: id, missingEvidence: text, priority, approvedScope: scope,
   }, [unique({ reviewId: 1, ordinal: 1 }), idx({ linkedTaskId: 1, outcome: 1 })]),
 
-  dev_tasks: collection(['originDecisionId', 'candidateId', 'type', 'ownerId', 'status', 'acceptanceCriteria', 'version'], {
-    originDecisionId: id, candidateId: id, type: workType, ownerId: id,
+  dev_tasks: collection(['originDecisionId', 'candidateId', 'type', 'ownerId', 'priority', 'status', 'acceptanceCriteria', 'version'], {
+    originDecisionId: id, candidateId: id, type: workType, ownerId: id, priority,
     status: choice('queued', 'investigating', 'modifying', 'testing', 'verified'), acceptanceCriteria: text, version,
   }, [unique({ originDecisionId: 1 }), idx({ ownerId: 1, status: 1, updatedAt: -1 })]),
 
@@ -114,16 +132,19 @@ module.exports = {
     revision: version, status: choice('planned', 'effective', 'withdrawn'), effectiveAt: date, withdrawnAt: date, fence: count,
   }, [idx({ productId: 1, status: 1, platform: 1 })]),
 
-  deliveries: collection(['ticketId', 'solutionRef', 'forwardPathRefs', 'returnStep', 'status', 'version'], {
+  deliveries: collection(['ticketId', 'solutionRef', 'resolutionCategory', 'forwardPathRefs', 'returnStep', 'status', 'version'], {
     ticketId: id, solutionRef: text, releaseId: id, releaseRevision: version, forwardPathRefs: list(id),
     returnStep: count, dueAt: date, status: choice('awaiting_return', 'ready_to_contact', 'awaiting_confirmation',
-      'confirmed', 'failed', 'unreachable', 'archived', 'invalidated'), version, channelId: id,
+      'confirmed', 'failed', 'rework', 'unreachable', 'archived', 'invalidated'), version, channelId: id,
+    resolutionCategory: choice('version_fix', 'configuration', 'guidance', 'other'),
     recordedBy: staff, contactedAt: date, verificationNote: text, evidenceIds: list(id),
+    unreachableReason: choice('no_reply', 'no_contact_route'),
   }, [unique({ ticketId: 1, solutionRef: 1 }), idx({ releaseId: 1, status: 1 }), idx({ returnStep: 1, status: 1, dueAt: 1 })]),
 
   workflow_events: collection(['subjectType', 'subjectId', 'seq', 'action', 'actorSnapshot', 'reason', 'correlationId', 'occurredAt'], {
     subjectType, subjectId: id, seq: version, action: text, actorSnapshot: actor, prevStatus: text, nextStatus: text,
     reason: text, evidenceIds: list(id), correlationId: text, occurredAt: date, correctsEventId: id,
+    beforeTicket: ticketState, afterTicket: ticketState, handoffId: id, deliveryId: id,
   }, [unique({ subjectType: 1, subjectId: 1, seq: 1 }), idx({ correlationId: 1, occurredAt: 1 })]),
 
   command_receipts: collection(['principalKey', 'actionScope', 'key', 'bodyHash', 'resultRef', 'expiresAt'], {
@@ -141,6 +162,22 @@ module.exports = {
 };
 
 // Conditional fields are validated even when records are written outside Mongoose.
+module.exports.channel_messages.validator.$jsonSchema.anyOf = [
+  { required: ['rawText'] }, { required: ['attachmentIds'], properties: { attachmentIds: { minItems: 1 } } },
+];
+module.exports.feedback_tickets.validator.$or = [
+  { currentStage: 'intake', status: { $in: ['received', 'triage', 'awaiting_info'] } },
+  { currentStage: { $in: ['business', 'specialist', 'review'] }, status: { $in: ['triage', 'awaiting_info', 'tracking'] } },
+  { currentStage: { $in: stagesByTier[2] }, status: 'tracking' },
+  { currentStage: { $in: ['acceptance', 'follow_up'] }, status: 'verifying', deliveryId: { $exists: true } },
+  { currentStage: 'closed', status: 'closed', deliveryId: { $exists: true } },
+  { currentStage: 'archived', status: 'archived' },
+];
+module.exports.workflow_events.validator.$or = [
+  { subjectType: { $ne: 'ticket' } },
+  { subjectType: 'ticket', action: 'ticket_created', afterTicket: { $exists: true } },
+  { subjectType: 'ticket', action: { $ne: 'ticket_created' }, beforeTicket: { $exists: true }, afterTicket: { $exists: true } },
+];
 module.exports.ticket_messages.validator.$jsonSchema.anyOf = [
   { properties: { kind: choice('channel_contact', 'internal_note') }, required: ['body'] },
   {
@@ -154,19 +191,32 @@ module.exports.ticket_messages.validator.$jsonSchema.anyOf = [
 // Technical consultation, assessment and acceptance can all be within tier 2.
 module.exports.handoffs.validator.$or = [
   { direction: 'escalate', sourceTier: 1, targetTier: 2 },
-  { direction: 'escalate', sourceTier: 2, targetTier: 3 },
+  { direction: 'escalate', sourceTier: 2, targetTier: 3, approvalDecisionId: { $exists: true } },
   { direction: { $in: ['transfer', 'reassign'] }, $expr: { $eq: ['$sourceTier', '$targetTier'] } },
   { direction: { $in: ['return_result', 'return_evidence'] }, $expr: {
     $in: [{ $subtract: ['$sourceTier', '$targetTier'] }, [0, 1]]
   } },
 ];
+module.exports.handoffs.validator.$and = ['source', 'target'].map((side) => ({
+  $or: stagesByTier.map((stages, index) => ({ [side + 'Tier']: index + 1, [side + 'Stage']: { $in: stages } })),
+}));
+module.exports.handoffs.validator.$and.push({ $or: [
+  { status: { $nin: ['accepted', 'completed'] } },
+  { $and: [
+    { $expr: { $eq: ['$assigneeId', '$acceptedBy.personId'] } },
+    { $or: [{ requestedAssigneeId: { $exists: false } }, { $expr: { $eq: ['$requestedAssigneeId', '$assigneeId'] } }] },
+  ] },
+] });
+module.exports.handoffs.validator.$jsonSchema.dependencies = {
+  requestedAssigneeId: ['requestedAssigneeName'], requestedAssigneeName: ['requestedAssigneeId'],
+};
 module.exports.handoffs.validator.$jsonSchema.anyOf = [
   { properties: { status: choice('pending', 'rejected', 'reassigned') } },
   { properties: { status: choice('accepted') }, required: ['acceptedBy', 'assigneeId', 'acceptedAt'] },
-  { properties: { status: choice('completed') }, required: ['acceptedBy', 'assigneeId', 'acceptedAt', 'completedAt'] },
+  { properties: { status: choice('completed') }, required: ['acceptedBy', 'assigneeId', 'acceptedAt', 'completedAt', 'completedBy', 'conclusion'] },
 ];
 module.exports.review_decisions.validator.$jsonSchema.oneOf = [
-  { properties: { outcome: choice('approved') }, required: ['linkedTaskId', 'acceptanceCriteria'] },
+  { properties: { outcome: choice('approved') }, required: ['linkedTaskId', 'acceptanceCriteria', 'priority', 'approvedScope'] },
   { properties: { outcome: choice('needs_evidence') }, required: ['missingEvidence', 'targetDeptId'] },
   { properties: { outcome: choice('deferred') }, required: ['revisitAt'] },
   { properties: { outcome: choice('declined') } },
@@ -174,5 +224,22 @@ module.exports.review_decisions.validator.$jsonSchema.oneOf = [
 ];
 module.exports.deliveries.validator.$jsonSchema.anyOf = [
   { properties: { status: choice('awaiting_return', 'ready_to_contact', 'awaiting_confirmation', 'archived', 'invalidated') } },
-  { properties: { status: choice('confirmed', 'failed', 'unreachable') }, required: ['recordedBy', 'contactedAt', 'channelId', 'verificationNote'] },
+  { properties: { status: choice('rework') }, required: ['recordedBy', 'verificationNote'] },
+  { properties: { status: choice('confirmed', 'failed') }, required: ['recordedBy', 'contactedAt', 'channelId', 'verificationNote'] },
+  { properties: { status: choice('unreachable'), unreachableReason: choice('no_reply') },
+    required: ['recordedBy', 'contactedAt', 'channelId', 'verificationNote', 'unreachableReason'] },
+  { properties: { status: choice('unreachable'), unreachableReason: choice('no_contact_route') },
+    required: ['recordedBy', 'channelId', 'verificationNote', 'unreachableReason'] },
+];
+module.exports.deliveries.validator.$and = [
+  { $expr: { $lte: ['$returnStep', { $size: { $cond: [{ $isArray: '$forwardPathRefs' }, '$forwardPathRefs', []] } }] } },
+  { $or: [
+    { status: { $in: ['awaiting_return', 'rework'] }, returnStep: { $gt: 0 } },
+    { status: { $in: ['ready_to_contact', 'awaiting_confirmation', 'confirmed', 'failed', 'unreachable'] }, returnStep: 0 },
+    { status: { $in: ['archived', 'invalidated'] } },
+  ] },
+  { $or: [
+    { resolutionCategory: 'version_fix', releaseId: { $exists: true }, releaseRevision: { $exists: true } },
+    { resolutionCategory: { $ne: 'version_fix' } },
+  ] },
 ];
