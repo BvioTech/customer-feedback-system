@@ -57,21 +57,23 @@
             <h2>
               <el-icon><Clock /></el-icon>临期与超时工单
             </h2>
-            <button
-              class="link"
-              @click="showAllTickets"
-            >
-              查看全部工单
-            </button>
+            <button class="link" @click="showAllTickets">查看全部工单</button>
           </div>
           <ul class="due-list">
             <li v-for="t in urgent" :key="t.id">
-              <div>
-                <small>{{ t.id }} · {{ t.source }}</small
-                ><button class="ticket-link" @click="open(t.id)">{{ t.title }}</button
-                ><small>{{ ownerLabel(t) }}</small>
-              </div>
-              <b class="due" :class="{ late: dueTime(t) < now }">{{ dueText(t, now) }}</b>
+              <RouterLink
+                class="ticket-row"
+                :to="ticketLocation(t.id)"
+                :aria-label="t.id + ' ' + t.title + '，查看工单详情'"
+              >
+                <span class="ticket-summary">
+                  <small>{{ t.id }} · {{ t.source }}</small>
+                  <strong>{{ t.title }}</strong>
+                  <small>{{ ownerLabel(t) }}</small>
+                </span>
+                <b class="due" :class="{ late: dueTime(t) < now }">{{ dueText(t, now) }}</b>
+                <el-icon class="row-arrow" aria-hidden="true"><ArrowRight /></el-icon>
+              </RouterLink>
             </li>
           </ul>
           <el-empty
@@ -88,11 +90,18 @@
           </div>
           <ol>
             <li v-for="row in recent" :key="row.ticket.id">
-              <small>{{ row.event.action }} · {{ row.event.actor }}</small>
-              <button class="ticket-link" @click="open(row.ticket.id, 'history')">
-                {{ row.ticket.title }}
-              </button>
-              <time>{{ row.event.at }}</time>
+              <RouterLink
+                class="ticket-row"
+                :to="ticketLocation(row.ticket.id, 'history')"
+                :aria-label="row.ticket.id + ' ' + row.ticket.title + '，查看流转历史'"
+              >
+                <span class="ticket-summary">
+                  <small>{{ row.event.action }} · {{ row.event.actor }}</small>
+                  <strong>{{ row.ticket.title }}</strong>
+                  <time>{{ row.event.at }}</time>
+                </span>
+                <el-icon class="row-arrow" aria-hidden="true"><ArrowRight /></el-icon>
+              </RouterLink>
             </li>
           </ol>
         </section>
@@ -207,8 +216,8 @@ function go(path: string) {
   if (path === 'reviews') session.reviewFilter = '待决定'
   router.push('/feedback/' + path)
 }
-function open(id: string, tab?: 'history') {
-  router.push({ name: 'FeedbackTicket', params: { id }, query: { origin: 'home', tab } })
+function ticketLocation(id: string, tab?: 'history') {
+  return { name: 'FeedbackTicket', params: { id }, query: { origin: 'home', tab } }
 }
 function showAllTickets() {
   query.value = ''
@@ -374,14 +383,42 @@ time {
   padding: 0;
 }
 .due-list li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 0;
   border-top: 1px solid var(--el-border-color-lighter);
 }
-.ticket-link,
+.ticket-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 6px;
+  min-height: 44px;
+  border-radius: 7px;
+  text-decoration: none;
+  color: var(--el-text-color-primary);
+}
+.ticket-row:hover,
+.ticket-row:focus-visible {
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+}
+.ticket-row:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: -2px;
+}
+.ticket-summary {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ticket-summary strong {
+  font-weight: 600;
+  line-height: 1.55;
+}
+.row-arrow {
+  flex: none;
+  color: var(--el-color-primary);
+}
 .link {
   background: none;
   border: 0;
@@ -389,16 +426,6 @@ time {
   cursor: pointer;
   font: inherit;
   text-align: left;
-  color: var(--el-color-primary);
-}
-.ticket-link {
-  display: block;
-  color: var(--el-text-color-primary);
-  font-weight: 600;
-  line-height: 1.55;
-  margin: 2px 0;
-}
-.ticket-link:hover {
   color: var(--el-color-primary);
 }
 .link {
@@ -421,7 +448,10 @@ time {
   position: relative;
   margin-left: 5px;
   border-left: 1px solid var(--el-border-color);
-  padding: 0 0 14px 18px;
+  padding: 0;
+}
+.activity .ticket-row {
+  padding: 5px 6px 10px 18px;
 }
 .activity li:last-child {
   padding-bottom: 0;
@@ -430,7 +460,7 @@ time {
 .activity li::before {
   content: '';
   position: absolute;
-  top: 7px;
+  top: 13px;
   left: -4px;
   border-radius: 50%;
   width: 7px;
