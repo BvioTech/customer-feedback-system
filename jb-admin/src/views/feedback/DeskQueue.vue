@@ -6,7 +6,7 @@
           <h2>工单列表</h2>
           <p>{{ rows.length }} 条工单</p>
         </div>
-        <el-button type="primary" :icon="Plus" @click="$emit('intake')">登记反馈</el-button>
+        <el-button type="primary" :icon="Plus" @click="$emit('intake')">新建工单</el-button>
       </header>
       <div class="state-filter" role="group" aria-label="工单状态筛选">
         <span>状态筛选</span>

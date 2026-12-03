@@ -49,7 +49,7 @@ const groups = computed(() => {
   }))
 })
 const activeUrl = computed(() => {
-  if (route.name !== 'FeedbackTicket') return route.path
+  if (route.name !== 'FeedbackTicket' && route.name !== 'FeedbackTicketCreate') return route.path
   if (route.query.origin === 'home') return ''
   const origin = feedbackPages.find((p) => p.key === route.query.origin)?.key || 'workbench'
   return '/feedback/' + origin

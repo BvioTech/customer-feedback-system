@@ -6,7 +6,7 @@
         <p>{{ purpose[page] }}</p>
       </div>
       <el-button v-if="page === 'inbox'" type="primary" @click="$emit('intake')"
-        >登记反馈</el-button
+        >新建工单</el-button
       >
       <el-button v-if="page === 'triage'" type="primary" @click="groupDialog = true"
         >归并候选问题</el-button

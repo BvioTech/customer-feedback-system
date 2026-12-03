@@ -4,7 +4,8 @@
       <h3>反馈正文</h3>
       <small>{{ ticket.source }} · {{ ticket.id }}</small>
     </header>
-    <p class="body">{{ ticket.quote }}</p>
+    <p v-if="ticket.quote" class="body">{{ ticket.quote }}</p>
+    <p v-else class="muted">原始反馈见下方收件附件。</p>
     <div v-for="field in fields" :key="field.key" class="field">
       <strong>{{ field.label }}</strong>
       <p>{{ ticket.context?.[field.key] }}</p>

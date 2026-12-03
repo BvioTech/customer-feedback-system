@@ -50,7 +50,10 @@
           </div>
           <template v-if="tab === '事项概览'">
             <h3>原始反馈</h3>
-            <blockquote class="excerpt">{{ excerpt(selected.quote, 240) }}</blockquote>
+            <blockquote v-if="selected.quote" class="excerpt">
+              {{ excerpt(selected.quote, 240) }}
+            </blockquote>
+            <p v-else>原始反馈见附件材料。</p>
             <el-button text type="primary" @click="showMaterial()"
               >查看完整反馈与材料（{{ fileCount(selected) }} 份附件）</el-button
             >
@@ -155,7 +158,7 @@
     </article>
     <el-dialog
       v-model="dialog"
-      :title="mode === 'assign' ? '人员指派' : mode === 'action' ? activeAction?.label : '登记反馈'"
+      :title="mode === 'assign' ? '人员指派' : activeAction?.label"
       width="min(580px,94vw)"
       destroy-on-close
     >
@@ -230,54 +233,6 @@
           >
           <FilePicker v-model="draftFiles" />
         </template>
-        <template v-else>
-          <div class="form-grid">
-            <label
-              >来源渠道<select v-model="channel">
-                <option v-for="s in sources" :key="s">{{ s }}</option>
-              </select></label
-            >
-            <label
-              >优先级<select v-model="newPriority">
-                <option>高</option>
-                <option>中</option>
-                <option>低</option>
-              </select></label
-            >
-          </div>
-          <label>反馈标题<input v-model.trim="title" required maxlength="100" /></label
-          ><label
-            >原始反馈<textarea
-              v-model="note"
-              required
-              rows="6"
-              placeholder="保留客户原话、事件经过或原会话中的多段说明"
-            ></textarea>
-          </label>
-          <label
-            >紧急程度<select v-model="newUrgency" aria-label="紧急程度">
-              <option v-for="(label, key) in urgencyNames" :key="key" :value="key">
-                {{ label }}
-              </option>
-            </select></label
-          >
-          <details class="context-fields">
-            <summary>补充发生环境、影响与期望结果</summary>
-            <label
-              >发生环境与复现经过<textarea
-                v-model.trim="intakeContext.environment"
-                rows="3"
-              ></textarea>
-            </label>
-            <label
-              >实际影响<textarea v-model.trim="intakeContext.impact" rows="2"></textarea>
-            </label>
-            <label
-              >期望结果<textarea v-model.trim="intakeContext.expectation" rows="2"></textarea>
-            </label>
-          </details>
-          <FilePicker v-model="draftFiles" />
-        </template>
         <div class="buttons footer">
           <el-button @click="dialog = false">取消</el-button
           ><el-button type="primary" native-type="submit">{{
@@ -305,7 +260,7 @@ import CaseEvents from './CaseEvents.vue'
 import CaseMaterials from './CaseMaterials.vue'
 import TicketLabels from './TicketLabels.vue'
 import FilePicker from './FilePicker.vue'
-import { attachMaterials, blankContext, excerpt, fileCount } from './materials'
+import { attachMaterials, excerpt, fileCount } from './materials'
 import { assign, assignable, members } from './desk'
 import {
   applyAction,
@@ -313,12 +268,8 @@ import {
   currentTier,
   handoffRoute,
   eventTime,
-  makeTicket,
   tierNames,
-  urgencyNames,
-  type Urgency,
-  type Action,
-  type Ticket
+  type Action
 } from './prototype'
 const employee = useUserStore()
 const route = useRoute(),
@@ -326,7 +277,6 @@ const route = useRoute(),
   session = useFeedbackSession()
 session.enter(employee.username || 'demo')
 const { tickets } = storeToRefs(session)
-const sources = computed(() => session.channels.map((c) => c.name))
 const section = computed(() => (route.meta.section as FeedbackPage) || 'workbench')
 const workflowSection = computed(() => {
   const key = section.value
@@ -354,22 +304,20 @@ const tabs = ['事项概览', '反馈与材料', '内部协作', '流转历史']
   ),
   memo = ref('')
 const materialFocus = ref('')
-const newUrgency = ref<Urgency>('unassessed')
 const historyViews = ['按时间看经过', '按层级看处置'] as const
 const historyView = ref<(typeof historyViews)[number]>('按时间看经过')
 function showMaterial(id = '') {
   materialFocus.value = id
   tab.value = '反馈与材料'
 }
-const draftFiles = shallowRef<File[]>([]),
-  intakeContext = ref(blankContext())
+const draftFiles = shallowRef<File[]>([])
 const visibleLog = computed(() => {
   const logs = [...(selected.value?.logs || [])].reverse()
   if (tab.value === '事项概览') return logs.slice(0, 1)
   return tab.value === '内部协作' ? logs.filter((e) => e.action === '内部备注') : logs
 })
 const dialog = ref(false),
-  mode = ref<'intake' | 'assign' | 'action'>('intake'),
+  mode = ref<'assign' | 'action'>('action'),
   activeAction = shallowRef<Action>()
 const note = ref(''),
   actor = ref(''),
@@ -380,9 +328,6 @@ const note = ref(''),
   version = ref(''),
   scope = ref(''),
   category = ref('版本修复')
-const title = ref(''),
-  channel = ref(sources.value[0]),
-  newPriority = ref<Ticket['priority']>('中')
 const nextRoute = computed(() => selected.value && handoffRoute(selected.value.stage))
 const operators = computed(() => {
   const t = selected.value
@@ -415,15 +360,7 @@ function backToSource() {
   router.push(origin.value.key === 'home' ? '/index' : '/feedback/' + origin.value.key)
 }
 function openIntake() {
-  draftFiles.value = []
-  intakeContext.value = blankContext()
-  mode.value = 'intake'
-  title.value = ''
-  note.value = ''
-  newPriority.value = '中'
-  newUrgency.value = 'unassessed'
-  channel.value = sources.value[0]
-  dialog.value = true
+  router.push({ name: 'FeedbackTicketCreate', query: { origin: section.value } })
 }
 function openAssignment(id: string) {
   assignmentId.value = id
@@ -501,25 +438,6 @@ function submit() {
       }
     if (a.label === '确认解决')
       t.resolution = { category: category.value, evidence: note.value, actor: actor.value }
-  } else {
-    if (!note.value.trim()) {
-      ElMessage.warning('请填写原始反馈')
-      return
-    }
-    const t = makeTicket(
-      'FB-' + (101 + tickets.value.length),
-      title.value,
-      channel.value,
-      note.value
-    )
-    t.priority = newPriority.value
-    t.urgency = newUrgency.value
-    t.logs[0].detail += ' · 紧急程度：' + urgencyNames[t.urgency]
-    t.logs[0].actor = employee.username || '内部员工'
-    t.context = { ...intakeContext.value }
-    attachMaterials(t, t.logs[0], '', draftFiles.value)
-    tickets.value.unshift(t)
-    openTicket(t.id)
   }
   dialog.value = false
   draftFiles.value = []

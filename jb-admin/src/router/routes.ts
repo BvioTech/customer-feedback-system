@@ -72,6 +72,11 @@ export const routes = [
     component: () => import('@/views/feedback/FeedbackWorkbench.vue')
   })),
   {
+    path: '/feedback/tickets/new', name: 'FeedbackTicketCreate',
+    meta: {title: '新建工单', auth: true},
+    component: () => import('@/views/feedback/TicketCreate.vue')
+  },
+  {
     path: '/feedback/tickets/:id', name: 'FeedbackTicket',
     meta: {title: '反馈详情', auth: true},
     component: () => import('@/views/feedback/FeedbackWorkbench.vue')

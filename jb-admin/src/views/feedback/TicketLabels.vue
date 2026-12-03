@@ -16,6 +16,12 @@
       <div class="editor">
         <label
           >经手人员（演练）<select v-model="actor">
+            <option
+              v-if="user.username && !staff.some((member) => member.name === user.username)"
+              :value="user.username"
+            >
+              {{ user.username }} · 当前账号
+            </option>
             <option v-for="member in staff" :key="member.name" :value="member.name">
               {{ member.name }} · {{ member.team }}
             </option>
@@ -82,9 +88,11 @@ import { ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { staff } from './desk'
 import { useFeedbackSession } from './session'
+import { useUserStore } from '@/stores/user'
 import { withdrawTag, changeUrgency, urgencyNames, type Ticket, type Urgency } from './prototype'
 const props = defineProps<{ ticket: Ticket }>()
 const session = useFeedbackSession()
+const user = useUserStore()
 const editing = ref(false),
   actor = ref(''),
   input = ref(''),
