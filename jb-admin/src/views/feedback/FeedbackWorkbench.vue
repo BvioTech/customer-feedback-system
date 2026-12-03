@@ -3,264 +3,379 @@
     <header class="heading">
       <div>
         <h1>反馈工作台</h1>
-        <p>交互演练 · 使用示例记录，刷新后重置</p>
+        <p>内部服务运营 · 演练数据，刷新后重置</p>
       </div>
-      <el-button type="primary" @click="openIntake">登记反馈</el-button>
     </header>
-    <div class="columns">
-      <section class="queue panel" aria-label="反馈队列">
-        <h2>
-          反馈队列 <small>{{ filtered.length }}</small>
-        </h2>
-        <el-input
-          v-model="search"
-          clearable
-          aria-label="搜索反馈"
-          placeholder="搜索编号、标题或渠道"
-        />
-        <el-select v-model="filter" aria-label="按阶段筛选">
-          <el-option v-for="item in filters" :key="item" :label="item" :value="item" />
-        </el-select>
-        <button
-          v-for="item in filtered"
-          :key="item.id"
-          type="button"
-          class="queue-row"
-          :aria-pressed="selected?.id === item.id"
-          @click="selectedId = item.id"
-        >
-          <span class="row-meta"
-            ><span>{{ item.source }}</span
-            ><span>{{ item.id }}</span></span
-          >
-          <strong>{{ item.title }}</strong>
-          <span class="row-meta"
-            ><span>{{ item.stage }}</span
-            ><span>{{ item.team }}</span></span
-          >
-        </button>
-        <el-empty v-if="!filtered.length" description="没有匹配的反馈" :image-size="48" />
-      </section>
-
-      <article v-if="selected" class="detail panel" aria-label="反馈详情">
+    <DeskQueue
+      v-show="!selected"
+      :tickets="tickets"
+      @open="openTicket"
+      @assign="openAssignment"
+      @intake="openIntake"
+    />
+    <article v-if="selected" class="case" aria-label="反馈详情">
+      <button class="back" @click="selectedId = ''">← 返回工单队列</button>
+      <div class="case-heading">
         <div class="detail-head">
           <span>{{ selected.id }} · {{ selected.source }}</span
           ><el-tag>{{ selected.stage }}</el-tag>
         </div>
         <h2>{{ selected.title }}</h2>
-        <blockquote>{{ selected.quote }}</blockquote>
-        <dl>
-          <div>
-            <dt>当前责任部门</dt>
-            <dd>{{ selected.team }}</dd>
+      </div>
+      <div class="case-columns">
+        <section class="detail panel">
+          <div class="tabs">
+            <button v-for="v in tabs" :key="v" :aria-pressed="tab === v" @click="tab = v">
+              {{ v }}
+            </button>
           </div>
-          <div>
-            <dt>当前跟进人</dt>
-            <dd>{{ selected.owner }}</dd>
-          </div>
-        </dl>
-        <div v-if="selected.target" class="pending">
-          待 {{ selected.target.team }} 接单 · {{ selected.target.job }} · {{ selected.target.grade
-          }}<br />
-          接单期限 {{ selected.target.due.replace('T', ' ') }}
-        </div>
-        <div class="buttons">
-          <el-button
-            v-for="(action, index) in availableActions(selected)"
-            :key="action.label"
-            :type="index === 0 ? 'primary' : 'default'"
-            @click="openAction(action)"
-            >{{ action.label }}</el-button
-          >
-        </div>
-        <h3>
-          处理记录 <small>{{ selected.logs.length }}</small>
-        </h3>
-        <ol class="timeline">
-          <li v-for="(entry, i) in [...selected.logs].reverse()" :key="selected.logs.length - i">
-            <div class="event-title">
-              <strong>{{ entry.action }}</strong
-              ><time>{{ entry.at }}</time>
+          <template v-if="tab === '事项概览'">
+            <h3>原始反馈</h3>
+            <blockquote>{{ selected.quote }}</blockquote>
+            <div v-if="selected.target" class="pending">
+              <strong>待 {{ selected.target.team }} 接单</strong>
+              <p>
+                {{ selected.target.job }} · {{ selected.target.grade }} ·
+                {{ selected.target.member || '部门队列' }}
+              </p>
+              <p>{{ selected.target.expectedOutcome }}</p>
             </div>
-            <span>{{ entry.actor }}</span>
-            <p>{{ entry.detail }}</p>
-          </li>
-        </ol>
-      </article>
-      <section v-else class="panel detail"><el-empty description="请选择一条反馈" /></section>
-    </div>
-
+            <section v-if="selected.task" class="pending">
+              <strong>关联研发工作项　{{ selected.task.id }}</strong>
+              <p>验收标准　{{ selected.task.criteria }}</p>
+              <p>批准人　{{ selected.task.approvedBy }}</p>
+            </section>
+            <section v-if="selected.resolution" class="pending">
+              <strong>关闭依据 · {{ selected.resolution.category }}</strong>
+              <p>{{ selected.resolution.evidence }}</p>
+              <p>记录人　{{ selected.resolution.actor }}</p>
+            </section>
+          </template>
+          <template v-if="tab === '内部协作'"
+            ><h3>添加内部备注</h3>
+            <form @submit.prevent="addNote">
+              <label
+                >调查记录或待核事项<textarea
+                  v-model.trim="memo"
+                  required
+                  rows="3"
+                ></textarea></label
+              ><el-button native-type="submit">记录备注</el-button>
+            </form></template
+          >
+          <h3>
+            {{ tab === '事项概览' ? '最近动态' : tab === '内部协作' ? '协作记录' : '完整处理记录' }}
+          </h3>
+          <ol class="timeline">
+            <li v-for="(entry, i) in visibleLog" :key="i">
+              <div class="event-title">
+                <strong>{{ entry.action }}</strong
+                ><time>{{ entry.at }}</time>
+              </div>
+              <span>{{ entry.actor }}</span>
+              <p>{{ entry.detail }}</p>
+            </li>
+          </ol>
+          <el-empty v-if="!visibleLog.length" description="暂无协作记录" :image-size="44" />
+        </section>
+        <aside class="detail panel case-side">
+          <h3>责任与指派</h3>
+          <dl>
+            <div>
+              <dt>当前责任部门</dt>
+              <dd>{{ selected.team }}</dd>
+            </div>
+            <div>
+              <dt>当前处理人</dt>
+              <dd>{{ selected.owner }}</dd>
+            </div>
+            <div>
+              <dt>原渠道跟进人</dt>
+              <dd>{{ selected.contactOwner }}</dd>
+            </div>
+            <div>
+              <dt>优先级</dt>
+              <dd>{{ selected.priority }}</dd>
+            </div>
+          </dl>
+          <el-button v-if="selected.stage !== '已结案'" @click="openAssignment(selected.id)"
+            >人员指派</el-button
+          >
+          <h3>当前可办事项</h3>
+          <div class="buttons">
+            <el-button
+              v-for="(action, i) in availableActions(selected)"
+              :key="action.label"
+              :type="i === 0 ? 'primary' : 'default'"
+              @click="openAction(action)"
+              >{{ action.label }}</el-button
+            >
+          </div>
+          <p v-if="selected.stage === '已结案'">验收与关闭记录已归档。</p>
+        </aside>
+      </div>
+    </article>
     <el-dialog
       v-model="dialog"
-      :title="activeAction?.label || '登记反馈'"
-      width="min(560px, 94vw)"
+      :title="mode === 'assign' ? '人员指派' : mode === 'action' ? activeAction?.label : '登记反馈'"
+      width="min(580px,94vw)"
       destroy-on-close
     >
       <form @submit.prevent="submit">
-        <template v-if="activeAction">
-          <label>经手人（演练）<input v-model.trim="actor" required maxlength="40" /></label>
+        <template v-if="mode === 'assign' && assigned">
+          <p class="context">{{ assigned.id }} · {{ assigned.target?.team || assigned.team }}</p>
           <label
-            >{{ activeAction.prompt
+            >指派给<select v-model="person" required>
+              <option value="" disabled>选择部门成员</option>
+              <option v-for="s in assignable(assigned)" :key="s.name" :value="s.name">
+                {{ s.name }} · {{ s.job }} · {{ s.grade }}
+              </option>
+            </select></label
+          >
+          <p v-if="assigned.target" class="context">
+            指派后等待接收人接单，当前责任人仍为 {{ assigned.owner }}。
+          </p>
+        </template>
+        <template v-else-if="mode === 'action' && activeAction && selected">
+          <p class="context">{{ selected.id }} · {{ selected.title }}</p>
+          <label
+            >操作人员（演练）<select v-model="actor" required>
+              <option v-for="s in operators" :value="s.name" :key="s.name">
+                {{ s.name }} · {{ s.team }} · {{ s.job }}
+              </option>
+            </select></label
+          >
+          <label
+            >{{ activeAction.label === '批准进入研发' ? '批准理由' : activeAction.prompt
             }}<textarea v-model.trim="note" required rows="3" maxlength="1200"></textarea>
           </label>
           <template v-if="activeAction.next === '待接单'">
+            <div class="form-grid">
+              <label
+                >接收部门<select v-model="team">
+                  <option v-for="d in targetTeams" :key="d">{{ d }}</option>
+                </select></label
+              >
+              <label
+                >岗位类型<select v-model="job">
+                  <option v-for="j in jobs" :key="j">{{ j }}</option>
+                </select></label
+              >
+              <label
+                >职级或资格<select v-model="grade">
+                  <option>不限</option>
+                  <option>高级</option>
+                </select></label
+              >
+              <label>接单期限<input v-model="due" type="datetime-local" required /></label>
+            </div>
+            <label
+              >接收人<select v-model="person">
+                <option value="">进入部门队列</option>
+                <option v-for="s in members(team, job, grade)" :key="s.name">{{ s.name }}</option>
+              </select></label
+            >
             <label
               >期望接收方完成什么<input v-model.trim="expectedOutcome" required maxlength="200"
             /></label>
-            <div class="form-grid">
-              <label>接收部门<input v-model.trim="team" required /></label>
-              <label>岗位类型<input v-model.trim="job" required /></label>
-              <label>职级或资格<input v-model.trim="grade" required /></label>
-              <label>接单期限<input v-model="due" type="datetime-local" required /></label>
-            </div>
           </template>
-        </template>
-        <template v-else>
-          <label
-            >来源渠道<select v-model="channel">
-              <option v-for="source in sources" :key="source">{{ source }}</option>
+          <label v-if="activeAction.label === '批准进入研发'"
+            >可验证的验收标准<input v-model.trim="criteria" required maxlength="320"
+          /></label>
+          <p v-if="selected.task && selected.stage === '测试复验'" class="context">
+            原验收标准　{{ selected.task.criteria }}
+          </p>
+          <label v-if="activeAction.label === '确认解决'"
+            >解决类别<select v-model="category">
+              <option>版本修复</option>
+              <option>配置调整</option>
+              <option>操作指导</option>
             </select></label
           >
-          <label>反馈标题<input v-model.trim="title" required maxlength="100" /></label>
-          <label
+        </template>
+        <template v-else>
+          <div class="form-grid">
+            <label
+              >来源渠道<select v-model="channel">
+                <option v-for="s in sources" :key="s">{{ s }}</option>
+              </select></label
+            >
+            <label
+              >优先级<select v-model="newPriority">
+                <option>高</option>
+                <option>中</option>
+                <option>低</option>
+              </select></label
+            >
+          </div>
+          <label>反馈标题<input v-model.trim="title" required maxlength="100" /></label
+          ><label
             >原始反馈<textarea v-model.trim="note" required rows="3" maxlength="1200"></textarea>
           </label>
         </template>
         <div class="buttons footer">
           <el-button @click="dialog = false">取消</el-button
-          ><el-button type="primary" native-type="submit">保存记录</el-button>
+          ><el-button type="primary" native-type="submit">{{
+            mode === 'assign' ? '确认指派' : '保存记录'
+          }}</el-button>
         </div>
       </form>
     </el-dialog>
   </main>
 </template>
-
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { applyAction, availableActions, makeTicket, type Action } from './prototype'
-
+import { useUserStore } from '@/stores/user'
+import DeskQueue from './DeskQueue.vue'
+import { assign, assignable, members, seedTickets } from './desk'
+import { applyAction, availableActions, makeTicket, type Action, type Ticket } from './prototype'
+const employee = useUserStore()
 const sources = ['客服会话', '邮件', '电话', '现场访谈']
-const initial = [
-  makeTicket(
-    'FB-101',
-    '批量导出后，退款日期错位',
-    '客服会话',
-    '导出上月的退款明细后，跨日订单的日期比页面晚一天。'
-  ),
-  makeTicket('FB-102', '月底对账时明细总额不一致', '邮件', '同一个账期，汇总和明细差了三笔退款。'),
-  makeTicket('FB-103', '导出入口很难找到', '现场访谈', '每个月做对账，都要先问客服从哪里下载。')
-]
-const sample = initial[1]
-applyAction(sample, availableActions(sample)[0], '林悦', '已核对账期，需运营复核三笔样本。', {
-  stage: '业务分流',
-  team: '结算运营组',
-  job: '运营专员',
-  grade: '不限',
-  due: '2026-12-04T11:00',
-  expectedOutcome: '核对三笔差额的归属账期'
+const tickets = ref(seedTickets()),
+  selectedId = ref(''),
+  assignmentId = ref('')
+const selected = computed(() => tickets.value.find((t) => t.id === selectedId.value))
+const assigned = computed(() => tickets.value.find((t) => t.id === assignmentId.value))
+const tabs = ['事项概览', '内部协作', '流转历史'],
+  tab = ref(tabs[0]),
+  memo = ref('')
+const visibleLog = computed(() => {
+  const logs = [...(selected.value?.logs || [])].reverse()
+  if (tab.value === '事项概览') return logs.slice(0, 3)
+  return tab.value === '内部协作' ? logs.filter((e) => e.action === '内部备注') : logs
 })
-const tickets = ref(initial)
-const filters = [
-  '全部阶段',
-  '一线初筛',
-  '待接单',
-  '业务分流',
-  '专项核实',
-  '待评估',
-  '研发修改',
-  '测试复验',
-  '待发布',
-  '结果回传',
-  '渠道回访',
-  '已结案'
-]
-const selectedId = ref(initial[0].id)
-const search = ref('')
-const filter = ref('全部阶段')
-const filtered = computed(() =>
-  tickets.value.filter(
-    (t) =>
-      (filter.value === '全部阶段' || t.stage === filter.value) &&
-      (t.title + t.id + t.source).toLowerCase().includes(search.value.trim().toLowerCase())
-  )
+const dialog = ref(false),
+  mode = ref<'intake' | 'assign' | 'action'>('intake'),
+  activeAction = shallowRef<Action>()
+const note = ref(''),
+  actor = ref(''),
+  team = ref(''),
+  job = ref(''),
+  grade = ref('不限'),
+  due = ref(''),
+  expectedOutcome = ref(''),
+  person = ref(''),
+  criteria = ref(''),
+  category = ref('版本修复')
+const title = ref(''),
+  channel = ref(sources[0]),
+  newPriority = ref<Ticket['priority']>('中')
+const targetTeams = computed(() =>
+  selected.value?.stage === '业务分流' ? ['技术支持组'] : ['业务运营组', '结算运营组']
 )
-const selected = computed(
-  () => filtered.value.find((t) => t.id === selectedId.value) ?? filtered.value[0]
-)
-const dialog = ref(false)
-const activeAction = shallowRef<Action>()
-const note = ref('')
-const actor = ref('')
-const team = ref('')
-const job = ref('')
-const grade = ref('')
-const due = ref('')
-const expectedOutcome = ref('')
-const title = ref('')
-const channel = ref(sources[0])
-
-watch(
-  () => selected.value?.id,
-  () => {
-    dialog.value = false
-  }
-)
+const jobs = computed(() => [...new Set(members(team.value).map((s) => s.job))])
+const operators = computed(() => {
+  const t = selected.value
+  if (!t) return []
+  if (t.target) return assignable(t).filter((s) => !t.target?.member || t.target.member === s.name)
+  const pool = members(t.team)
+  const owner = pool.find((s) => s.name === t.owner)
+  return owner ? [owner] : pool
+})
+watch(team, () => {
+  job.value = jobs.value[0] || ''
+  person.value = ''
+})
+watch([job, grade], () => {
+  person.value = ''
+})
+function openTicket(id: string) {
+  selectedId.value = id
+  tab.value = tabs[0]
+  memo.value = ''
+}
 function openIntake() {
-  activeAction.value = undefined
+  mode.value = 'intake'
   title.value = ''
   note.value = ''
+  newPriority.value = '中'
   channel.value = sources[0]
   dialog.value = true
 }
-function openAction(action: Action) {
-  activeAction.value = action
-  note.value = ''
-  const current = selected.value
-  actor.value =
-    current?.stage === '待接单' || current?.owner.endsWith('值班') ? '' : current?.owner || ''
-  team.value = selected.value?.stage === '业务分流' ? '技术支持组' : '业务运营组'
-  job.value = selected.value?.stage === '业务分流' ? '支持工程师' : '运营专员'
-  grade.value = '不限'
-  due.value = ''
-  expectedOutcome.value = ''
+function openAssignment(id: string) {
+  assignmentId.value = id
+  mode.value = 'assign'
+  person.value = ''
   dialog.value = true
 }
+function openAction(a: Action) {
+  activeAction.value = a
+  mode.value = 'action'
+  note.value = ''
+  criteria.value = ''
+  expectedOutcome.value = ''
+  person.value = ''
+  grade.value = '不限'
+  team.value = targetTeams.value[0]
+  job.value = jobs.value[0] || ''
+  category.value = selected.value?.task ? '版本修复' : '操作指导'
+  const t = selected.value
+  actor.value =
+    operators.value.find((s) => s.name === t?.owner)?.name || operators.value[0]?.name || ''
+  const defaultDate = new Date(Date.now() + 3600000)
+  due.value = new Date(defaultDate.getTime() - defaultDate.getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 16)
+  dialog.value = true
+}
+function addNote() {
+  if (!selected.value || !memo.value) return
+  selected.value.logs.push({
+    at: new Date().toLocaleTimeString('zh-CN'),
+    action: '内部备注',
+    actor: employee.username || '内部员工',
+    detail: memo.value
+  })
+  memo.value = ''
+}
 function submit() {
-  if (activeAction.value && selected.value) {
-    const ticket = selected.value
-    const target = ticket.stage === '业务分流' ? '专项核实' : '业务分流'
+  if (mode.value === 'assign') {
+    if (!assigned.value || !assign(assigned.value, person.value, employee.username || '内部员工'))
+      return
+  } else if (mode.value === 'action') {
+    const a = activeAction.value,
+      t = selected.value
+    if (!a || !t || !operators.value.some((s) => s.name === actor.value)) return
+    const dest = t.stage === '业务分流' ? '专项核实' : '业务分流'
+    let evidence = note.value
+    if (a.label === '批准进入研发') evidence += ' ｜ 验收标准 ' + criteria.value
+    if (a.label === '确认解决') evidence += ' ｜ 解决类别 ' + category.value
     if (
-      !applyAction(ticket, activeAction.value, actor.value, note.value, {
-        stage: target,
+      !applyAction(t, a, actor.value, evidence, {
+        stage: dest,
         team: team.value,
-        grade: grade.value,
         job: job.value,
+        grade: grade.value,
         due: due.value,
-        expectedOutcome: expectedOutcome.value
+        expectedOutcome: expectedOutcome.value,
+        member: person.value || undefined
       })
     )
       return
-    filter.value = '全部阶段'
-    selectedId.value = ticket.id
+    if (a.label === '批准进入研发')
+      t.task = {
+        id: t.task?.id || 'DEV-' + t.id.slice(3),
+        criteria: criteria.value,
+        approvedBy: actor.value
+      }
+    if (a.label === '确认解决')
+      t.resolution = { category: category.value, evidence: note.value, actor: actor.value }
   } else {
-    if (!title.value || !note.value) return
-    const ticket = makeTicket(
+    const t = makeTicket(
       'FB-' + (101 + tickets.value.length),
       title.value,
       channel.value,
       note.value
     )
-    tickets.value.unshift(ticket)
-    search.value = ''
-    filter.value = '全部阶段'
-    selectedId.value = ticket.id
+    t.priority = newPriority.value
+    tickets.value.unshift(t)
+    openTicket(t.id)
   }
   dialog.value = false
   ElMessage.success('已保存演练记录')
 }
 </script>
-
 <style scoped>
 .bench {
   height: calc(100% - 42px);
@@ -443,6 +558,81 @@ form textarea {
   }
   .bench {
     padding: 16px 12px 50px;
+  }
+}
+.bench {
+  max-width: none;
+  margin: 0;
+  padding: 20px clamp(16px, 3vw, 48px) 44px;
+}
+.heading {
+  max-width: none;
+  margin-bottom: 18px;
+}
+.case {
+  max-width: 1240px;
+  margin: auto;
+}
+.case-heading {
+  padding: 14px 0;
+}
+.case-heading h2 {
+  margin: 8px 0;
+}
+.case-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) minmax(220px, 1fr);
+  gap: 16px;
+}
+.back,
+.tabs button {
+  background: none;
+  border: none;
+  color: var(--el-text-color-secondary);
+  cursor: pointer;
+  font: inherit;
+}
+.back {
+  color: var(--el-color-primary);
+  padding: 0;
+}
+.tabs {
+  display: flex;
+  border-bottom: 1px solid var(--el-border-color-light);
+  gap: 16px;
+  margin-bottom: 18px;
+}
+.tabs button {
+  padding: 8px 0;
+  border-bottom: 2px solid transparent;
+}
+.tabs button[aria-pressed='true'] {
+  border-color: var(--el-color-primary);
+  color: var(--el-color-primary);
+}
+.detail h3 {
+  margin: 20px 0 10px;
+}
+.case-side h3:first-child {
+  margin-top: 0;
+}
+.pending {
+  margin-top: 14px;
+}
+.context {
+  color: var(--el-text-color-secondary);
+  margin: 0 0 12px;
+}
+.case-side .buttons {
+  align-items: flex-start;
+}
+@media (max-width: 800px) {
+  .case-columns {
+    display: flex;
+    flex-direction: column;
+  }
+  .case-side {
+    order: -1;
   }
 }
 </style>

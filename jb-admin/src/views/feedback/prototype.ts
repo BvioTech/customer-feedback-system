@@ -19,6 +19,11 @@ export interface LogEntry {
 }
 export interface Ticket {
   id: string
+  priority: '高' | '中' | '低'
+  contactOwner: string
+  deadline: number
+  task?: { id: string; criteria: string; approvedBy: string }
+  resolution?: { category: string; evidence: string; actor: string }
   title: string
   source: string
   quote: string
@@ -32,6 +37,7 @@ export interface Ticket {
     grade: string
     due: string
     expectedOutcome: string
+    member?: string
   }
   returnPath: string[]
   returnStep: number
@@ -83,6 +89,9 @@ export function availableActions(ticket: Ticket) {
 export function makeTicket(id: string, title: string, source: string, quote: string): Ticket {
   return {
     id,
+    priority: '中',
+    contactOwner: '林悦',
+    deadline: Date.now() + 4 * 3600000,
     title,
     source,
     quote,

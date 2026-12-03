@@ -1,0 +1,330 @@
+<template>
+  <div class="desk">
+    <aside aria-label="工作视图">
+      <h2>工作视图</h2>
+      <button v-for="(v, i) in views" :key="v" :aria-pressed="view === v" @click="view = v">
+        <el-icon><component :is="icons[i]" /></el-icon><span>{{ v }}</span
+        ><b>{{ tickets.filter((t) => inView(t, v)).length }}</b>
+      </button>
+    </aside>
+    <section class="board" aria-label="工单列表">
+      <header>
+        <div>
+          <h2>{{ view }}</h2>
+          <p>{{ rows.length }} 条工单</p>
+        </div>
+        <el-button type="primary" :icon="Plus" @click="$emit('intake')">登记反馈</el-button>
+      </header>
+      <div class="toolbar">
+        <el-input
+          v-model="search"
+          clearable
+          :prefix-icon="Search"
+          aria-label="搜索反馈"
+          placeholder="编号、问题或经办人"
+        />
+        <select v-model="priority" aria-label="优先级筛选">
+          <option>全部优先级</option>
+          <option v-for="p in ['高', '中', '低']" :key="p">{{ p }}</option>
+        </select>
+        <select v-model="sort" aria-label="排序">
+          <option>按处理时限</option>
+          <option>按优先级</option>
+          <option>按编号</option>
+        </select>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>反馈事项</th>
+              <th>优先级</th>
+              <th>当前阶段</th>
+              <th>处理组 / 经办人</th>
+              <th>处理时限</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="t in rows" :key="t.id">
+              <td>
+                <button class="issue" @click="$emit('open', t.id)">
+                  <strong>{{ t.title }}</strong
+                  ><span>{{ t.id }}　·　{{ t.source }}</span>
+                </button>
+              </td>
+              <td>
+                <span class="priority" :class="{ high: t.priority === '高' }"
+                  ><i></i>{{ t.priority }}</span
+                >
+              </td>
+              <td>
+                <span
+                  class="badge"
+                  :class="{ waiting: t.stage === '待接单', finished: t.stage === '已结案' }"
+                  >{{ t.stage }}</span
+                >
+              </td>
+              <td>
+                <div>{{ t.target?.team || t.team }}</div>
+                <button
+                  v-if="t.stage !== '已结案'"
+                  class="person"
+                  :aria-label="'指派 ' + t.id"
+                  @click="$emit('assign', t.id)"
+                >
+                  {{ t.target ? t.target.member || '选择接收人' : t.owner }}
+                  <el-icon><ArrowDown /></el-icon></button
+                ><small v-else>{{ t.owner }}</small>
+              </td>
+              <td :class="{ late: t.stage !== '已结案' && dueTime(t) < now }">
+                {{ dueText(t, now) }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <el-empty v-if="!rows.length" description="没有匹配的反馈" :image-size="60" />
+    </section>
+  </div>
+</template>
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import {
+  ArrowDown,
+  Collection,
+  Connection,
+  Finished,
+  List,
+  Phone,
+  Plus,
+  Search,
+  Stamp
+} from '@element-plus/icons-vue'
+import type { Ticket } from './prototype'
+import { dueText, dueTime, inView, views, type DeskView } from './desk'
+const props = defineProps<{ tickets: Ticket[] }>()
+defineEmits<{ open: [id: string]; assign: [id: string]; intake: [] }>()
+const icons = [List, Collection, Connection, Stamp, Phone, Finished]
+const view = ref<DeskView>('全部工单'),
+  search = ref(''),
+  priority = ref('全部优先级'),
+  sort = ref('按处理时限')
+const now = ref(Date.now())
+let timer: ReturnType<typeof setInterval>
+onMounted(() => {
+  timer = setInterval(() => (now.value = Date.now()), 30000)
+})
+onUnmounted(() => clearInterval(timer))
+const rows = computed(() => {
+  const rank = { 高: 0, 中: 1, 低: 2 }
+  return props.tickets
+    .filter(
+      (t) =>
+        inView(t, view.value) &&
+        (priority.value === '全部优先级' || priority.value === t.priority) &&
+        [t.id, t.title, t.source, t.owner, t.team, t.target?.member, t.target?.team]
+          .join(' ')
+          .toLowerCase()
+          .includes(search.value.trim().toLowerCase())
+    )
+    .sort((a, b) =>
+      sort.value === '按编号'
+        ? a.id.localeCompare(b.id)
+        : sort.value === '按优先级'
+          ? rank[a.priority] - rank[b.priority] || dueTime(a) - dueTime(b)
+          : dueTime(a) - dueTime(b)
+    )
+})
+</script>
+<style scoped>
+.desk {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+.board,
+aside {
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 10px;
+}
+aside {
+  padding: 14px 8px;
+}
+aside h2 {
+  font-size: 13px;
+  margin: 0 12px 12px;
+  color: var(--el-text-color-secondary);
+}
+aside button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 12px;
+  margin: 3px 0;
+  cursor: pointer;
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  background: none;
+  text-align: left;
+}
+aside b {
+  margin-left: auto;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+aside button[aria-pressed='true'] {
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+}
+.board {
+  overflow: hidden;
+}
+.board header,
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 22px;
+}
+.board header {
+  justify-content: space-between;
+}
+.board h2 {
+  margin: 0;
+  font-size: 21px;
+}
+.board p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.toolbar {
+  border-top: 1px solid var(--el-border-color-lighter);
+  padding-block: 12px;
+  flex-wrap: wrap;
+}
+.toolbar .el-input {
+  max-width: 320px;
+  min-width: 180px;
+  flex: 1;
+}
+.toolbar select {
+  font: inherit;
+  font-size: 13px;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color);
+  border-radius: 5px;
+  color: inherit;
+  padding: 7px;
+}
+.scroll {
+  overflow: auto;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 670px;
+}
+th,
+td {
+  text-align: left;
+  padding: 13px 14px;
+  border-top: 1px solid var(--el-border-color-lighter);
+  font-size: 13px;
+}
+th {
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--el-text-color-secondary);
+  background: var(--el-fill-color-lighter);
+}
+td:first-child,
+th:first-child {
+  padding-left: 22px;
+}
+td:last-child {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.issue,
+.person {
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+.issue strong {
+  font-size: 14px;
+}
+.issue:hover strong,
+.person:hover {
+  color: var(--el-color-primary);
+}
+.issue span,
+.person,
+small {
+  display: block;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  margin-top: 5px;
+}
+.person .el-icon {
+  vertical-align: middle;
+}
+.badge {
+  white-space: nowrap;
+  padding: 3px 7px;
+  background: var(--el-fill-color);
+  border-radius: 4px;
+}
+.waiting,
+.late {
+  color: var(--el-color-warning);
+}
+.finished {
+  color: var(--el-color-success);
+}
+.priority {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+}
+.priority i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--el-text-color-secondary);
+}
+.high i {
+  background: var(--el-color-danger);
+}
+@media (max-width: 900px) {
+  .desk {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  aside {
+    display: flex;
+    flex-wrap: wrap;
+    padding: 8px;
+  }
+  aside h2 {
+    display: none;
+  }
+  aside button {
+    width: auto;
+    padding: 6px;
+    gap: 5px;
+  }
+  .board header,
+  .toolbar {
+    padding: 12px;
+  }
+}
+</style>

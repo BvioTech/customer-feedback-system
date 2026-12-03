@@ -15,10 +15,25 @@ try {
   await page.getByRole('button', { name: '登录' }).click();
   await page.getByText('反馈工作台', { exact: true }).first().click();
   const detail = page.getByRole('article', { name: '反馈详情' });
-  await detail.waitFor();
-  await page.getByRole('button', { name: /FB-102/ }).click();
-  await detail.getByText('待 结算运营组 接单', { exact: false }).waitFor();
+  const board = page.getByRole('region', { name: '工单列表' });
+  await board.waitFor();
   if (process.env.PROTOTYPE_IMAGE) await page.screenshot({ path: process.env.PROTOTYPE_IMAGE });
+  await page.getByRole('button', { name: /^待接单/ }).click();
+  assert.equal(await board.locator('tbody tr').count(),1);
+  await page.getByRole('button', { name: '指派 FB-102' }).click();
+  await page.getByLabel('指派给').selectOption('张宁');
+  await page.getByRole('button', { name: '确认指派' }).click();
+  await board.getByRole('button', { name: /月底对账时/ }).click();
+  await detail.getByText('待 结算运营组 接单', { exact: false }).waitFor();
+  await detail.getByRole('button', {name:'接单',exact:true}).click();
+  assert.equal(await page.getByLabel('操作人员（演练）').locator('option').count(),1);
+  assert.equal(await page.getByLabel('操作人员（演练）').inputValue(),'张宁');
+  await page.getByRole('button',{name:'取消',exact:true}).click();
+  await detail.getByRole('button', { name: '内部协作' }).click();
+  await detail.getByLabel('调查记录或待核事项').fill('核对原渠道凭证');
+  await detail.getByRole('button', {name:'记录备注'}).click();
+  await detail.locator('.timeline').getByText('核对原渠道凭证').waitFor();
+  await detail.getByRole('button', {name:'返回工单队列',exact:false}).click();
   await page.getByRole('button', { name: '登记反馈', exact: true }).click();
   let form = page.getByRole('dialog');
   await form.getByLabel('反馈标题').fill('对账验证样本');
@@ -29,12 +44,13 @@ try {
   async function act(label, note, handoff = false) {
     await detail.getByRole('button', { name: label, exact: true }).click();
     form = page.getByRole('dialog');
-    await form.getByLabel('经手人（演练）').fill('演练人员');
+    assert.ok(await form.getByLabel('操作人员（演练）').inputValue());
     await form.locator('textarea').fill(note);
     if (handoff) {
       await form.getByLabel('接单期限').fill('2027-01-04T11:00');
       await form.getByLabel('期望接收方完成什么').fill('定位样本中日期差异的原因');
     }
+    if(label==='批准进入研发') await form.getByLabel('可验证的验收标准').fill('三个跨日样本与原账期一致');
     await form.getByRole('button', { name: '保存记录' }).click();
     await form.waitFor({ state: 'hidden' });
   }
@@ -46,6 +62,7 @@ try {
   await act('退回补证', '补一笔跨年记录');
   await act('提交评估', '跨年样本亦可复现');
   await act('批准进入研发', '三笔样本日期须正确');
+  await detail.getByText('验收标准　三个跨日样本与原账期一致', {exact:true}).waitFor();
   await act('提交复验', '已修正跨日边界');
   await act('退回研发', '一笔跨年样本仍失败');
   await act('提交复验', '修正跨年边界');
@@ -58,10 +75,14 @@ try {
   await act('仍有问题', '第三笔仍失败');
   await detail.getByRole('button', { name: '提交评估' }).waitFor();
   assert.equal(await detail.locator('dd').first().innerText(), '业务运营组');
-  await page.getByRole('button', { name: /FB-101/ }).click();
+  await detail.getByRole('button',{name:'返回工单队列',exact:false}).click();
+  await page.getByRole('button', { name: /^全部工单/ }).click();
+  await board.getByRole('button', { name: /批量导出后/ }).click();
   await act('登记处理办法', '原渠道给出操作办法');
   await act('确认解决', '原会话已确认');
   await detail.locator('.el-tag').getByText('已结案').waitFor();
+  await detail.getByText('关闭依据 · 操作指导').waitFor();
+  await detail.getByRole('button',{name:'返回工单队列',exact:false}).click();
   await page.getByRole('textbox', { name: '搜索反馈' }).fill('无此反馈编号');
   await page.getByText('没有匹配的反馈').waitFor();
   await page.getByRole('textbox', { name: '搜索反馈' }).fill('');
