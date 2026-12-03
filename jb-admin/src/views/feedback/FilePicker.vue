@@ -7,8 +7,8 @@
       @dragleave.prevent="dragging = false"
       @drop.prevent="drop"
     >
-      <span>拖入文件，或</span
-      ><label class="choose"
+      <slot name="prompt"><span>拖入文件，或</span></slot>
+      <label class="choose"
         >选择附件<input type="file" multiple aria-label="选择附件" @change="change"
       /></label>
     </div>

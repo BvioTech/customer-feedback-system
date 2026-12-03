@@ -155,11 +155,17 @@ try {
   assert.equal(await page.getByRole('dialog').count(),0);
   await page.setViewportSize({width:650,height:800});
   assert.ok(await createPage.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  const submitButton = createPage.getByRole('button',{name:'创建工单'});
+  const initialSubmit = await submitButton.boundingBox();
+  await createPage.locator('.scroll-area').evaluate(el=>{el.scrollTop=el.scrollHeight});
+  const scrolledSubmit = await submitButton.boundingBox();
+  assert.ok(scrolledSubmit && initialSubmit && Math.abs(scrolledSubmit.y-initialSubmit.y)<2 && scrolledSubmit.y+scrolledSubmit.height<=800);
+  await createPage.locator('.scroll-area').evaluate(el=>{el.scrollTop=0});
   await page.setViewportSize({width:1400,height:940});
   await createPage.getByLabel('反馈标题').fill('邮件渠道默认跟进人');
   await createPage.getByRole('button',{name:'创建工单'}).click();
   await createPage.getByRole('alert').waitFor();
-  await createPage.getByLabel('来源渠道').selectOption('邮件');
+  await createPage.getByRole('radiogroup',{name:'来源渠道'}).getByRole('radio',{name:'邮件'}).check();
   await createPage.locator('.follow-up').getByText('陈禾',{exact:true}).waitFor();
   await createPage.getByRole('combobox',{name:'分类标签'}).click();
   await page.getByRole('option',{name:'账单对账',exact:true}).click();

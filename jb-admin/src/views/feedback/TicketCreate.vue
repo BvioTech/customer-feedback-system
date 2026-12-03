@@ -1,119 +1,177 @@
 <template>
   <main class="create-page" aria-labelledby="create-title">
     <form class="sheet" @submit.prevent="submit">
-      <header class="page-header">
-        <div>
-          <nav aria-label="当前位置">
-            <button type="button" @click="finish('/feedback/' + origin.key)">
-              {{ origin.title }}</button
-            ><span aria-hidden="true"> / </span>新建工单
-          </nav>
-          <h1 id="create-title">新建工单</h1>
-        </div>
-        <div class="actions">
-          <el-button @click="finish('/feedback/' + origin.key)">取消</el-button>
-          <el-button type="primary" native-type="submit" :loading="submitting">创建工单</el-button>
-        </div>
-      </header>
+      <div class="scroll-area">
+        <div class="workspace">
+          <header class="page-header">
+            <button class="back" type="button" @click="finish('/feedback/' + origin.key)">
+              <el-icon><ArrowLeft /></el-icon>返回{{ origin.title }}
+            </button>
+            <h1 id="create-title">新建工单</h1>
+          </header>
 
-      <div class="columns">
-        <div class="writing">
-          <section class="card" aria-labelledby="content-heading">
-            <h2 id="content-heading">
-              <el-icon><Document /></el-icon>客户反馈
-            </h2>
-            <label for="ticket-title">反馈标题 <span class="required">必填</span></label>
-            <input
-              id="ticket-title"
-              ref="titleInput"
-              v-model="title"
-              maxlength="100"
-              required
-              placeholder="简短描述客户遇到的问题"
-            />
-            <label for="ticket-body">原始反馈</label>
-            <textarea
-              id="ticket-body"
-              ref="bodyInput"
-              v-model="body"
-              rows="7"
-              placeholder="保留客户原话、发生经过和具体表现"
-              aria-describedby="content-hint"
-            />
-            <p
-              id="content-hint"
-              :class="{ invalid: missingContent }"
-              :role="missingContent ? 'alert' : undefined"
-            >
-              原始反馈和附件至少填写一项。
-            </p>
-            <div class="attachments">
-              <h3>
-                <el-icon><Paperclip /></el-icon>附件材料<span v-if="files.length"
-                  >{{ files.length }} 份</span
+          <section class="intake-strip" aria-label="来源与跟进">
+            <div class="channels" role="radiogroup" aria-labelledby="source-heading">
+              <strong id="source-heading">来源渠道</strong>
+              <div class="choices">
+                <label
+                  v-for="channel in session.channels"
+                  :key="channel.name"
+                  class="choice"
+                  :class="{ chosen: source === channel.name }"
                 >
-              </h3>
-              <FilePicker v-model="files" />
+                  <input
+                    v-model="source"
+                    type="radio"
+                    name="ticket-channel"
+                    :value="channel.name"
+                  />
+                  <el-icon aria-hidden="true"><component :is="sourceIcons[channel.name]" /></el-icon
+                  >{{ channel.name }}
+                </label>
+              </div>
+            </div>
+            <div class="follow-up">
+              <span>原渠道跟进人</span><strong>{{ contactOwner }}</strong>
             </div>
           </section>
-          <details class="card supplement">
+
+          <section class="capture panel" aria-label="反馈内容与附件">
+            <div class="writing">
+              <div class="section-head"><h2>反馈内容</h2></div>
+              <label class="field-label" for="ticket-title">反馈标题 <small>必填</small></label>
+              <input
+                id="ticket-title"
+                ref="titleInput"
+                v-model="title"
+                maxlength="100"
+                required
+                placeholder="简要描述客户遇到的问题"
+              />
+              <label class="field-label" for="ticket-body">原始反馈</label>
+              <textarea
+                id="ticket-body"
+                ref="bodyInput"
+                v-model="body"
+                rows="6"
+                placeholder="粘贴客户原话、沟通记录，或描述事情经过…"
+                aria-describedby="content-hint"
+                :aria-invalid="missingContent"
+              />
+              <p
+                id="content-hint"
+                :role="missingContent ? 'alert' : undefined"
+                :class="{ invalid: missingContent }"
+              >
+                正文或附件，至少提供一项。
+              </p>
+            </div>
+            <section class="evidence" aria-labelledby="files-heading">
+              <div class="section-head">
+                <h2 id="files-heading">
+                  <el-icon><Paperclip /></el-icon>附件材料
+                </h2>
+                <span v-if="files.length">{{ files.length }} 份</span>
+              </div>
+              <FilePicker v-model="files">
+                <template #prompt>
+                  <div class="upload-symbol">
+                    <el-icon><UploadFilled /></el-icon>
+                  </div>
+                  <strong>将文件拖到此处</strong>
+                  <span class="upload-hint">可同时添加截图、录音或文档</span>
+                </template>
+              </FilePicker>
+            </section>
+          </section>
+
+          <details class="supplement panel">
             <summary>补充发生环境、影响与期望结果</summary>
-            <label for="ticket-environment">发生环境与复现经过</label>
-            <textarea id="ticket-environment" v-model.trim="context.environment" rows="3" />
-            <label for="ticket-impact">实际影响</label>
-            <textarea id="ticket-impact" v-model.trim="context.impact" rows="2" />
-            <label for="ticket-expectation">期望结果</label>
-            <textarea id="ticket-expectation" v-model.trim="context.expectation" rows="2" />
+            <div class="context-grid">
+              <div>
+                <label class="field-label" for="ticket-environment">发生环境与复现经过</label
+                ><textarea id="ticket-environment" v-model.trim="context.environment" rows="3" />
+              </div>
+              <div>
+                <label class="field-label" for="ticket-impact">实际影响</label
+                ><textarea id="ticket-impact" v-model.trim="context.impact" rows="3" />
+              </div>
+              <div>
+                <label class="field-label" for="ticket-expectation">期望结果</label
+                ><textarea id="ticket-expectation" v-model.trim="context.expectation" rows="3" />
+              </div>
+            </div>
           </details>
+          <section class="classify panel" aria-labelledby="properties-heading">
+            <h2 id="properties-heading">分类与处理</h2>
+            <div class="attribute-grid">
+              <div>
+                <label class="field-label" for="ticket-urgency">紧急程度</label>
+                <select id="ticket-urgency" v-model="urgency">
+                  <option v-for="(label, key) in urgencyNames" :key="key" :value="key">
+                    {{ label }}
+                  </option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="ticket-priority">处理优先级</label>
+                <select id="ticket-priority" v-model="priority">
+                  <option v-for="p in ['高', '中', '低']" :key="p">{{ p }}</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="ticket-tags">分类标签</label>
+                <el-select
+                  id="ticket-tags"
+                  v-model="tags"
+                  multiple
+                  filterable
+                  clearable
+                  aria-label="分类标签"
+                  placeholder="选择已有标签（可选）"
+                >
+                  <el-option
+                    v-for="tag in session.tagOptions"
+                    :key="tag.key"
+                    :label="tag.name"
+                    :value="tag.name"
+                  />
+                </el-select>
+              </div>
+            </div>
+          </section>
         </div>
-        <aside class="card properties" aria-labelledby="properties-heading">
-          <h2 id="properties-heading">
-            <el-icon><SetUp /></el-icon>工单属性
-          </h2>
-          <label for="ticket-source">来源渠道</label>
-          <select id="ticket-source" v-model="source">
-            <option v-for="c in session.channels" :key="c.name">{{ c.name }}</option>
-          </select>
-          <div class="follow-up">
-            <span>原渠道跟进人</span><strong>{{ contactOwner }}</strong> <span>办理起点</span
-            ><strong>一级 · 渠道初筛</strong>
-          </div>
-          <label for="ticket-urgency">紧急程度</label>
-          <select id="ticket-urgency" v-model="urgency">
-            <option v-for="(label, key) in urgencyNames" :key="key" :value="key">
-              {{ label }}
-            </option>
-          </select>
-          <label for="ticket-priority">处理优先级</label>
-          <select id="ticket-priority" v-model="priority">
-            <option v-for="p in ['高', '中', '低']" :key="p">{{ p }}</option>
-          </select>
-          <label for="ticket-tags">分类标签</label>
-          <el-select
-            id="ticket-tags"
-            v-model="tags"
-            multiple
-            filterable
-            clearable
-            aria-label="分类标签"
-            placeholder="选择已有标签（可选）"
-          >
-            <el-option
-              v-for="tag in session.tagOptions"
-              :key="tag.key"
-              :label="tag.name"
-              :value="tag.name"
-            />
-          </el-select>
-        </aside>
       </div>
+      <footer class="submit-bar">
+        <div class="footer-inner">
+          <div class="submission-info">
+            <strong>{{ completeness }}</strong
+            ><span>提交后进入一级渠道初筛</span>
+          </div>
+          <div class="actions">
+            <el-button @click="finish('/feedback/' + origin.key)">取消</el-button>
+            <el-button type="primary" native-type="submit" :loading="submitting"
+              >创建工单<el-icon class="submit-arrow"><ArrowRight /></el-icon
+            ></el-button>
+          </div>
+        </div>
+      </footer>
     </form>
   </main>
 </template>
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue'
 import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
-import { Document, Paperclip, SetUp } from '@element-plus/icons-vue'
+import {
+  ArrowLeft,
+  ChatDotRound,
+  Message,
+  Phone,
+  User,
+  UploadFilled,
+  Paperclip,
+  ArrowRight
+} from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import { usePageStore } from '@/stores/page'
@@ -138,6 +196,15 @@ const priority = ref<Ticket['priority']>('中'),
   tags = ref<string[]>([])
 const context = ref(blankContext()),
   files = shallowRef<File[]>([])
+const sourceIcons = { 客服会话: ChatDotRound, 邮件: Message, 电话: Phone, 现场访谈: User }
+const completeness = computed(() => {
+  const needsTitle = !title.value.trim()
+  const needsEvidence = !body.value.trim() && !files.value.length
+  if (needsTitle && needsEvidence) return '待填写标题，待补充正文或附件'
+  if (needsTitle) return '待填写反馈标题'
+  if (needsEvidence) return '待补充正文或附件'
+  return '已具备建单信息'
+})
 const contactOwner = computed(() => session.channels.find((c) => c.name === source.value)?.owner)
 const titleInput = ref<HTMLInputElement>(),
   bodyInput = ref<HTMLTextAreaElement>()
@@ -189,129 +256,203 @@ async function submit() {
 <style scoped>
 .create-page {
   height: 100%;
-  overflow: auto;
+  width: 100%;
+  container-type: inline-size;
   box-sizing: border-box;
-  background: var(--el-bg-color-page);
   color: var(--el-text-color-primary);
+  background: var(--el-bg-color-page);
 }
 .sheet {
-  max-width: 1180px;
-  margin: auto;
-  padding: 24px clamp(16px, 3vw, 42px) 40px;
+  height: 100%;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
 }
-.page-header,
-.actions,
-h2,
-h3 {
-  display: flex;
-  align-items: center;
+.scroll-area {
+  overflow: auto;
+  min-height: 0;
+  scrollbar-gutter: stable;
+}
+.workspace,
+.footer-inner {
+  width: 100%;
+  box-sizing: border-box;
+  max-width: 1512px;
+  margin-inline: auto;
+  padding-inline: clamp(18px, 3cqw, 50px);
+}
+.workspace {
+  padding-block: 22px 24px;
 }
 .page-header {
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 22px;
+  margin-bottom: 17px;
 }
-nav {
-  color: var(--el-text-color-secondary);
-  font-size: 13px;
-}
-nav span {
-  padding: 0 6px;
-}
-nav button {
-  background: none;
-  padding: 0;
-  border: 0;
-  color: var(--el-color-primary);
+.back {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
   font: inherit;
+  font-size: 12px;
+  background: transparent;
+  border: 0;
+  color: var(--el-text-color-secondary);
+  padding: 2px 0;
   cursor: pointer;
 }
+.back:hover {
+  color: var(--el-color-primary);
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
 h1 {
-  font-size: 28px;
-  margin: 8px 0 0;
+  font-size: clamp(25px, 2.7cqw, 34px);
+  line-height: 1.3;
+  margin-top: 6px;
+  letter-spacing: 0.025em;
+}
+h2 {
+  font-size: 16px;
   font-weight: 650;
-  letter-spacing: 0.02em;
+  display: flex;
+  align-items: center;
+  gap: 7px;
 }
-.columns {
-  display: grid;
-  grid-template-columns: minmax(0, 2.2fr) minmax(230px, 1fr);
-  gap: 18px;
-  align-items: start;
-}
-.actions :deep(.el-button) {
-  min-height: 36px;
-  padding-inline: 16px;
-}
-.properties :deep(.el-select__wrapper) {
-  min-height: 38px;
-}
-.properties :deep(.el-select__placeholder) {
-  pointer-events: none;
-}
-.writing {
-  display: grid;
-  gap: 14px;
-  min-width: 0;
-}
-.card {
-  box-sizing: border-box;
-  min-width: 0;
-  padding: 22px;
+.intake-strip,
+.panel {
   border: 1px solid var(--el-border-color-light);
   border-radius: 10px;
   background: var(--el-bg-color);
 }
-h2,
-h3 {
-  gap: 8px;
+.intake-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 20px;
+  margin-bottom: 14px;
+}
+.channels,
+.choices,
+.choice,
+.follow-up,
+.section-head,
+.footer-inner,
+.actions {
+  display: flex;
+  align-items: center;
+}
+.channels,
+.follow-up {
+  gap: 12px;
+}
+.channels > strong,
+.follow-up {
+  font-size: 13px;
+}
+.choices {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.choice {
+  position: relative;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 6px;
+  gap: 6px;
+  padding: 7px 11px;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+}
+.choice input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
   margin: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.choice.chosen {
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
   font-weight: 600;
 }
-h2 {
-  font-size: 17px;
+.choice:focus-within {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 2px;
 }
-h3,
-summary {
-  font-size: 14px;
+.follow-up {
+  border-left: 1px solid var(--el-border-color-light);
+  padding-left: 16px;
+  white-space: nowrap;
 }
-h2 .el-icon,
-h3 .el-icon {
-  color: var(--el-color-primary);
+.follow-up span,
+.section-head > span,
+.upload-hint,
+.submission-info span {
+  color: var(--el-text-color-secondary);
 }
-label {
+.capture {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(240px, 1fr);
+}
+.writing,
+.evidence,
+.classify {
+  padding: 20px 24px;
+  min-width: 0;
+}
+.evidence {
+  border-left: 1px solid var(--el-border-color-lighter);
+  background: var(--el-fill-color-lighter);
+  border-radius: 0 10px 10px 0;
+}
+.section-head {
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.section-head > span,
+.field-label small,
+#content-hint,
+.upload-hint {
+  font-size: 12px;
+}
+.field-label {
   display: block;
+  margin: 12px 0 6px;
   font-size: 13px;
   font-weight: 550;
-  margin: 17px 0 6px;
 }
-.required,
-h3 span {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
+.field-label small {
+  margin-left: 4px;
   font-weight: 400;
-  margin-left: 5px;
+  color: var(--el-text-color-secondary);
 }
-input,
-select,
-textarea {
-  display: block;
+.writing input,
+textarea,
+select {
   width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   border: 1px solid var(--el-border-color);
   border-radius: 6px;
-  background: var(--el-bg-color);
   color: inherit;
-  padding: 9px 11px;
+  background: var(--el-bg-color);
   font: inherit;
   font-size: 14px;
-  box-sizing: border-box;
+  padding: 9px 11px;
 }
 textarea {
+  display: block;
   resize: vertical;
   line-height: 1.65;
 }
 input:focus-visible,
-select:focus-visible,
-textarea:focus-visible {
+textarea:focus-visible,
+select:focus-visible {
   outline: 2px solid var(--el-color-primary);
   outline-offset: 1px;
 }
@@ -320,70 +461,155 @@ textarea::placeholder {
   color: var(--el-text-color-placeholder);
 }
 #content-hint {
-  font-size: 12px;
+  margin-top: 5px;
   color: var(--el-text-color-secondary);
-  margin: 6px 0 0;
 }
 #content-hint.invalid {
   color: var(--el-color-danger);
 }
-.attachments {
-  border-top: 1px solid var(--el-border-color-lighter);
-  padding-top: 16px;
-  margin-top: 18px;
+.evidence :deep(.drop) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 156px;
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--el-bg-color);
 }
-.attachments :deep(.drop) {
-  padding: 20px 10px;
+.evidence :deep(.choose) {
+  margin-top: 4px;
+  padding: 5px 12px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 5px;
+}
+.upload-symbol {
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  border-radius: 9px;
+  padding: 8px;
+  display: flex;
+  font-size: 23px;
+}
+.supplement,
+.classify {
+  margin-top: 12px;
 }
 .supplement {
-  padding: 16px 22px;
+  padding: 13px 24px;
 }
 summary {
   cursor: pointer;
+  color: var(--el-text-color-regular);
+  font-size: 14px;
   font-weight: 550;
 }
-.follow-up {
+.context-grid,
+.attribute-grid {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 6px 12px;
-  align-items: center;
-  margin-top: 10px;
-  padding: 12px;
-  background: var(--el-fill-color-light);
-  border-radius: 6px;
+  gap: 18px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.attribute-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr);
+}
+.classify :deep(.el-select__wrapper) {
+  min-height: 38px;
+}
+.classify :deep(.el-select__placeholder) {
+  pointer-events: none;
+}
+.submit-bar {
+  background: var(--el-bg-color);
+  border-top: 1px solid var(--el-border-color);
+}
+.footer-inner {
+  justify-content: space-between;
+  gap: 14px;
+  padding-block: 12px;
+}
+.submission-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 13px;
+  font-size: 13px;
+}
+.submission-info span {
   font-size: 12px;
 }
-.follow-up span {
-  color: var(--el-text-color-secondary);
+.actions {
+  flex-shrink: 0;
 }
-.follow-up strong {
-  font-weight: 550;
+.actions :deep(.el-button) {
+  height: 36px;
+  padding-inline: 15px;
 }
-@media (max-width: 880px) {
-  .page-header {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    padding-block: 10px;
-    background: var(--el-bg-color-page);
-    border-bottom: 1px solid var(--el-border-color-lighter);
+.submit-arrow {
+  margin-left: 7px;
+}
+@container (max-width:830px) {
+  .channels {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 6px;
   }
-  .columns {
-    grid-template-columns: 1fr;
-  }
-  .card {
+  .writing,
+  .evidence,
+  .classify {
     padding: 16px;
   }
+  .capture {
+    grid-template-columns: minmax(0, 1.5fr) minmax(210px, 1fr);
+  }
 }
-@media (max-width: 540px) {
-  .page-header {
-    flex-wrap: wrap;
+@container (max-width:650px) {
+  .capture,
+  .context-grid,
+  .attribute-grid {
+    grid-template-columns: 1fr;
   }
-  .sheet {
-    padding: 16px 12px 36px;
+  .context-grid,
+  .attribute-grid {
+    gap: 0;
   }
-  h1 {
-    font-size: 23px;
+  .intake-strip {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 12px 16px;
+  }
+  .follow-up {
+    border: 0;
+    padding: 0;
+  }
+  .choice {
+    padding: 6px 8px;
+  }
+  .evidence {
+    border-left: 0;
+    border-top: 1px solid var(--el-border-color-lighter);
+    border-radius: 0 0 10px 10px;
+  }
+  .evidence :deep(.drop) {
+    min-height: 110px;
+  }
+  .submission-info {
+    flex-direction: column;
+    font-size: 12px;
+  }
+}
+@container (max-width:410px) {
+  .workspace,
+  .footer-inner {
+    padding-inline: 12px;
+  }
+  .submission-info span {
+    display: none;
+  }
+  .actions :deep(.el-button) {
+    padding-inline: 9px;
+    margin-left: 4px;
   }
 }
 </style>
