@@ -55,23 +55,34 @@ try {
     await form.waitFor({ state: 'hidden' });
   }
   await act('升级到业务组', '核查对账记录', true);
+  await detail.locator('.detail-head').getByText(/一级初筛/).waitFor();
   await act('接单', '核对业务流水');
-  await act('发起专项核实', '需要核实跨日样本', true);
+  await detail.locator('.detail-head').getByText(/二级分析评估/).waitFor();
+  await act('请二级专项协查', '需要核实跨日样本', true);
   await act('接单', '检查三个样本');
+  await detail.locator('.detail-head').getByText(/二级分析评估/).waitFor();
   await act('提交评估', '确定修复日期转换');
   await act('退回补证', '补一笔跨年记录');
   await act('提交评估', '跨年样本亦可复现');
   await act('批准进入研发', '三笔样本日期须正确');
+  await detail.locator('.detail-head').getByText(/三级研发/).waitFor();
   await detail.getByText('验收标准　三个跨日样本与原账期一致', {exact:true}).waitFor();
   await act('提交复验', '已修正跨日边界');
   await act('退回研发', '一笔跨年样本仍失败');
   await act('提交复验', '修正跨年边界');
   await act('复验通过', '三笔样本均符合验收标准');
   await act('登记发布', '2.4.1 对试点环境生效');
+  await detail.locator('.detail-head').getByText(/二级分析评估/).waitFor();
+  await act('原范围退回研发', '二级验收发现一个已批准场景仍失败');
+  await detail.locator('.detail-head').getByText(/三级研发/).waitFor();
+  await act('提交复验', '已修复原验收场景');
+  await act('复验通过', '二级反馈的样本通过');
+  await act('登记发布', '2.4.2 已覆盖原环境');
   for (const department of ['产品评估组', '技术支持组', '业务运营组']) {
     assert.equal(await detail.locator('dd').first().innerText(), department);
     await act('回传下一节点', '已验证本节点负责的场景');
   }
+  await detail.locator('.detail-head').getByText(/一级初筛/).waitFor();
   await act('仍有问题', '第三笔仍失败');
   await detail.getByRole('button', { name: '提交评估' }).waitFor();
   assert.equal(await detail.locator('dd').first().innerText(), '业务运营组');

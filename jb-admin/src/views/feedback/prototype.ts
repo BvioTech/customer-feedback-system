@@ -11,6 +11,18 @@ export type Stage =
   | '渠道回访'
   | '已结案'
 export type Destination = '业务分流' | '专项核实'
+export type Tier = 1 | 2 | 3
+export const tierNames: Record<Tier, string> = { 1: '一级初筛', 2: '二级分析评估', 3: '三级研发' }
+const stageTier: Record<Exclude<Stage, '待接单'>, Tier> = {
+  一线初筛: 1, 渠道回访: 1, 已结案: 1,
+  业务分流: 2, 专项核实: 2, 待评估: 2, 结果回传: 2,
+  研发修改: 3, 测试复验: 3, 待发布: 3
+}
+export function currentTier(t: Ticket): Tier {
+  // Pending assignments still belong to their sender until accepted.
+  if (t.stage === '待接单') return t.target?.stage === '专项核实' ? 2 : 1
+  return stageTier[t.stage]
+}
 export interface LogEntry {
   at: string
   action: string
@@ -57,7 +69,7 @@ const actions: Record<Stage, Action[]> = {
   待接单: [{ label: '接单', next: '业务分流', prompt: '接单后的排查计划' }],
   业务分流: [
     { label: '提交评估', next: '待评估', prompt: '影响范围与待评事项', assignee: '产品评估组' },
-    { label: '发起专项核实', next: '待接单', prompt: '需要专项核实的证据及原因' }
+    { label: '请二级专项协查', next: '待接单', prompt: '需要同级协查的证据及原因' }
   ],
   专项核实: [
     { label: '提交评估', next: '待评估', prompt: '复现条件与核实结论', assignee: '产品评估组' }
@@ -82,7 +94,11 @@ const actions: Record<Stage, Action[]> = {
   ],
   已结案: []
 }
+const returnToEngineering: Action = { label: '原范围退回研发', next: '研发修改', prompt: '对照已批准的验收标准，哪些场景仍然失败？', assignee: '研发组' }
 export function availableActions(ticket: Ticket) {
+  if (ticket.task && (ticket.stage === '结果回传' || ticket.stage === '业务分流')) {
+    return [...actions[ticket.stage], returnToEngineering]
+  }
   return actions[ticket.stage]
 }
 
@@ -120,12 +136,14 @@ export function applyAction(
 ) {
   if (!availableActions(ticket).includes(action) || !actor.trim() || !note.trim()) return false
   const previousTeam = ticket.team
+  const fromTier = currentTier(ticket)
   let destination = action.next
   let nextTeam = action.assignee || previousTeam
   let detail = note.trim()
   if (destination === '待接单') {
     if (
       !target?.job.trim() ||
+      target.stage !== (ticket.stage === '一线初筛' ? '业务分流' : '专项核实') ||
       !target.team.trim() ||
       !target.grade.trim() ||
       !target.due ||
@@ -187,7 +205,8 @@ export function applyAction(
       ticket.stage +
       ' → ' +
       destination +
-      (nextTeam !== previousTeam ? ' · ' + nextTeam : '')
+      (nextTeam !== previousTeam ? ' · ' + nextTeam : '') +
+      ' ｜ ' + tierNames[fromTier] + ' → ' + tierNames[destination === '待接单' ? 2 : stageTier[destination]]
   })
   if (destination !== '待接单')
     ticket.owner =

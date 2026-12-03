@@ -18,7 +18,7 @@
 
 ## 交互原型与数据库结构
 
-登录后台后打开顶栏「反馈工作台」，可用示例记录演练升级、接单、专项核实、评估、修复、发布与回传。演练使用页面内存，刷新恢复示例。可直接查看[工作台预览](docs/反馈工作台预览.png)。[MongoDB 集合定义](koa-server/design/feedback-collections.js)和[临时库验证脚本](koa-server/design/verify-feedback.js)用于核对字段、条件校验及索引。
+登录后台后打开顶栏「反馈工作台」，可用示例记录演练一级初筛、二级分析评估、三级研发交付及逐级回传；专项协查属于二级内部。演练使用页面内存，刷新恢复示例。可直接查看[工作台预览](docs/反馈工作台预览.png)。[MongoDB 集合定义](koa-server/design/feedback-collections.js)和[临时库验证脚本](koa-server/design/verify-feedback.js)用于核对字段、条件校验及索引。
 
 ## 本机启动
 

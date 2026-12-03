@@ -3,7 +3,7 @@
     <header class="heading">
       <div>
         <h1>反馈工作台</h1>
-        <p>内部服务运营 · 演练数据，刷新后重置</p>
+        <p>一级初筛 → 二级分析评估 → 三级研发处理 · 演练数据，刷新后重置</p>
       </div>
     </header>
     <DeskQueue
@@ -17,7 +17,7 @@
       <button class="back" @click="selectedId = ''">← 返回工单队列</button>
       <div class="case-heading">
         <div class="detail-head">
-          <span>{{ selected.id }} · {{ selected.source }}</span
+          <span>{{ selected.id }} · {{ selected.source }} · {{ tierNames[currentTier(selected)] }}</span
           ><el-tag>{{ selected.stage }}</el-tag>
         </div>
         <h2>{{ selected.title }}</h2>
@@ -229,7 +229,7 @@ import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import DeskQueue from './DeskQueue.vue'
 import { assign, assignable, members, seedTickets } from './desk'
-import { applyAction, availableActions, makeTicket, type Action, type Ticket } from './prototype'
+import { applyAction, availableActions, currentTier, makeTicket, tierNames, type Action, type Ticket } from './prototype'
 const employee = useUserStore()
 const sources = ['客服会话', '邮件', '电话', '现场访谈']
 const tickets = ref(seedTickets()),

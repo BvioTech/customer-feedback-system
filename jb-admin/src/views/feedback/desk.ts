@@ -111,6 +111,10 @@ export function seedTickets() {
     seedStep(t, '接单', '张宁', '核对原始资料')
     if (i === 3) continue
     seedStep(t, '提交评估', '张宁', '多个环境复现，需确定处理范围')
+    if (i === 5) {
+      seedStep(t, '批准进入研发', '何佳', '批准保存门店条件，重新登录后筛选结果应一致')
+      t.task = { id: 'DEV-106', criteria: '重新登录后可恢复已保存的门店条件', approvedBy: '何佳' }
+    }
   }
   seedStep(tickets[6], '登记处理办法', '林悦', '重新同步账号的账单读取权限后复测')
   return tickets

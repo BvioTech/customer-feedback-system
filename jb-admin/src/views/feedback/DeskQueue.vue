@@ -39,7 +39,7 @@
             <tr>
               <th>反馈事项</th>
               <th>优先级</th>
-              <th>当前阶段</th>
+              <th>责任层级 / 阶段</th>
               <th>处理组 / 经办人</th>
               <th>处理时限</th>
             </tr>
@@ -63,6 +63,7 @@
                   :class="{ waiting: t.stage === '待接单', finished: t.stage === '已结案' }"
                   >{{ t.stage }}</span
                 >
+                <small>{{ tierNames[currentTier(t)] }}</small>
               </td>
               <td>
                 <div>{{ t.target?.team || t.team }}</div>
@@ -100,7 +101,7 @@ import {
   Search,
   Stamp
 } from '@element-plus/icons-vue'
-import type { Ticket } from './prototype'
+import { currentTier, tierNames, type Ticket } from './prototype'
 import { dueText, dueTime, inView, views, type DeskView } from './desk'
 const props = defineProps<{ tickets: Ticket[] }>()
 defineEmits<{ open: [id: string]; assign: [id: string]; intake: [] }>()

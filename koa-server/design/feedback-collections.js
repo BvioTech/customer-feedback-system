@@ -80,10 +80,11 @@ module.exports = {
   }, [idx({ ticketId: 1 }, { unique: true, partialFilterExpression: { active: true } }), idx({ candidateId: 1, active: 1 })]),
 
   handoffs: collection(['subjectType', 'subjectId', 'sourceNodeKey', 'activePrincipal', 'direction', 'sourceStage',
-    'targetStage', 'targetDeptId', 'targetDeptName', 'targetJob', 'gradeRule', 'analysis', 'reason', 'expectedOutcome',
+    'sourceTier', 'targetTier', 'targetStage', 'targetDeptId', 'targetDeptName', 'targetJob', 'gradeRule', 'analysis', 'reason', 'expectedOutcome',
     'initiatedBy', 'dueAt', 'status', 'version'], {
     subjectType, subjectId: id, prevHandoffId: id, sourceNodeKey: text, activePrincipal: bool,
     direction: choice('escalate', 'transfer', 'return_evidence', 'reassign', 'return_result'),
+    sourceTier: choice(1, 2, 3), targetTier: choice(1, 2, 3),
     sourceStage: text, targetStage: text, targetDeptId: id, targetDeptName: text, targetJob: text,
     gradeRule: text, qualifications: list(text), analysis: text, evidenceIds: list(id),
     reason: text, expectedOutcome: text, initiatedBy: staff, acceptedBy: staff, assigneeId: id,
@@ -140,6 +141,15 @@ module.exports = {
 };
 
 // Conditional fields are validated even when records are written outside Mongoose.
+// Technical consultation, assessment and acceptance can all be within tier 2.
+module.exports.handoffs.validator.$or = [
+  { direction: 'escalate', sourceTier: 1, targetTier: 2 },
+  { direction: 'escalate', sourceTier: 2, targetTier: 3 },
+  { direction: { $in: ['transfer', 'reassign'] }, $expr: { $eq: ['$sourceTier', '$targetTier'] } },
+  { direction: { $in: ['return_result', 'return_evidence'] }, $expr: {
+    $in: [{ $subtract: ['$sourceTier', '$targetTier'] }, [0, 1]]
+  } },
+];
 module.exports.handoffs.validator.$jsonSchema.anyOf = [
   { properties: { status: choice('pending', 'rejected', 'reassigned') } },
   { properties: { status: choice('accepted') }, required: ['acceptedBy', 'assigneeId', 'acceptedAt'] },

@@ -32,10 +32,17 @@ async function verify() {
     await links.updateOne({ _id: first.insertedId }, { $set: { active: false, endedAt: now } });
     await links.insertOne({ ...link, candidateId: new ObjectId() });
     const handoff = record({ subjectType: 'ticket', subjectId: ticketId, sourceNodeKey: 'triage', activePrincipal: true,
-      direction: 'escalate', sourceStage: 'intake', targetStage: 'business', targetDeptId: actor.deptId, targetDeptName: '业务组',
+      direction: 'escalate', sourceTier: 1, targetTier: 2, sourceStage: 'intake', targetStage: 'business', targetDeptId: actor.deptId, targetDeptName: '业务组',
       targetJob: '运营', gradeRule: '不限', analysis: '已核对日期', reason: '需复核原始数据', expectedOutcome: '复核日期', initiatedBy: actor,
       dueAt: now, status: 'pending', version: 1 });
     const handoffs = db.collection('handoffs');
+    await assert.rejects(handoffs.insertOne({ ...handoff, targetTier: 3 }), { code: 121 });
+    await assert.rejects(handoffs.insertOne({ ...handoff, sourceTier: 2, targetTier: 2 }), { code: 121 });
+    for (const [direction, sourceTier, targetTier] of [
+      ['transfer', 2, 2], ['escalate', 2, 3], ['return_result', 3, 2], ['return_result', 2, 1],
+    ]) {
+      await handoffs.insertOne({ ...handoff, direction, sourceTier, targetTier, sourceNodeKey: direction + sourceTier });
+    }
     const round = await handoffs.insertOne({ ...handoff });
     await assert.rejects(handoffs.updateOne({ _id: round.insertedId }, { $set: { status: 'accepted' } }), { code: 121 });
     const claim = () => handoffs.updateOne({ _id: round.insertedId, status: 'pending', version: 1 }, {
