@@ -40,21 +40,24 @@
               @click="withdrawTag(ticket, tag.key, actor)"
               >撤回我的标记</el-button
             >
-            <el-button v-else text type="primary" @click="add(tag.name)">我也标记</el-button>
+            <el-button
+              v-else-if="session.tagOptions.some((t) => t.key === tag.key)"
+              text
+              type="primary"
+              @click="add(tag.name)"
+              >我也标记</el-button
+            >
           </li>
         </ul>
         <form @submit.prevent="add(input)">
           <label
-            >标签名称<input
-              v-model="input"
-              :list="listId"
-              maxlength="32"
-              placeholder="选择已有标签或输入新名称"
-              required
-          /></label>
-          <datalist :id="listId">
-            <option v-for="tag in session.tagOptions" :key="tag.key" :value="tag.name" />
-          </datalist>
+            >标签名称<select v-model="input" required>
+              <option value="" disabled>选择分类标签</option>
+              <option v-for="tag in session.tagOptions" :key="tag.key" :value="tag.name">
+                {{ tag.name }}
+              </option>
+            </select></label
+          >
           <el-button native-type="submit">添加标签</el-button>
         </form>
         <h3>紧急程度</h3>
@@ -98,7 +101,6 @@ const editing = ref(false),
   input = ref(''),
   reason = ref('')
 const next = ref<Urgency>('unassessed')
-const listId = 'tag-options-' + props.ticket.id
 const urgencyColor = {
   unassessed: 'info',
   routine: 'primary',

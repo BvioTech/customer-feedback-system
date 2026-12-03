@@ -63,11 +63,11 @@ export const feedbackPages = [
     hint: '按渠道和部门查看积压、超时和关闭情况'
   },
   {
-    key: 'channels',
-    title: '渠道与跟进人',
-    group: '统计与流程',
+    key: 'management',
+    title: '业务管理',
+    group: '管理',
     stage: '',
-    hint: '维护来源渠道、可选跟进人和新单默认跟进人'
+    hint: '维护来源渠道、人员跟进职责和分类标签'
   },
   {
     key: 'settings',

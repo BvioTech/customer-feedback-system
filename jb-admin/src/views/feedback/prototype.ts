@@ -136,7 +136,7 @@ export interface Action {
   prompt: string
   assignee?: string
 }
-export function markTag(ticket: Ticket, name: string, actor: string) {
+export function validateTagName(name: string) {
   const display = name.normalize('NFKC').trim().replace(/\s+/gu, ' ')
   const key = tagKey(display)
   if (!key || display.length > 32) return '请输入 1 至 32 个字的标签'
@@ -145,6 +145,12 @@ export function markTag(ticket: Ticket, name: string, actor: string) {
     Object.keys(urgencyNames).includes(key)
   )
     return '请用紧急程度字段记录这个等级'
+}
+export function markTag(ticket: Ticket, name: string, actor: string) {
+  const error = validateTagName(name)
+  if (error) return error
+  const display = name.normalize('NFKC').trim().replace(/\s+/gu, ' ')
+  const key = tagKey(display)
   let tag = ticket.tags.find((item) => item.key === key)
   if (tag?.authors.includes(actor)) return '你已经标记过这个标签'
   if (!tag) {

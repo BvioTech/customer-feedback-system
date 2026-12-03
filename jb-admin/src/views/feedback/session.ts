@@ -6,6 +6,7 @@ import {
   eventTime,
   intakeChannels,
   markTag,
+  validateTagName,
   tagKey,
   type Ticket,
   type Urgency
@@ -55,6 +56,8 @@ export const useFeedbackSession = defineStore('feedback-prototype', () => {
   useEventListener(window, 'storage', (event) => {
     if (account && (event.key === 'feedback.channels.v1.' + account || event.key === null))
       channels.value = loadChannels(account)
+    if (account && (event.key === tagStorageKey(account) || event.key === null))
+      catalog.value = loadTags(account)
   })
   function saveChannel(candidate: IntakeChannel, previous?: IntakeChannel) {
     const clean = {
@@ -103,21 +106,65 @@ export const useFeedbackSession = defineStore('feedback-prototype', () => {
   }
   const urgencyFilter = ref<Urgency | ''>(''),
     tagFilter = ref('')
-  const initialTags = ['账单对账', '数据导出', '操作体验'].map((name) => ({
+  type CatalogTag = { key: string; name: string; enabled: boolean }
+  const initialTags: CatalogTag[] = ['账单对账', '数据导出', '操作体验'].map((name) => ({
     key: tagKey(name),
-    name
+    name,
+    enabled: true
   }))
+  const tagStorageKey = (id: string) => 'feedback.tags.v1.' + id
+  function loadTags(id: string): CatalogTag[] {
+    try {
+      const raw = localStorage.getItem(tagStorageKey(id))
+      if (raw) {
+        const list = JSON.parse(raw)
+        if (
+          Array.isArray(list) &&
+          list.every(
+            (t) =>
+              t &&
+              typeof t.name === 'string' &&
+              tagKey(t.name) === t.key &&
+              !validateTagName(t.name) &&
+              typeof t.enabled === 'boolean'
+          )
+        )
+          return list
+      }
+    } catch {
+      /* Fall back to the initial catalog. */
+    }
+    return [...initialTags]
+  }
   const catalog = ref([...initialTags])
   const tagOptions = computed(() =>
-    [...catalog.value].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
+    catalog.value.filter((t) => t.enabled).sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
   )
-  function addTicketTag(ticket: Ticket, name: string, actor: string) {
+  function saveCatalogTag(name: string, enabled = true, existingKey?: string) {
+    const error = validateTagName(name)
+    if (error) return error
     const key = tagKey(name)
-    const existing = catalog.value.find((tag) => tag.key === key)
-    const error = markTag(ticket, existing?.name || name, actor)
-    if (!error && !existing)
-      catalog.value.push({ key, name: ticket.tags.find((tag) => tag.key === key)!.name })
-    return error
+    const latest = loadTags(account)
+    const existing = latest.find((t) => t.key === key)
+    if (existing && !existingKey) return '词表中已有这个名称'
+    if (existingKey && (!existing || existing.key !== existingKey)) return '请刷新词表后重试'
+    const entry = {
+      key,
+      name: existing?.name || name.normalize('NFKC').trim().replace(/\s+/gu, ' '),
+      enabled
+    }
+    const next = existing ? latest.map((t) => (t.key === key ? entry : t)) : [...latest, entry]
+    try {
+      localStorage.setItem(tagStorageKey(account), JSON.stringify(next))
+    } catch {
+      return '浏览器未能保存标签词表，请重试'
+    }
+    catalog.value = next
+  }
+  function addTicketTag(ticket: Ticket, name: string, actor: string) {
+    const entry = tagOptions.value.find((tag) => tag.key === tagKey(name))
+    if (!entry) return '请选择启用的分类标签'
+    return markTag(ticket, entry.name, actor)
   }
   const view = ref<DeskView>('全部工单'),
     search = ref(''),
@@ -130,7 +177,10 @@ export const useFeedbackSession = defineStore('feedback-prototype', () => {
     reviewId = ref('')
   const groups = ref([{ id: 'P-01', title: '跨账期退款核对', ids: ['FB-101', 'FB-102'] }])
   function enter(id: string) {
-    if (account !== id) channels.value = loadChannels(id)
+    if (account !== id) {
+      channels.value = loadChannels(id)
+      catalog.value = loadTags(id)
+    }
     if (account && account !== id) {
       tickets.value = seedTickets()
       view.value = '全部工单'
@@ -138,7 +188,6 @@ export const useFeedbackSession = defineStore('feedback-prototype', () => {
       priority.value = '全部优先级'
       urgencyFilter.value = ''
       tagFilter.value = ''
-      catalog.value = [...initialTags]
       sort.value = '按处理时限'
       pendingAction.value = undefined
       timeScope.value = '全部时限'
@@ -168,6 +217,8 @@ export const useFeedbackSession = defineStore('feedback-prototype', () => {
     priority,
     urgencyFilter,
     tagFilter,
+    catalog,
+    saveCatalogTag,
     tagOptions,
     addTicketTag,
     sort

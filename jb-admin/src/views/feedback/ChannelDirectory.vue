@@ -1,14 +1,27 @@
 <template>
-  <section class="module" aria-label="渠道与跟进人">
+  <section class="module" aria-label="来源渠道管理">
     <header>
       <div>
-        <h2>{{ editing ? (existing ? '编辑渠道' : '新增渠道') : '渠道与跟进人' }}</h2>
+        <h2>{{ editing ? (existing ? '编辑渠道' : '新增渠道') : '来源渠道' }}</h2>
         <p>默认跟进人负责这个渠道的新单；在办工单可以单独移交。</p>
       </div>
       <el-button v-if="!editing" type="primary" @click="start()">新增渠道</el-button>
     </header>
+    <div v-if="!editing" class="filters">
+      <input
+        type="search"
+        v-model.trim="query"
+        aria-label="搜索渠道"
+        placeholder="搜索渠道或跟进人"
+      />
+      <select v-model="status" aria-label="渠道状态">
+        <option value="all">全部状态</option>
+        <option value="enabled">启用</option>
+        <option value="disabled">停用</option>
+      </select>
+    </div>
     <div v-if="!editing" class="scroll">
-      <table>
+      <table aria-label="来源渠道清单">
         <thead>
           <tr>
             <th>渠道</th>
@@ -19,15 +32,20 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="c in session.channels" :key="c.id">
+          <tr v-for="c in filteredChannels" :key="c.id">
             <td>{{ c.name }}</td>
             <td>{{ c.owner }}</td>
             <td>{{ c.members.join('、') }}</td>
-            <td>{{ c.enabled ? '启用' : '停用' }}</td>
+            <td>
+              <el-tag size="small" :type="c.enabled ? 'success' : 'info'">{{
+                c.enabled ? '启用' : '停用'
+              }}</el-tag>
+            </td>
             <td><el-button text type="primary" @click="start(c)">编辑</el-button></td>
           </tr>
         </tbody>
       </table>
+      <el-empty v-if="!filteredChannels.length" description="没有匹配的渠道" />
     </div>
     <form v-else class="channel-form" @submit.prevent="save">
       <label
@@ -64,11 +82,20 @@
   </section>
 </template>
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { staff } from './desk'
 import { useFeedbackSession, type IntakeChannel } from './session'
 const session = useFeedbackSession()
+const query = ref(''),
+  status = ref('all')
+const filteredChannels = computed(() =>
+  session.channels.filter(
+    (c) =>
+      (status.value === 'all' || c.enabled === (status.value === 'enabled')) &&
+      [c.name, ...c.members].some((value) => value.includes(query.value))
+  )
+)
 const editing = ref(false),
   existing = ref<IntakeChannel>(),
   error = ref('')
@@ -92,6 +119,8 @@ function save() {
   error.value = session.saveChannel(draft.value, existing.value) || ''
   if (error.value) return
   editing.value = false
+  query.value = ''
+  status.value = 'all'
   ElMessage.success('渠道设置已保存')
 }
 </script>

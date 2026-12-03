@@ -32,11 +32,8 @@
               <select id="intake-contact" v-model="contactOwner" :disabled="!selectedChannel">
                 <option v-for="name in selectedChannel?.members" :key="name">{{ name }}</option>
               </select>
-              <el-button text type="primary" @click="manageChannels = true"
-                >管理渠道与跟进人</el-button
-              >
             </div>
-            <p v-if="!selectedChannel">暂无启用渠道，请先添加或启用一个渠道。</p>
+            <p v-if="!selectedChannel">暂无启用渠道。请到「业务管理」的「来源渠道」启用渠道后再建单。</p>
           </section>
 
           <section class="capture panel" aria-label="反馈内容与附件">
@@ -164,13 +161,6 @@
         </div>
       </footer>
     </form>
-    <el-dialog
-      v-model="manageChannels"
-      title="管理渠道与跟进人"
-      width="min(720px,95vw)"
-      destroy-on-close
-      ><ChannelDirectory
-    /></el-dialog>
   </main>
 </template>
 <script setup lang="ts">
@@ -194,7 +184,6 @@ import { feedbackPage } from './pages'
 import { makeTicket, urgencyNames, type Ticket, type Urgency } from './prototype'
 import { attachMaterials, blankContext } from './materials'
 import FilePicker from './FilePicker.vue'
-import ChannelDirectory from './ChannelDirectory.vue'
 
 const route = useRoute(),
   router = useRouter(),
@@ -217,8 +206,7 @@ const sourceIcons: Record<string, typeof Message> = {
   phone: Phone,
   visit: User
 }
-const manageChannels = ref(false),
-  overrideOwner = ref('')
+const overrideOwner = ref('')
 const selectedChannel = computed(() => session.enabledChannels.find((c) => c.id === source.value))
 watch(
   () => session.enabledChannels,
@@ -243,6 +231,9 @@ const completeness = computed(() => {
   if (needsTitle) return '待填写反馈标题'
   if (needsEvidence) return '待补充正文或附件'
   return '已具备建单信息'
+})
+watch(() => session.tagOptions, (options) => {
+  tags.value = tags.value.filter(name => options.some(tag => tag.name === name))
 })
 const contactOwner = computed({
   get: () => overrideOwner.value || selectedChannel.value?.owner || '',

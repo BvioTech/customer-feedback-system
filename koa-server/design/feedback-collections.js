@@ -69,7 +69,7 @@ module.exports = {
   }, [unique({ channelId: 1, sourceEventId: 1 }), idx({ channelId: 1, threadRef: 1, occurredAt: 1 })]),
 
   feedback_tags: collection(['name', 'normalizedName', 'createdBy'], {
-    name: tagName, normalizedName: text, createdBy: staff,
+    name: tagName, normalizedName: text, enabled: { bsonType: 'bool' }, createdBy: staff,
   }, [unique({ normalizedName: 1 })]),
 
   ticket_tag_marks: collection(['ticketId', 'tagId', 'markedBy'], {

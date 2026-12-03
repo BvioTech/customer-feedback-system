@@ -13,7 +13,6 @@
       @assign="openAssignment"
       @intake="openIntake"
     />
-    <ChannelDirectory v-else-if="!isTicket && section === 'channels'" />
     <OperationsPage
       v-else-if="!isTicket && (section === 'reports' || section === 'settings')"
       :page="section"
@@ -177,7 +176,7 @@
               <option v-for="name in contactChoices" :key="name">{{ name }}</option>
             </select></label
           >
-          <p v-if="!contactChoices.length">请先在「渠道与跟进人」为该渠道添加可选人员。</p>
+          <p v-if="!contactChoices.length">请在「业务管理」的「跟进职责」中为该渠道安排跟进人。</p>
           <label>移交原因<textarea v-model.trim="note" rows="3" required /></label>
         </template>
         <template v-else-if="mode === 'assign' && assigned">
@@ -268,7 +267,6 @@ import { storeToRefs } from 'pinia'
 import { feedbackPages, feedbackPage, type FeedbackPage } from './pages'
 import { useFeedbackSession } from './session'
 import OperationsPage from './OperationsPage.vue'
-import ChannelDirectory from './ChannelDirectory.vue'
 import WorkflowPage from './WorkflowPage.vue'
 import { useUserStore } from '@/stores/user'
 import DeskQueue from './DeskQueue.vue'
@@ -298,7 +296,7 @@ const { tickets } = storeToRefs(session)
 const section = computed(() => (route.meta.section as FeedbackPage) || 'workbench')
 const workflowSection = computed(() => {
   const key = section.value
-  return key === 'settings' || key === 'reports' || key === 'channels' || key === 'workbench'
+  return key === 'settings' || key === 'reports' || key === 'management' || key === 'workbench'
     ? undefined
     : key
 })

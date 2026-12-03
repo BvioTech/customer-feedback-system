@@ -152,7 +152,7 @@ defineEmits<{
   assign: [id: string]
   intake: []
 }>()
-const { view, search, priority, sort, timeScope, tagFilter, urgencyFilter, tagOptions } =
+const { view, search, priority, sort, timeScope, tagFilter, urgencyFilter, catalog: tagOptions } =
   storeToRefs(useFeedbackSession())
 const activeTagName = computed(
   () => tagOptions.value.find((tag) => tag.key === tagFilter.value)?.name || tagFilter.value

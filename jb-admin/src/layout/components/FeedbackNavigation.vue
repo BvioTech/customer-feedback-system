@@ -1,7 +1,7 @@
 <template>
   <nav class="feedback-nav" :class="{ compact: collapsed }" aria-label="反馈工作台导航">
     <section v-for="group in groups" :key="group.name" :aria-label="group.name">
-      <h2 v-if="!collapsed && group.name === '日常工作'">{{ group.name }}</h2>
+      <h2 v-if="!collapsed && ['日常工作', '管理'].includes(group.name)">{{ group.name }}</h2>
       <button
         v-else-if="!collapsed"
         class="group-toggle"
@@ -10,7 +10,7 @@
       >
         {{ group.name }}<span aria-hidden="true">{{ expanded === group.name ? '▾' : '▸' }}</span>
       </button>
-      <div v-show="collapsed || group.name === '日常工作' || expanded === group.name">
+      <div v-show="collapsed || ['日常工作', '管理'].includes(group.name) || expanded === group.name">
         <router-link
           v-for="item in group.entries"
           :key="item.page.key"
