@@ -1,46 +1,83 @@
 <template>
   <div v-if="filterable" class="ledger-tools">
+    <small>{{ rows.length }} 条记录</small>
     <label
-      >经办层级
-      <select v-model="tier">
-        <option value="">全部层级</option>
-        <option v-for="n in orders" :key="n" :value="n">{{ tierNames[n] }}</option>
-      </select></label
-    >
-    <label
-      >记录类型
-      <select v-model="kind">
-        <option>全部记录</option>
-        <option>流程动作</option>
-        <option>退回与重开</option>
-        <option>指派与协作</option>
-      </select></label
-    >
-    <small>{{ rows.length }} 条 · 最近在前</small>
+      >时间顺序
+      <select v-model="newestFirst">
+        <option :value="false">从收件开始</option>
+        <option :value="true">最近在前</option>
+      </select>
+    </label>
+    <details class="history-filters">
+      <summary>
+        筛选记录<span v-if="tier || kind !== '全部记录'">
+          ·
+          {{
+            [tier && levels[tier], kind !== '全部记录' && kind].filter(Boolean).join(' / ')
+          }}</span
+        >
+      </summary>
+      <div class="filter-fields">
+        <label
+          >经办层级
+          <select v-model="tier">
+            <option value="">全部层级</option>
+            <option v-for="n in orders" :key="n" :value="n">{{ tierNames[n] }}</option>
+          </select></label
+        >
+        <label
+          >记录类型
+          <select v-model="kind">
+            <option>全部记录</option>
+            <option>流程动作</option>
+            <option>退回与重开</option>
+            <option>指派与协作</option>
+          </select></label
+        >
+      </div>
+    </details>
   </div>
   <ol class="timeline">
-    <li v-for="(entry, i) in rows" :key="i" :class="{ returned: returns.includes(entry.action) }">
+    <li
+      v-for="{ entry, index } in rows"
+      :key="index"
+      :class="{ returned: returns.includes(entry.action) }"
+    >
       <header>
-        <strong>{{ entry.action }}</strong
+        <strong>{{ headline(entry) }}</strong
         ><time>{{ entry.at }}</time>
       </header>
       <div class="who">
-        {{ entry.tier ? tierNames[entry.tier] + '　·　' : '' }}{{ entry.actor }}
+        {{ entry.tier ? levels[entry.tier] + ' · ' : '' }}经手人 {{ entry.actor }}
       </div>
       <template v-if="entry.flow">
-        <div class="route">
-          <span>{{ nodeLabel(entry.flow.from) }}</span
-          ><b aria-label="转至">→</b><span>{{ nodeLabel(entry.flow.to) }}</span>
-        </div>
-        <p>{{ entry.flow.reason }}</p>
-        <div v-if="entry.flow.request" class="request">
-          <div>
-            接收要求　{{ entry.flow.request.team }} · {{ entry.flow.request.job }} ·
-            {{ entry.flow.request.grade }} · {{ entry.flow.request.member || '部门队列' }}
+        <p>
+          <b>{{ reasonLabel(entry) }}</b
+          >　{{ entry.flow.reason }}
+        </p>
+        <p v-if="entry.flow.to.stage === '待接单'" class="pending-owner">
+          接单前仍由{{ assignee(entry.flow.from) }}负责。
+        </p>
+        <details>
+          <summary>查看交接明细</summary>
+          <dl>
+            <dt>办理前</dt>
+            <dd>{{ nodeLabel(entry.flow.from) }}</dd>
+            <dt>办理后</dt>
+            <dd>{{ nodeLabel(entry.flow.to) }}</dd>
+          </dl>
+          <div v-if="entry.flow.request" class="request">
+            <div>
+              接收要求　{{ entry.flow.request.team }} · {{ entry.flow.request.job }} ·
+              {{ entry.flow.request.grade }} · {{ entry.flow.request.member || '部门队列' }}
+            </div>
+            <div>接单期限　{{ entry.flow.request.due.replace('T', ' ') }}</div>
+            <div>期望产出　{{ entry.flow.request.expectedOutcome }}</div>
           </div>
-          <div>接单期限　{{ entry.flow.request.due.replace('T', ' ') }}</div>
-          <div>期望产出　{{ entry.flow.request.expectedOutcome }}</div>
-        </div>
+          <div v-if="entry.release" class="request">
+            发布版本　{{ entry.release.version }}<br />生效范围　{{ entry.release.scope }}
+          </div>
+        </details>
       </template>
       <p v-else>{{ entry.detail }}</p>
       <el-button
@@ -61,6 +98,8 @@ import { tierNames, type LogEntry, type Responsibility, type Tier } from './prot
 const props = defineProps<{ entries: LogEntry[]; filterable?: boolean }>()
 defineEmits<{ material: [id: string] }>()
 const orders: Tier[] = [1, 2, 3]
+const levels: Record<Tier, string> = { 1: '一级', 2: '二级', 3: '三级' }
+const newestFirst = ref(false)
 const tier = ref<Tier | ''>(''),
   kind = ref('全部记录')
 watch(
@@ -72,8 +111,9 @@ watch(
 )
 const returns = ['原范围退回研发', '退回研发', '退回补证', '仍有问题']
 const rows = computed(() => {
-  if (!props.filterable) return props.entries
-  return props.entries.filter((e) => {
+  const indexed = props.entries.map((entry, index) => ({ entry, index }))
+  if (!props.filterable) return indexed
+  const matches = indexed.filter(({ entry: e }) => {
     if (tier.value && e.tier !== tier.value) return false
     switch (kind.value) {
       case '退回与重开':
@@ -86,22 +126,100 @@ const rows = computed(() => {
         return true
     }
   })
+  return newestFirst.value ? matches.reverse() : matches
 })
+function assignee(n: Responsibility) {
+  return n.owner === n.team + '值班' ? n.team + '值班队列' : n.team + '的' + n.owner
+}
 function nodeLabel(n: Responsibility) {
-  return n.stage + ' · ' + n.team + ' / ' + (n.owner === n.team + '值班' ? '值班队列' : n.owner)
+  return levels[n.tier] + ' · ' + n.stage + ' · ' + assignee(n)
+}
+function headline(entry: LogEntry) {
+  const flow = entry.flow
+  if (!flow) return entry.action
+  const { from, to, request } = flow
+  if (to.stage === '待接单' && request) {
+    return (
+      from.team +
+      '发起' +
+      (request.stage === '专项核实' ? '专项协查' : '升级') +
+      '，等待' +
+      (request.member ? request.team + '的' + request.member : request.team) +
+      '接单'
+    )
+  }
+  switch (entry.action) {
+    case '接单':
+      return assignee(to) + '已接单，开始' + (to.stage === '专项核实' ? '专项核实' : '业务核实')
+    case '提交评估':
+      return from.team + '提交核实结果，由' + to.team + '评估'
+    case '批准进入研发':
+      return from.team + '批准修改，交' + to.team + '处理'
+    case '提交复验':
+      return from.team + '提交修改，由' + to.team + '复验'
+    case '退回研发':
+      return from.team + '复验未通过，退回' + to.team + '修改'
+    case '原范围退回研发':
+      return from.team + '按原批准范围退回' + to.team + '修改'
+    case '退回补证':
+      return from.team + '退回' + to.team + '补充证据'
+    case '复验通过':
+      return from.team + '复验通过，交' + to.team + '安排发布'
+    case '登记发布':
+      return (
+        from.team +
+        '发布' +
+        (entry.release?.version || '修复版本') +
+        '，交' +
+        to.team +
+        (to.stage === '渠道回访' ? '回访' : '验收')
+      )
+    case '回传下一节点':
+      return from.team + '完成验收，交' + to.team + (to.stage === '渠道回访' ? '回访' : '继续验收')
+    case '仍有问题':
+      return '原渠道回访仍有问题，交' + to.team + '重新核实'
+    case '确认解决':
+      return '原渠道回访确认解决，工单关闭'
+    case '转业务处置':
+      return from.team + '决定转业务处理，交' + to.team + '跟进'
+    case '登记处理办法':
+      return from.team + '已登记处理办法，交' + assignee(to) + '回访'
+    default:
+      return entry.action
+  }
+}
+function reasonLabel(entry: LogEntry) {
+  if (returns.includes(entry.action)) return '退回原因'
+  if (entry.action === '接单') return '排查计划'
+  if (entry.flow?.to.stage === '待接单') return '交接原因'
+  if (entry.action === '批准进入研发') return '批准依据'
+  if (entry.action === '提交复验') return '修改说明'
+  if (entry.action === '提交评估') return '核实情况'
+  return '处置说明'
 }
 </script>
 <style scoped>
 .ledger-tools,
-header,
-.route {
+header {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
 .ledger-tools {
-  padding-bottom: 8px;
+  padding: 0 0 14px;
+  gap: 12px;
+}
+.history-filters summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--el-color-primary);
+}
+.filter-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 6px;
 }
 .ledger-tools label,
 .ledger-tools small,
@@ -156,18 +274,10 @@ header strong {
 .who {
   margin: 3px 0;
 }
-.route {
-  font-size: 12px;
-  margin-top: 8px;
-}
-.route span,
 .request {
   background: var(--el-fill-color-light);
   padding: 4px 7px;
   border-radius: 4px;
-}
-.route b {
-  color: var(--el-text-color-secondary);
 }
 p,
 .request {
@@ -177,5 +287,30 @@ p,
 }
 .request {
   padding: 7px 10px;
+}
+.timeline details {
+  margin: 5px 0;
+  font-size: 12px;
+}
+.timeline summary {
+  cursor: pointer;
+  color: var(--el-color-primary);
+  width: fit-content;
+}
+.timeline dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 10px;
+}
+.timeline dd {
+  margin: 0;
+}
+.timeline dt,
+.pending-owner,
+.timeline p b {
+  color: var(--el-text-color-secondary);
+}
+.timeline p b {
+  font-weight: 500;
 }
 </style>

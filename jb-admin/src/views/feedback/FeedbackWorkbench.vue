@@ -89,21 +89,34 @@
               ><el-button native-type="submit">记录备注</el-button>
             </form></template
           >
-          <CaseTiers v-if="tab === '流转历史'" :ticket="selected" @material="showMaterial" />
+          <template v-if="tab === '流转历史'">
+            <div class="history-views" role="group" aria-label="历史查看方式">
+              <button
+                v-for="view in historyViews"
+                :key="view"
+                :aria-pressed="historyView === view"
+                @click="historyView = view"
+              >
+                {{ view }}
+              </button>
+            </div>
+            <CaseEvents
+              v-if="historyView === '按时间看经过'"
+              :entries="selected.logs"
+              filterable
+              @material="showMaterial"
+            />
+            <CaseTiers v-else :ticket="selected" @material="showMaterial" />
+          </template>
           <p v-if="tab === '事项概览' && visibleLog[0]" class="last-event">
             最近处置 · {{ visibleLog[0].action }} · {{ visibleLog[0].actor }}
             <el-button text type="primary" @click="tab = '流转历史'"
               >查看流转历史（{{ selected.logs.length }}）</el-button
             >
           </p>
-          <template v-if="tab === '流转历史' || tab === '内部协作'"
-            ><h3>
-              {{ tab === '内部协作' ? '协作记录' : '完整处理记录' }}
-            </h3>
-            <CaseEvents
-              :entries="visibleLog"
-              :filterable="tab === '流转历史'"
-              @material="showMaterial" />
+          <template v-if="tab === '内部协作'"
+            ><h3>协作记录</h3>
+            <CaseEvents :entries="visibleLog" @material="showMaterial" />
             <el-empty v-if="!visibleLog.length" description="暂无协作记录" :image-size="44"
           /></template>
         </section>
@@ -335,6 +348,8 @@ const tabs = ['事项概览', '反馈与材料', '内部协作', '流转历史']
   ),
   memo = ref('')
 const materialFocus = ref('')
+const historyViews = ['按时间看经过', '按层级看处置'] as const
+const historyView = ref<(typeof historyViews)[number]>('按时间看经过')
 function showMaterial(id = '') {
   materialFocus.value = id
   tab.value = '反馈与材料'
@@ -789,6 +804,28 @@ form textarea {
   border-top: 1px solid var(--el-border-color-light);
   padding-top: 12px;
   color: var(--el-text-color-secondary);
+}
+.history-views {
+  display: inline-flex;
+  padding: 3px;
+  gap: 3px;
+  margin-bottom: 12px;
+  background: var(--el-fill-color-light);
+  border-radius: 7px;
+}
+.history-views button {
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  color: var(--el-text-color-secondary);
+  font: inherit;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.history-views button[aria-pressed='true'] {
+  color: var(--el-text-color-primary);
+  background: var(--el-bg-color);
+  box-shadow: 0 0 0 1px var(--el-border-color);
 }
 .pending {
   margin-top: 14px;
