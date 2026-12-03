@@ -170,7 +170,6 @@ export const useFeedbackSession = defineStore('feedback-prototype', () => {
     search = ref(''),
     priority = ref('全部优先级'),
     sort = ref('按处理时限')
-  const pendingAction = ref<{ id: string; label: string; actor?: string }>()
   const timeScope = ref('全部时限'),
     workPerson = ref('林悦'),
     reviewFilter = ref('待决定'),
@@ -189,7 +188,6 @@ export const useFeedbackSession = defineStore('feedback-prototype', () => {
       urgencyFilter.value = ''
       tagFilter.value = ''
       sort.value = '按处理时限'
-      pendingAction.value = undefined
       timeScope.value = '全部时限'
       workPerson.value = '林悦'
       reviewFilter.value = '待决定'
@@ -205,7 +203,6 @@ export const useFeedbackSession = defineStore('feedback-prototype', () => {
     saveChannel,
     channelFor,
     reassignContact,
-    pendingAction,
     timeScope,
     workPerson,
     reviewFilter,

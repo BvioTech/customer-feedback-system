@@ -29,8 +29,13 @@
             {{ compareId === g.id ? '收起案例' : '对照来源案例' }} · {{ g.ids.length }} 条
           </button>
           <div v-if="compareId === g.id" class="case-compare">
-            <div v-for="t in session.tickets.filter((t) => g.ids.includes(t.id))" :key="t.id">
-              <strong>{{ t.source }} · {{ t.title }}</strong>
+            <div
+              v-for="t in session.tickets.filter((t) => g.ids.includes(t.id))"
+              :key="t.id"
+              class="ticket-list-row"
+              @click="openTicketRow"
+            >
+              <TicketLink :id="t.id">{{ t.source }} · {{ t.title }}</TicketLink>
               <p>{{ excerpt(t.quote, 140) }}</p>
               <small>{{ t.context?.impact || '未登记影响范围' }} · {{ t.stage }}</small>
               <button class="link" @click="$emit('open', t.id, 'materials')">
@@ -67,14 +72,15 @@
             <h3>
               {{ lane }} <small>{{ laneRows(lane).length }}</small>
             </h3>
-            <button
+            <article
               v-for="t in laneRows(lane)"
               :key="t.id"
-              class="task"
-              @click="$emit('open', t.id)"
+              class="task ticket-list-row"
+              @click="openTicketRow"
             >
               <small>{{ t.task?.id }} · {{ t.id }}</small
-              ><strong>{{ t.title }}</strong> <span>验收标准 · {{ t.task?.criteria }}</span>
+              ><TicketLink :id="t.id">{{ t.title }}</TicketLink>
+              <span>验收标准 · {{ t.task?.criteria }}</span>
               <span v-if="latest(t, ['退回研发', '原范围退回研发', '复验通过', '提交复验'])"
                 >最近复验 ·
                 {{
@@ -85,14 +91,19 @@
                 }}</span
               >
               <small>{{ ownerLabel(t) }} · {{ fileCount(t) }} 份附件</small>
-            </button>
+              <TicketActions
+                v-if="lane !== '已交付'"
+                :ticket="t"
+                @act="$emit('act', t.id, $event)"
+              />
+            </article>
             <p v-if="!laneRows(lane).length" class="empty">暂无任务</p>
           </section>
         </div></template
       >
 
       <template v-else>
-        <ReleaseJournal v-if="page === 'releases'" @open="(id, tab) => $emit('open', id, tab)" />
+        <ReleaseJournal v-if="page === 'releases'" />
         <div class="filters">
           <label v-if="page === 'inbox'"
             >收件范围
@@ -126,9 +137,9 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="t in results" :key="t.id">
+              <tr v-for="t in results" :key="t.id" class="ticket-list-row" @click="openTicketRow">
                 <td>
-                  <button class="link" @click="$emit('open', t.id)">{{ t.title }}</button
+                  <TicketLink :id="t.id">{{ t.title }}</TicketLink
                   ><small>{{ t.id }} · {{ t.source }}</small>
                   <button
                     v-if="fileCount(t)"
@@ -177,7 +188,18 @@
                   <template v-else>{{ c.value(t) }}</template>
                 </td>
                 <td>
-                  <el-button size="small" @click="handleRow(t)">{{ rowAction(t) }}</el-button>
+                  <el-button
+                    v-if="page === 'inbox' && t.stage === '一线初筛'"
+                    size="small"
+                    @click="readIncoming(t)"
+                    >办理初筛</el-button
+                  >
+                  <TicketActions
+                    v-else-if="canActInQueue(t)"
+                    :ticket="t"
+                    @act="$emit('act', t.id, $event, page === 'work' ? person : undefined)"
+                  />
+                  <TicketLink v-else :id="t.id">查看原单</TicketLink>
                 </td>
               </tr>
             </tbody>
@@ -231,7 +253,7 @@
             v-for="(a, i) in availableActions(incoming)"
             :key="a.label"
             :type="i === 0 ? 'primary' : 'default'"
-            @click="$emit('act', incoming.id, a.label)"
+            @click="actOnIncoming(a.label)"
             >{{ a.label }}</el-button
           >
         </div>
@@ -241,6 +263,10 @@
 </template>
 
 <script setup lang="ts">
+import TicketLink from './TicketLink.vue'
+import { openTicketRow } from './ticketRow'
+import TicketActions from './TicketActions.vue'
+
 import PageHeading from '@/components/PageHeading.vue'
 import { feedbackIcons } from '@/menu'
 
@@ -471,32 +497,31 @@ const cols: Record<Section, Column[]> = {
   ]
 }
 const columns = computed(() => cols[props.page])
-function rowAction(t: Ticket) {
-  if (props.page === 'work' && relation(t) === '待我接单') return '接单'
-  if (props.page === 'inbox' && t.stage === '一线初筛') return '办理初筛'
-  if (props.page === 'releases' && t.stage === '待发布') return '登记发布'
-  if (props.page === 'deliveries')
-    return returnedDelivery(t)
-      ? '跟进退回'
-      : t.stage === '已结案'
-        ? '查关闭依据'
-        : t.stage === '结果回传'
-          ? '办理验收'
-          : '登记回访'
-  return '查看原单'
+function readIncoming(ticket: Ticket) {
+  inboxId.value = ticket.id
+  reading.value = true
 }
-function handleRow(t: Ticket) {
-  const label = rowAction(t)
-  if (label === '办理初筛') {
-    inboxId.value = t.id
-    reading.value = true
-    return
+function actOnIncoming(label: string) {
+  if (!incoming.value) return
+  reading.value = false
+  emit('act', incoming.value.id, label)
+}
+function canActInQueue(t: Ticket) {
+  if (!availableActions(t).length) return false
+  switch (props.page) {
+    case 'work':
+      return !!relation(t) && relation(t) !== '等待对方接单'
+    case 'inbox':
+      return t.stage === '渠道回访'
+    case 'releases':
+      return t.stage === '待发布'
+    case 'deliveries':
+      return ['结果回传', '渠道回访'].includes(t.stage) || returnedDelivery(t)
+    case 'triage':
+      return true
+    default:
+      return false
   }
-  if (label === '登记发布' || label === '接单') {
-    emit('act', t.id, label, label === '接单' ? person.value : undefined)
-    return
-  }
-  emit('open', t.id)
 }
 </script>
 <style scoped src="./module.css"></style>

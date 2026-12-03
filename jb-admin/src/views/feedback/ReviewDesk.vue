@@ -7,17 +7,21 @@
     </div>
     <div class="review-layout">
       <aside aria-label="评估队列">
-        <button
+        <article
           v-for="t in filtered"
           :key="t.id"
-          class="review-item"
-          :aria-pressed="selected?.id === t.id"
-          @click="id = t.id"
+          class="review-item ticket-list-row"
+          :class="{ chosen: selected?.id === t.id }"
+          @click="openTicketRow"
         >
-          <small>{{ t.id }} · {{ reviewStatus(t) }}</small
-          ><strong>{{ t.title }}</strong
-          ><span>{{ t.source }} · {{ t.priority }}优先级</span></button
-        ><el-empty v-if="!filtered.length" description="没有匹配的评估事项" :image-size="48" />
+          <small>{{ t.id }} · {{ reviewStatus(t) }}</small>
+          <TicketLink :id="t.id">{{ t.title }}</TicketLink>
+          <span>{{ t.source }} · {{ t.priority }}优先级</span>
+          <el-button size="small" :aria-pressed="selected?.id === t.id" @click="id = t.id"
+            >查看评估依据</el-button
+          >
+        </article>
+        <el-empty v-if="!filtered.length" description="没有匹配的评估事项" :image-size="48" />
       </aside>
       <section v-if="selected" class="brief" aria-label="评估依据">
         <div class="brief-head">
@@ -71,6 +75,9 @@
   </div>
 </template>
 <script setup lang="ts">
+import TicketLink from './TicketLink.vue'
+import { openTicketRow } from './ticketRow'
+
 import { computed, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useFeedbackSession } from './session'
@@ -114,7 +121,7 @@ const related = computed(() => {
 })
 </script>
 <style scoped src="./module.css">
-.review-item[aria-pressed='true'] {
+.review-item.chosen {
   background: var(--el-color-primary-light-9);
   box-shadow: inset 3px 0 var(--el-color-primary);
 }
@@ -162,7 +169,7 @@ aside {
   display: grid;
   gap: 5px;
 }
-.review-item[aria-pressed='true'] {
+.review-item.chosen {
   border-color: var(--el-color-primary);
 }
 .review-item span,
@@ -245,7 +252,7 @@ aside {
     flex-wrap: wrap;
   }
 }
-.review-item[aria-pressed='true'] {
+.review-item.chosen {
   background: var(--el-color-primary-light-9);
   box-shadow: inset 3px 0 var(--el-color-primary);
 }

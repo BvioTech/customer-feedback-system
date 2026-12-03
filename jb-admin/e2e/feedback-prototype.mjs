@@ -46,7 +46,7 @@ try {
   await home.getByLabel('查找工单').fill('FB-108');
   await home.getByRole('button',{name:'查找工单',exact:true}).click();
   const searched=page.getByRole('region',{name:'工单列表'});
-  await searched.getByRole('button',{name:/下载明细时提示超时/}).waitFor();
+  await searched.getByRole('link',{name:/下载明细时提示超时/}).waitFor();
   assert.equal(await searched.locator('tbody tr').count(),1);
   await searched.getByLabel('搜索反馈').fill('');
   await page.getByText('反馈工作台', { exact: true }).first().click();
@@ -55,10 +55,17 @@ try {
   await board.waitFor();
   if (process.env.PROTOTYPE_IMAGE) await page.screenshot({ path: process.env.PROTOTYPE_IMAGE });
   await board.getByLabel('时限筛选').selectOption('已超时');
-  await board.getByRole('button',{name:/下载明细时提示超时/}).waitFor();
+  await board.getByRole('link',{name:/下载明细时提示超时/}).waitFor();
   assert.equal(await board.locator('tbody tr').count(),1);
   await board.getByLabel('时限筛选').selectOption('全部时限');
-  await board.getByRole('button',{name:/导出的门店编码/}).click();
+  const deskRow = board.locator('tr').filter({has:page.getByRole('link',{name:/导出的门店编码/})});
+  await deskRow.getByRole('button',{name:'更多办理操作'}).click();
+  await page.getByRole('menuitem',{name:'原范围退回研发',exact:true}).click();
+  const quickReturn = page.getByRole('dialog',{name:'原范围退回研发'});
+  await quickReturn.waitFor();
+  assert.equal(new URL(page.url()).pathname, '/admin/feedback/workbench');
+  await quickReturn.getByRole('button',{name:'取消'}).click();
+  await deskRow.locator('[data-label="最近处置"]').click();
   const progress = detail.getByRole('region',{name:'闭环进度'});
   await progress.locator('.track [aria-current="step"]').getByText('二级 · 交付验收').waitFor();
   assert.equal(await progress.locator('.return-route li').count(),3);
@@ -126,6 +133,7 @@ try {
   await page.getByLabel('演练员工').selectOption('宋岚');
   await page.locator('.module tbody tr').filter({hasText:'FB-102'}).getByRole('button',{name:'接单',exact:true}).click();
   await page.getByRole('dialog').waitFor();
+  assert.equal(new URL(page.url()).pathname, '/admin/feedback/work');
   assert.equal(await page.getByLabel('操作人员（演练）').inputValue(),'宋岚');
   await page.getByRole('button',{name:'取消',exact:true}).click();
   await goToModule('登记与初筛');
@@ -245,7 +253,7 @@ try {
   await page.getByRole('button', { name: '指派 FB-102' }).click();
   await page.getByLabel('指派给').selectOption('周扬');
   await page.getByRole('button', { name: '确认指派' }).click();
-  await board.getByRole('button', { name: /月底对账时/ }).click();
+  await board.getByRole('link', { name: /月底对账时/ }).click();
   await progress.getByText('业务运营组 · 周扬', { exact:true }).waitFor();
   await detail.getByRole('button', {name:'接单',exact:true}).click();
   assert.equal(await page.getByLabel('操作人员（演练）').locator('option').count(),1);
@@ -328,7 +336,7 @@ try {
     await page.locator('.journal li').filter({hasText:'对账验证样本'}).getByText(v,{exact:true}).waitFor();
   }
   await goToModule('验收与回访');
-  await page.locator('.module tbody tr').filter({hasText:'对账验证样本'}).getByRole('button',{name:'办理验收'}).click();
+  await page.locator('.module tbody tr').filter({hasText:'对账验证样本'}).locator('td[data-label="交付内容"]').click();
   for (const department of ['产品评估组', '技术支持组', '业务运营组']) {
     assert.ok((await progress.locator('.handoff b').first().innerText()).includes(department));
     await act('回传下一节点', '已验证本节点负责的场景');
@@ -340,7 +348,7 @@ try {
   assert.ok((await progress.locator('.handoff b').first().innerText()).startsWith('业务运营组'));
   await side.getByRole('link',{name:'全部工单',exact:true}).click();
   await page.getByRole('group',{name:'工单状态筛选'}).getByRole('button', { name: /^全部工单/ }).click();
-  await board.getByRole('button', { name: /批量导出后/ }).click();
+  await board.getByRole('link', { name: /批量导出后/ }).click();
   await act('登记处理办法', '原渠道给出操作办法');
   await act('确认解决', '原会话已确认');
   assert.equal(await progress.locator('.track li').filter({hasText:'未经过'}).count(),3);
@@ -365,7 +373,7 @@ try {
   await tagDialog.getByRole('button',{name:'保存标签'}).click();
   await manager.getByRole('table',{name:'标签词表'}).getByText('月结阻塞').waitFor();
   await side.getByRole('link',{name:'全部工单',exact:true}).click();
-  await board.getByRole('button',{name:/下载明细时提示超时/}).click();
+  await board.getByRole('link',{name:/下载明细时提示超时/}).click();
   await detail.getByRole('button',{name:'编辑标签'}).click();
   const labelEditor = page.getByRole('dialog',{name:'标签与紧急程度'});
   await labelEditor.getByLabel('经手人员（演练）').selectOption('林悦');
@@ -391,7 +399,7 @@ try {
   await board.getByLabel('紧急程度筛选').selectOption('critical');
   assert.equal(await board.locator('tbody tr').count(),1);
   await board.locator('tbody tr').filter({hasText:'FB-108'}).waitFor();
-  await board.getByRole('button',{name:/下载明细时提示超时/}).click();
+  await board.getByRole('link',{name:/下载明细时提示超时/}).click();
   await detail.getByRole('button',{name:'编辑标签'}).click();
   await labelEditor.getByLabel('经手人员（演练）').selectOption('林悦');
   await shared.getByRole('button',{name:'撤回我的标记'}).click();
@@ -468,7 +476,7 @@ try {
   await page.getByRole('button',{name:'保存渠道'}).click();
   await goToModule('工单统计');
   await page.getByLabel('来源渠道').selectOption({label:'售后客户群'});
-  await page.getByRole('button',{name:/渠道维护演练/}).click();
+  await page.getByRole('link',{name:/渠道维护演练/}).click();
   assert.equal(await currentContact.innerText(),'吴桐');
   await detail.locator('.detail-head').getByText(/客户群/).waitFor();
   const businessOwner = await progress.locator('.handoff b').first().innerText();
@@ -496,6 +504,22 @@ try {
   await page.keyboard.press('Escape');
   await createPage.getByRole('radio',{name:'售后客户群'}).check();
   assert.equal(await createPage.getByLabel('原渠道跟进人').inputValue(),'林悦');
+  await goToModule('修复与测试');
+  const devCard = page.locator('.task').filter({has:page.getByRole('button',{name:'提交复验',exact:true})}).first();
+  const taskTitle = await devCard.getByRole('link').innerText();
+  await devCard.getByRole('button',{name:'提交复验',exact:true}).click();
+  const qaForm = page.getByRole('dialog',{name:'提交复验'});
+  await qaForm.locator('textarea').fill('研发已从列表提交复验，附本轮说明');
+  await qaForm.getByRole('button',{name:'保存记录'}).click();
+  await qaForm.waitFor({state:'hidden'});
+  assert.equal(new URL(page.url()).pathname, '/admin/feedback/tasks');
+  const qaCard = page.locator('.lanes > section').filter({has:page.getByRole('heading',{name:/测试复验/})}).locator('.task').filter({hasText:taskTitle});
+  await qaCard.locator('small').first().click();
+  await detail.getByRole('button',{name:'复验通过',exact:true}).waitFor();
+  await detail.getByRole('button',{name:'流转历史',exact:true}).click();
+  await detail.locator('.timeline li').filter({hasText:'研发已从列表提交复验，附本轮说明'}).waitFor();
+  await detail.getByRole('button',{name:/返回修复与测试/}).click();
+  await qaCard.getByRole('link',{name:taskTitle}).waitFor();
   assert.deepEqual(errors, []);
   console.log('Verified authenticated entry, intake, three-stage routing, evidence return, approval, QA retry, reverse handoffs, reopening and closure.');
 } finally {

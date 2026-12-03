@@ -181,3 +181,11 @@ select.feedback-select:disabled {
     min-height: 40px;
   }
 }
+
+.ticket-list-row {
+  cursor: pointer;
+}
+tr.ticket-list-row:hover,
+tr.ticket-list-row:focus-within {
+  background: var(--el-fill-color-lighter);
+}

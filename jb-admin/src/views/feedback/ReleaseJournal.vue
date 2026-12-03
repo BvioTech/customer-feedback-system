@@ -8,13 +8,13 @@
       </select>
     </div>
     <ul>
-      <li v-for="row in filtered" :key="row.key">
+      <li v-for="row in filtered" :key="row.key" class="ticket-list-row" @click="openTicketRow">
         <div>
           <strong>{{ row.version }}</strong
           ><span>{{ row.scope }}</span>
         </div>
-        <button class="link" @click="$emit('open', row.ticket.id, 'history')">
-          {{ row.ticket.id }} · {{ row.ticket.title }}</button
+        <TicketLink :id="row.ticket.id" tab="history">
+          {{ row.ticket.id }} · {{ row.ticket.title }}</TicketLink
         ><small>{{ row.at }} · {{ row.actor }}</small>
       </li>
     </ul>
@@ -22,9 +22,11 @@
   </section>
 </template>
 <script setup lang="ts">
+import TicketLink from './TicketLink.vue'
+import { openTicketRow } from './ticketRow'
+
 import { computed, ref } from 'vue'
 import { useFeedbackSession } from './session'
-defineEmits<{ open: [id: string, tab?: 'materials' | 'history'] }>()
 const session = useFeedbackSession(),
   version = ref('')
 const rows = computed(() =>

@@ -71,15 +71,16 @@
               <th>处理组 / 经办人</th>
               <th>最近处置</th>
               <th>处理时限</th>
+              <th>办理</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="t in rows" :key="t.id">
+            <tr v-for="t in rows" :key="t.id" class="ticket-list-row" @click="openTicketRow">
               <td data-label="反馈事项">
-                <button class="issue" @click="$emit('open', t.id)">
+                <TicketLink class="issue" :id="t.id">
                   <strong>{{ t.title }}</strong
                   ><span>{{ t.id }}　·　{{ t.source }}</span>
-                </button>
+                </TicketLink>
                 <small v-if="t.tags.length"
                   >{{
                     t.tags
@@ -129,6 +130,13 @@
               <td data-label="处理时限" :class="{ late: t.stage !== '已结案' && dueTime(t) < now }">
                 {{ dueText(t, now) }}
               </td>
+              <td data-label="办理">
+                <TicketActions
+                  v-if="t.stage !== '已结案'"
+                  :ticket="t"
+                  @act="$emit('act', t.id, $event)"
+                /><span v-else>—</span>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -138,6 +146,10 @@
   </div>
 </template>
 <script setup lang="ts">
+import TicketLink from './TicketLink.vue'
+import { openTicketRow } from './ticketRow'
+import TicketActions from './TicketActions.vue'
+
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ArrowDown, Plus, Search } from '@element-plus/icons-vue'
 import { currentTier, urgencyNames, tierNames, type Ticket } from './prototype'
@@ -149,6 +161,7 @@ import { useFeedbackSession } from './session'
 const props = defineProps<{ tickets: Ticket[] }>()
 defineEmits<{
   open: [id: string, tab?: 'materials' | 'history']
+  act: [id: string, label: string]
   assign: [id: string]
   intake: []
 }>()

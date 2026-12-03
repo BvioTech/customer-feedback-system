@@ -66,11 +66,14 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="t in metricRows" :key="t.id">
+              <tr
+                v-for="t in metricRows"
+                :key="t.id"
+                class="ticket-list-row"
+                @click="openTicketRow"
+              >
                 <td>
-                  <button class="link" @click="$emit('open', t.id)">
-                    {{ t.id }} · {{ t.title }}
-                  </button>
+                  <TicketLink :id="t.id"> {{ t.id }} · {{ t.title }} </TicketLink>
                 </td>
                 <td data-label="来源">{{ t.source }}</td>
                 <td data-label="责任层级">{{ tierNames[currentTier(t)] }}</td>
@@ -108,6 +111,9 @@
   </section>
 </template>
 <script setup lang="ts">
+import TicketLink from './TicketLink.vue'
+import { openTicketRow } from './ticketRow'
+
 import PageHeading from '@/components/PageHeading.vue'
 import { feedbackIcons } from '@/menu'
 
@@ -118,7 +124,6 @@ import { staff, dueTime, dueText } from './desk'
 import { currentTier, handoffRoute, tierNames, type Ticket } from './prototype'
 import { ownerLabel } from './queueFacts'
 defineProps<{ page: 'settings' | 'reports' }>()
-defineEmits<{ open: [id: string] }>()
 const session = useFeedbackSession()
 const reportTeam = ref('')
 const teams = [...new Set(staff.map((s) => s.team))]

@@ -11,12 +11,12 @@
       :tickets="tickets"
       @open="openTicket"
       @assign="openAssignment"
+      @act="startFromQueue"
       @intake="openIntake"
     />
     <OperationsPage
       v-else-if="!isTicket && (section === 'reports' || section === 'settings')"
       :page="section"
-      @open="openTicket"
     />
     <WorkflowPage
       v-else-if="!isTicket && workflowSection"
@@ -199,8 +199,8 @@
             指派后等待接收人接单，当前责任人仍为 {{ assigned.owner }}。
           </p>
         </template>
-        <template v-else-if="mode === 'action' && activeAction && selected">
-          <p class="context">{{ selected.id }} · {{ selected.title }}</p>
+        <template v-else-if="mode === 'action' && activeAction && actionTicket">
+          <p class="context">{{ actionTicket.id }} · {{ actionTicket.title }}</p>
           <label
             >操作人员（演练）<select class="feedback-select" v-model="actor" required>
               <option v-for="s in operators" :value="s.name" :key="s.name">
@@ -243,8 +243,8 @@
             <label>发布版本<input v-model.trim="version" required maxlength="80" /></label
             ><label>生效范围<input v-model.trim="scope" required maxlength="200" /></label>
           </div>
-          <p v-if="selected.task && selected.stage === '测试复验'" class="context">
-            原验收标准　{{ selected.task.criteria }}
+          <p v-if="actionTicket.task && actionTicket.stage === '测试复验'" class="context">
+            原验收标准　{{ actionTicket.task.criteria }}
           </p>
           <label v-if="activeAction.label === '确认解决'"
             >解决类别<select class="feedback-select" v-model="category">
@@ -269,7 +269,7 @@
 import PageHeading from '@/components/PageHeading.vue'
 import { feedbackIcons } from '@/menu'
 
-import { computed, ref, shallowRef, onMounted } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
@@ -294,6 +294,7 @@ import {
   handoffRoute,
   eventTime,
   tierNames,
+  type Ticket,
   type Action
 } from './prototype'
 const employee = useUserStore()
@@ -355,9 +356,11 @@ const note = ref(''),
   version = ref(''),
   scope = ref(''),
   category = ref('版本修复')
-const nextRoute = computed(() => selected.value && handoffRoute(selected.value.stage))
+const actionTicketId = ref('')
+const actionTicket = computed(() => tickets.value.find((t) => t.id === actionTicketId.value))
+const nextRoute = computed(() => actionTicket.value && handoffRoute(actionTicket.value.stage))
 const operators = computed(() => {
-  const t = selected.value
+  const t = actionTicket.value
   if (!t) return []
   if (t.target) return assignable(t).filter((s) => !t.target?.member || t.target.member === s.name)
   if (t.team === '渠道组' && t.owner === t.contactOwner)
@@ -369,22 +372,11 @@ const operators = computed(() => {
 function openTicket(id: string, tab?: 'materials' | 'history') {
   router.push({ name: 'FeedbackTicket', params: { id }, query: { origin: section.value, tab } })
 }
-function startFromQueue(id: string, label: string, actor?: string) {
-  session.pendingAction = { id, label, actor }
-  openTicket(id)
+function startFromQueue(id: string, label: string, operator?: string) {
+  const ticket = tickets.value.find((t) => t.id === id)
+  const action = ticket && availableActions(ticket).find((a) => a.label === label)
+  if (ticket && action) openAction(action, ticket, operator)
 }
-onMounted(() => {
-  const intent = session.pendingAction,
-    t = selected.value
-  if (!intent || !t || t.id !== intent.id) return
-  session.pendingAction = undefined
-  const action = availableActions(t).find((a) => a.label === intent.label)
-  if (action) {
-    openAction(action)
-    if (intent.actor && operators.value.some((s) => s.name === intent.actor))
-      actor.value = intent.actor
-  }
-})
 function backToSource() {
   router.push(origin.value.key === 'home' ? '/index' : '/feedback/' + origin.value.key)
 }
@@ -407,7 +399,9 @@ function openContact() {
   person.value = ''
   dialog.value = true
 }
-function openAction(a: Action) {
+function openAction(a: Action, t: Ticket | undefined = selected.value, operator?: string) {
+  if (!t) return
+  actionTicketId.value = t.id
   draftFiles.value = []
   activeAction.value = a
   mode.value = 'action'
@@ -417,10 +411,11 @@ function openAction(a: Action) {
   scope.value = ''
   person.value = ''
   expectedOutcome.value = nextRoute.value?.expectedOutcome || ''
-  category.value = selected.value?.task ? '版本修复' : '操作指导'
-  const t = selected.value
+  category.value = t.task ? '版本修复' : '操作指导'
   actor.value =
-    operators.value.find((s) => s.name === t?.owner)?.name || operators.value[0]?.name || ''
+    operators.value.find((s) => s.name === (operator || t.owner))?.name ||
+    operators.value[0]?.name ||
+    ''
   const defaultDate = new Date(Date.now() + 3600000)
   due.value = new Date(defaultDate.getTime() - defaultDate.getTimezoneOffset() * 60000)
     .toISOString()
@@ -456,8 +451,14 @@ function submit() {
       return
   } else if (mode.value === 'action') {
     const a = activeAction.value,
-      t = selected.value
-    if (!a || !t || !operators.value.some((s) => s.name === actor.value)) return
+      t = actionTicket.value
+    if (
+      !a ||
+      !t ||
+      !availableActions(t).includes(a) ||
+      !operators.value.some((s) => s.name === actor.value)
+    )
+      return
     let evidence = note.value
     if (a.label === '批准进入研发') evidence += ' ｜ 验收标准 ' + criteria.value
     if (a.label === '确认解决') evidence += ' ｜ 解决类别 ' + category.value
