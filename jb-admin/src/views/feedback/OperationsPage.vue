@@ -1,8 +1,8 @@
 <template>
-  <section class="module" :aria-label="page === 'reports' ? '运营看板' : '渠道与组织配置'">
+  <section class="module" :aria-label="feedbackPage(page).title">
     <header>
       <div>
-        <h2>{{ page === 'reports' ? '运营看板' : '渠道与组织配置' }}</h2>
+        <h2>{{ feedbackPage(page).title }}</h2>
         <p>
           {{
             page === 'reports'
@@ -243,6 +243,7 @@
   </section>
 </template>
 <script setup lang="ts">
+import { feedbackPage } from './pages'
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useFeedbackSession } from './session'
 import { staff, dueTime, dueText, assignable } from './desk'

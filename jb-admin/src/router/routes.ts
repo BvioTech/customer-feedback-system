@@ -1,4 +1,4 @@
-import { feedbackPages } from '@/views/feedback/pages'
+import { feedbackPages, feedbackPage } from '@/views/feedback/pages'
 // 首页
 export const homeRoutes = [
   {
@@ -79,7 +79,7 @@ export const routes = [
   {
     path: '/feedback/workbench',
     name: 'FeedbackWorkbench',
-    meta: { title: '反馈工作台', auth: true },
+    meta: { title: feedbackPage('workbench').title, auth: true },
     component: () => import('@/views/feedback/FeedbackWorkbench.vue')
   },
   ...systemRoutes,

@@ -15,7 +15,7 @@
           @visible-change="(e: any) => handleVisible(e, index)"
         >
           <div class="tabs-item-label" :class="activeType(element)" size="large">
-            <span>{{ element.title || element.meta.title }}</span>
+            <span>{{ feedbackPages.find(p => element.path === '/feedback/' + p.key)?.title || element.title || element.meta.title }}</span>
             <el-icon
               v-if="element.fullPath !== '/index'"
               class="icon"
@@ -67,6 +67,7 @@
 </template>
 
 <script setup lang="ts">
+import { feedbackPages } from '@/views/feedback/pages'
 import { computed, ref, type ComputedRef, onMounted, watch, nextTick } from "vue";
 import { useRouter } from 'vue-router';
 import { usePageStore } from "@/stores/page";

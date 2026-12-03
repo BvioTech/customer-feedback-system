@@ -1,13 +1,76 @@
 export const feedbackPages = [
-  { key: 'workbench', title: '工单总览' },
-  { key: 'work', title: '我的待办' },
-  { key: 'inbox', title: '一级收件箱' },
-  { key: 'triage', title: '二级分析分流' },
-  { key: 'reviews', title: '准入评估' },
-  { key: 'tasks', title: '三级研发与测试' },
-  { key: 'releases', title: '发布中心' },
-  { key: 'deliveries', title: '验收与回访' },
-  { key: 'reports', title: '运营看板' },
-  { key: 'settings', title: '渠道与组织配置' }
+  {
+    key: 'work',
+    title: '我的待办',
+    group: '日常工作',
+    stage: '',
+    hint: '查看需要我办理或接单的反馈'
+  },
+  {
+    key: 'workbench',
+    title: '全部工单',
+    group: '日常工作',
+    stage: '',
+    hint: '跨部门查找和跟踪所有反馈'
+  },
+  {
+    key: 'inbox',
+    title: '登记与初筛',
+    group: '反馈处理流程',
+    stage: '一级',
+    hint: '录入各渠道来件，决定直接处理或交业务核实'
+  },
+  {
+    key: 'triage',
+    title: '核实与分流',
+    group: '反馈处理流程',
+    stage: '二级',
+    hint: '比对案例、核实原因，交专项协查或送评'
+  },
+  {
+    key: 'reviews',
+    title: '评估是否交研发',
+    group: '反馈处理流程',
+    stage: '二级',
+    hint: '根据证据决定交研发、退回补证或由业务处理'
+  },
+  {
+    key: 'tasks',
+    title: '修复与测试',
+    group: '反馈处理流程',
+    stage: '三级',
+    hint: '按批准的验收标准修改、复验或返修'
+  },
+  {
+    key: 'releases',
+    title: '登记发布',
+    group: '反馈处理流程',
+    stage: '三级',
+    hint: '记录版本、生效范围和发布时间'
+  },
+  {
+    key: 'deliveries',
+    title: '验收与回访',
+    group: '反馈处理流程',
+    stage: '回传',
+    hint: '二级验收交付结果，再由一级回到原渠道回访结案'
+  },
+  {
+    key: 'reports',
+    title: '工单统计',
+    group: '统计与设置',
+    stage: '',
+    hint: '按渠道和部门查看积压、超时和关闭情况'
+  },
+  {
+    key: 'settings',
+    title: '渠道与人员设置',
+    group: '统计与设置',
+    stage: '',
+    hint: '设置渠道跟进人，查看部门、岗位与接单资格'
+  }
 ] as const
 export type FeedbackPage = (typeof feedbackPages)[number]['key']
+export function feedbackPage(key: FeedbackPage) {
+  return feedbackPages.find((p) => p.key === key)!
+}

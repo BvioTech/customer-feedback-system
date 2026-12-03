@@ -25,7 +25,7 @@
         <section class="home-panel">
           <div class="panel-head">
             <h2>临期与超时工单</h2>
-            <button class="link" @click="searchTickets">查看总览</button>
+            <button class="link" @click="searchTickets">查看全部工单</button>
           </div>
           <ul>
             <li v-for="t in urgent" :key="t.id">
@@ -75,6 +75,7 @@
   </main>
 </template>
 <script setup lang="ts">
+import { feedbackPage } from '@/views/feedback/pages'
 import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDark } from '@vueuse/core'
@@ -97,26 +98,26 @@ onMounted(() => {
 onUnmounted(() => clearInterval(timer))
 const entries = computed(() => [
   {
-    name: '一级收件箱',
+    name: feedbackPage('inbox').title,
     path: 'inbox',
     count: session.tickets.filter((t) => t.stage === '一线初筛').length,
     unit: '条待初筛'
   },
   {
-    name: '二级准入评估',
+    name: feedbackPage('reviews').title,
     path: 'reviews',
     count: session.tickets.filter((t) => t.stage === '待评估').length,
     unit: '条待决定'
   },
   {
-    name: '三级研发与测试',
+    name: feedbackPage('tasks').title,
     path: 'tasks',
     count: session.tickets.filter((t) => ['研发修改', '测试复验', '待发布'].includes(t.stage))
       .length,
     unit: '项处理中'
   },
   {
-    name: '验收与回访',
+    name: feedbackPage('deliveries').title,
     path: 'deliveries',
     count: session.tickets.filter((t) => ['结果回传', '渠道回访'].includes(t.stage)).length,
     unit: '条待验收或回访'

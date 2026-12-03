@@ -2,7 +2,7 @@
   <main class="bench">
     <header v-if="!isTicket && section === 'workbench'" class="heading">
       <div>
-        <h1>反馈工作台</h1>
+        <h1>{{ feedbackPage('workbench').title }}</h1>
         <p>一级初筛 → 二级分析评估 → 三级研发处理 · 演练数据，刷新后重置</p>
       </div>
     </header>
@@ -30,7 +30,7 @@
     >
     <article v-if="selected" class="case" aria-label="反馈详情">
       <button class="back" @click="backToSource">
-        ← 返回{{ origin.key === 'workbench' ? '工单队列' : origin.title }}
+        ← 返回{{ origin.title }}
       </button>
       <div class="case-heading">
         <div class="detail-head">
@@ -293,7 +293,7 @@ import { computed, ref, shallowRef, watch, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
-import { feedbackPages, type FeedbackPage } from './pages'
+import { feedbackPages, feedbackPage, type FeedbackPage } from './pages'
 import { useFeedbackSession } from './session'
 import OperationsPage from './OperationsPage.vue'
 import WorkflowPage from './WorkflowPage.vue'
@@ -332,7 +332,7 @@ const isTicket = computed(() => route.name === 'FeedbackTicket')
 const origin = computed(() =>
   route.query.origin === 'home'
     ? { key: 'home', title: '办理首页' }
-    : feedbackPages.find((p) => p.key === route.query.origin) || feedbackPages[0]
+    : feedbackPages.find((p) => p.key === route.query.origin) || feedbackPage('workbench')
 )
 const assignmentId = ref('')
 const selected = computed(() => tickets.value.find((t) => t.id === route.params.id))

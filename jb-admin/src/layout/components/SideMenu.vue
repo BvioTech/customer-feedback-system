@@ -1,6 +1,8 @@
 <template>
   <div class="side_menu">
+    <FeedbackNavigation v-if="currentPage.startsWith('/feedback/')" :items="sideMenu" :collapsed="collapse" />
     <el-menu
+      v-else
       :collapse="collapse"
       class="elmenu"
       size="mini"
@@ -53,7 +55,7 @@
       </template>
     </el-menu>
     <div class="footer">
-      <el-button type="primary" @click="onCollapse" size="small" class="collapse-btn">
+      <el-button type="primary" @click="onCollapse" size="small" class="collapse-btn" :aria-label="collapse?'展开导航':'收起导航'">
         <el-icon size="24">
           <ArrowRight v-if="collapse" />
           <ArrowLeft v-else />
@@ -69,6 +71,7 @@ import { useRouter } from 'vue-router'
 import { useLayoutStore } from '../../stores/layout'
 import { type MenuItem } from '../../menu'
 import { useDark } from '@vueuse/core'
+import FeedbackNavigation from './FeedbackNavigation.vue'
 import {
   ArrowLeft,
   ArrowRight,

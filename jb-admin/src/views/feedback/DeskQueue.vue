@@ -1,20 +1,19 @@
 <template>
   <div class="desk">
-    <aside aria-label="工作视图">
-      <h2>工作视图</h2>
-      <button v-for="(v, i) in views" :key="v" :aria-pressed="view === v" @click="view = v">
-        <el-icon><component :is="icons[i]" /></el-icon><span>{{ v }}</span
-        ><b>{{ tickets.filter((t) => inView(t, v)).length }}</b>
-      </button>
-    </aside>
     <section class="board" aria-label="工单列表">
       <header>
         <div>
-          <h2>{{ view }}</h2>
+          <h2>工单列表</h2>
           <p>{{ rows.length }} 条工单</p>
         </div>
         <el-button type="primary" :icon="Plus" @click="$emit('intake')">登记反馈</el-button>
       </header>
+      <div class="state-filter" role="group" aria-label="工单状态筛选">
+        <span>状态筛选</span>
+        <button v-for="v in views" :key="v" :aria-pressed="view === v" @click="view = v">
+          {{ v }} <b>{{ tickets.filter((t) => inView(t, v)).length }}</b>
+        </button>
+      </div>
       <div class="toolbar">
         <el-input
           v-model="search"
@@ -107,17 +106,7 @@
 </template>
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import {
-  ArrowDown,
-  Collection,
-  Connection,
-  Finished,
-  List,
-  Phone,
-  Plus,
-  Search,
-  Stamp
-} from '@element-plus/icons-vue'
+import { ArrowDown, Plus, Search } from '@element-plus/icons-vue'
 import { currentTier, tierNames, type Ticket } from './prototype'
 import { latest } from './queueFacts'
 import { fileCount } from './materials'
@@ -130,7 +119,6 @@ defineEmits<{
   assign: [id: string]
   intake: []
 }>()
-const icons = [List, Collection, Connection, Stamp, Phone, Finished]
 const { view, search, priority, sort, timeScope } = storeToRefs(useFeedbackSession())
 const now = ref(Date.now())
 let timer: ReturnType<typeof setInterval>
@@ -165,33 +153,26 @@ const rows = computed(() => {
 })
 </script>
 <style scoped>
-.desk {
-  display: grid;
-  grid-template-columns: 190px minmax(0, 1fr);
-  gap: 22px;
-  align-items: start;
-}
-.board,
-aside {
+.board {
   background: var(--el-bg-color);
   border: 1px solid var(--el-border-color-light);
   border-radius: 10px;
 }
-aside {
-  padding: 14px 8px;
+.state-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 22px;
+  border-top: 1px solid var(--el-border-color-lighter);
 }
-aside h2 {
-  font-size: 13px;
-  margin: 0 12px 12px;
+.state-filter > span {
+  margin-right: 5px;
+  font-size: 12px;
   color: var(--el-text-color-secondary);
 }
-aside button {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 11px 12px;
-  margin: 3px 0;
+.state-filter button {
+  padding: 7px 10px;
   cursor: pointer;
   border: 0;
   border-radius: 6px;
@@ -199,12 +180,12 @@ aside button {
   background: none;
   text-align: left;
 }
-aside b {
-  margin-left: auto;
+.state-filter b {
+  margin-left: 4px;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-aside button[aria-pressed='true'] {
+.state-filter button[aria-pressed='true'] {
   background: var(--el-color-primary-light-9);
   color: var(--el-color-primary);
 }
@@ -333,22 +314,8 @@ small {
   background: var(--el-color-danger);
 }
 @media (max-width: 900px) {
-  .desk {
-    grid-template-columns: 1fr;
-    gap: 10px;
-  }
-  aside {
-    display: flex;
-    flex-wrap: wrap;
-    padding: 8px;
-  }
-  aside h2 {
-    display: none;
-  }
-  aside button {
-    width: auto;
-    padding: 6px;
-    gap: 5px;
+  .state-filter {
+    padding: 8px 12px;
   }
   .board header,
   .toolbar {
