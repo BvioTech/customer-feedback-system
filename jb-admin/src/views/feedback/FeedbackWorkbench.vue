@@ -41,6 +41,14 @@
         <TicketLabels :key="selected.id" :ticket="selected" />
       </div>
       <CaseProgress :ticket="selected" />
+      <section v-if="selected.awaitingInfo" class="info-request" aria-label="当前补充请求">
+        <strong>待补充 · {{ selected.awaitingInfo.question }}</strong>
+        <p>
+          {{ selected.awaitingInfo.collector }} 负责收集 ·
+          {{ selected.awaitingInfo.due.replace('T', ' ') }} 跟进
+        </p>
+        <small>收到材料后，由 {{ selected.owner }} 继续{{ selected.stage }}。</small>
+      </section>
       <div class="case-columns">
         <section class="detail panel">
           <div class="tabs">
@@ -57,6 +65,19 @@
             <el-button text type="primary" @click="showMaterial()"
               >查看完整反馈与材料（{{ fileCount(selected) }} 份附件）</el-button
             >
+            <p v-if="selected.resolution?.duplicateOf" class="related-ticket">
+              本次重复登记的原单　<TicketLink :id="selected.resolution.duplicateOf"
+                >{{ selected.resolution.duplicateOf }} ·
+                {{
+                  tickets.find((t) => t.id === selected?.resolution?.duplicateOf)?.title
+                }}</TicketLink
+              >
+            </p>
+            <p v-for="copy in duplicateReports" :key="copy.id" class="related-ticket">
+              关联的重复登记　<TicketLink :id="copy.id"
+                >{{ copy.id }} · {{ copy.title }}</TicketLink
+              >
+            </p>
             <details v-if="linkedGroup || selected.task || selected.release">
               <summary>关联问题与研发记录</summary>
               <p v-if="linkedGroup">
@@ -80,7 +101,12 @@
               <p>记录人　{{ selected.resolution.actor }}</p>
             </section>
           </template>
-          <CaseMaterials v-if="tab === '反馈与材料'" :ticket="selected" :focus-id="materialFocus" />
+          <CaseMaterials
+            v-if="tab === '反馈与材料'"
+            :ticket="selected"
+            :focus-id="materialFocus"
+            @respond="startFromQueue(selected.id, '登记补充结果')"
+          />
           <template v-if="tab === '内部协作'"
             ><h3>添加内部备注</h3>
             <form @submit.prevent="addNote">
@@ -148,7 +174,9 @@
               <dd>{{ selected.priority }}</dd>
             </div>
           </dl>
-          <el-button v-if="selected.stage !== '已结案'" @click="openAssignment(selected.id)"
+          <el-button
+            v-if="selected.stage !== '已结案' && !selected.awaitingInfo"
+            @click="openAssignment(selected.id)"
             >人员指派</el-button
           >
           <div v-if="selected.target" class="pending">
@@ -212,6 +240,45 @@
             >{{ activeAction.label === '批准进入研发' ? '批准理由' : activeAction.prompt
             }}<textarea v-model.trim="note" required rows="3" maxlength="1200"></textarea>
           </label>
+          <div v-if="activeAction.label === '请求补充'" class="form-grid">
+            <label
+              >材料跟进人<select class="feedback-select" v-model="collector" required>
+                <option v-for="s in staff" :key="s.name" :value="s.name">
+                  {{ s.name }} · {{ s.team }}
+                </option>
+              </select></label
+            >
+            <label>下次跟进时间<input type="datetime-local" v-model="due" required /></label>
+          </div>
+          <p class="context" v-if="actionTicket.awaitingInfo && activeAction.label === '登记补充结果'">
+            待补材料　{{ actionTicket.awaitingInfo.question }}<br />登记后交回
+            {{ actionTicket.owner }} 继续{{ actionTicket.stage }}。
+          </p>
+          <template v-if="activeAction.label === '标记重复登记'">
+            <label
+              >同一次反馈的原单
+              <el-select
+                v-model="originalId"
+                filterable
+                aria-label="选择原单"
+                placeholder="搜索工单编号或标题"
+              >
+                <el-option
+                  v-for="t in originals"
+                  :key="t.id"
+                  :value="t.id"
+                  :label="t.id + ' · ' + t.title"
+                />
+              </el-select>
+            </label>
+            <p class="context">
+              {{
+                originals.length
+                  ? '确认后关闭本次登记，两张工单保留各自的原始材料。不同客户遇到相同问题，可在二级核实中关联同类反馈。'
+                  : '暂无可关联原单。已作为其他登记原单的工单会保留独立记录。'
+              }}
+            </p>
+          </template>
           <template v-if="activeAction.next === '待接单' && nextRoute">
             <p class="context">下一站：{{ nextRoute.team }} · {{ nextRoute.stage }}</p>
             <label
@@ -258,7 +325,13 @@
         <div class="buttons footer">
           <el-button @click="dialog = false">取消</el-button
           ><el-button :type="terminating ? 'danger' : 'primary'" native-type="submit">{{
-            mode === 'assign' ? '确认指派' : terminating ? '确认终止并关闭' : '保存记录'
+            mode === 'assign'
+              ? '确认指派'
+              : terminating
+                ? activeAction?.label === '标记重复登记'
+                  ? '确认重复并关闭'
+                  : '确认终止并关闭'
+                : '保存记录'
           }}</el-button>
         </div>
       </form>
@@ -286,8 +359,10 @@ import CaseMaterials from './CaseMaterials.vue'
 import TicketLabels from './TicketLabels.vue'
 import FilePicker from './FilePicker.vue'
 import { attachMaterials, excerpt, fileCount } from './materials'
+import TicketLink from './TicketLink.vue'
 import { assign, assignable, members, staff } from './desk'
 import {
+  duplicateCandidates,
   applyAction,
   stageLabel,
   availableActions,
@@ -319,6 +394,11 @@ const origin = computed(() =>
 )
 const assignmentId = ref('')
 const selected = computed(() => tickets.value.find((t) => t.id === route.params.id))
+const duplicateReports = computed(() =>
+  selected.value
+    ? tickets.value.filter((t) => t.resolution?.duplicateOf === selected.value!.id)
+    : []
+)
 const linkedGroup = computed(() =>
   session.groups.find((g) => selected.value && g.ids.includes(selected.value.id))
 )
@@ -357,13 +437,27 @@ const note = ref(''),
   version = ref(''),
   scope = ref(''),
   category = ref('版本修复')
-const terminating = computed(() => mode.value === 'action' && activeAction.value?.label === '终止并关闭')
+const originalId = ref(''),
+  collector = ref('')
+const terminating = computed(
+  () =>
+    mode.value === 'action' &&
+    activeAction.value?.next === '已结案' &&
+    activeAction.value.label !== '确认解决'
+)
 const actionTicketId = ref('')
 const actionTicket = computed(() => tickets.value.find((t) => t.id === actionTicketId.value))
+const originals = computed(() =>
+  actionTicket.value ? duplicateCandidates(actionTicket.value, tickets.value) : []
+)
 const nextRoute = computed(() => actionTicket.value && handoffRoute(actionTicket.value.stage))
 const operators = computed(() => {
   const t = actionTicket.value
   if (!t) return []
+  if (t.awaitingInfo) {
+    const name = activeAction.value?.label === '登记补充结果' ? t.awaitingInfo.collector : t.owner
+    return staff.filter(s => s.name === name)
+  }
   if (t.target) return assignable(t).filter((s) => !t.target?.member || t.target.member === s.name)
   if (t.team === '渠道组' && t.owner === t.contactOwner)
     return staff.filter((s) => s.name === t.contactOwner)
@@ -403,6 +497,8 @@ function openContact() {
 }
 function openAction(a: Action, t: Ticket | undefined = selected.value, operator?: string) {
   if (!t) return
+  originalId.value = ''
+  collector.value = t.contactOwner
   actionTicketId.value = t.id
   draftFiles.value = []
   activeAction.value = a
@@ -461,6 +557,17 @@ function submit() {
       !operators.value.some((s) => s.name === actor.value)
     )
       return
+    if (
+      a.label === '标记重复登记' &&
+      !originals.value.some((item) => item.id === originalId.value)
+    ) {
+      ElMessage.warning('请选择同一次反馈的原单')
+      return
+    }
+    if (a.label === '请求补充' && !(Date.parse(due.value) > Date.now())) {
+      ElMessage.warning('下次跟进时间须晚于现在')
+      return
+    }
     let evidence = note.value
     if (a.label === '批准进入研发') evidence += ' ｜ 验收标准 ' + criteria.value
     if (a.label === '确认解决') evidence += ' ｜ 解决类别 ' + category.value
@@ -469,6 +576,9 @@ function submit() {
     if (
       !applyAction(t, a, actor.value, evidence, {
         due: due.value,
+        collector: collector.value,
+        originalId: originalId.value,
+        tickets: tickets.value,
         expectedOutcome: expectedOutcome.value,
         member: person.value || undefined
       })
@@ -477,7 +587,7 @@ function submit() {
     attachMaterials(
       t,
       t.logs[t.logs.length - 1],
-      draftFiles.value.length ? note.value : '',
+      draftFiles.value.length || a.label === '登记补充结果' ? note.value : '',
       draftFiles.value
     )
     if (a.label === '登记发布') {
@@ -499,6 +609,20 @@ function submit() {
 }
 </script>
 <style scoped>
+.info-request {
+  padding: 14px 18px;
+  margin-bottom: 16px;
+  border: 1px solid var(--el-color-warning-light-5);
+  border-radius: 8px;
+  background: var(--el-color-warning-light-9);
+}
+.info-request p,
+.related-ticket {
+  margin: 6px 0;
+}
+.info-request small {
+  color: var(--el-text-color-secondary);
+}
 .excerpt {
   white-space: pre-wrap;
 }

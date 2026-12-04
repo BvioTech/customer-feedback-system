@@ -70,7 +70,7 @@ const summaries = computed(() =>
     const pending = t.stage === '待接单' && tier === 2
     const pastReturn = t.stage === '渠道回访' || t.stage === '结果回传' || t.stage === '已结案'
     const status = current
-      ? t.stage
+      ? stageLabel(t)
       : t.stage === '已结案' && tier === currentTier(t)
         ? stageLabel(t)
         : pending

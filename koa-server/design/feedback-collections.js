@@ -41,9 +41,11 @@ const stagesByTier = [
   ['development', 'testing', 'release'],
 ];
 const stage = choice(...stagesByTier.flat());
+const pendingInfo = object(['question', 'collectorId', 'followUpAt', 'requestedBy'], { question: { ...text, pattern: '\\S' }, collectorId: id, followUpAt: date, requestedBy: staff });
+const termination = object(['reason', 'actor'], { duplicateOf: id, reason: { ...text, pattern: '\\S' }, actor: staff });
 const ticketState = object(['status', 'currentStage', 'priority', 'urgency', 'contactOwnerId', 'contactOwnerName', 'departmentId', 'departmentName'], {
   status: ticketStatus, currentStage: stage, priority, urgency, contactOwnerId: id, contactOwnerName: text,
-  departmentId: id, departmentName: text, ownerId: id, ownerName: text, deliveryId: id,
+  departmentId: id, departmentName: text, ownerId: id, ownerName: text, deliveryId: id, pendingInfo, termination,
 });
 ticketState.dependencies = { ownerId: ['ownerName'], ownerName: ['ownerId'] };
 const idx = (key, options = {}) => ({ key, ...options });
@@ -81,11 +83,12 @@ module.exports = {
     number: text, title: text, sourceMessageId: id, partNo: version, channelId: id, channelRevision: version, customerRef: text,
     recordedBy: actor, productId: id, environment, reproduction: text, impact: text, expectedResult: text, ownerId: id, departmentId: id,
     status: ticketStatus, currentStage: stage, priority, urgency, contactOwnerId: id, deliveryId: id,
-    termination: object(['reason', 'actor'], { reason: { ...text, pattern: '\\S' }, actor: staff }),
+    pendingInfo, termination,
     classification: choice('complaint', 'defect', 'inquiry', 'suggestion'),
     nextAction: text, dueAt: date, version,
   }, [unique({ number: 1 }), unique({ sourceMessageId: 1, partNo: 1 }),
-    idx({ departmentId: 1, status: 1, dueAt: 1 }), idx({ customerRef: 1, createdAt: -1 }),
+    idx({ 'pendingInfo.collectorId': 1, 'pendingInfo.followUpAt': 1 }, { sparse: true }),
+    idx({ 'termination.duplicateOf': 1 }, { sparse: true }), idx({ departmentId: 1, status: 1, dueAt: 1 }), idx({ customerRef: 1, createdAt: -1 }),
     idx({ ownerId: 1, status: 1, dueAt: 1 }), idx({ contactOwnerId: 1, status: 1, dueAt: 1 }),
     idx({ currentStage: 1, priority: 1, dueAt: 1 }), idx({ urgency: 1, status: 1, dueAt: 1 })]),
 
@@ -199,6 +202,9 @@ module.exports.feedback_tickets.validator.$or = [
   { currentStage: { $in: decisionStages }, status: 'terminated', termination: { $exists: true } },
 ];
 module.exports.feedback_tickets.validator.$and = [
+  { $or: [{ status: 'awaiting_info', pendingInfo: { $exists: true }, ownerId: { $exists: true } },
+    { status: { $ne: 'awaiting_info' }, pendingInfo: { $exists: false } }] },
+  { $or: [{ 'termination.duplicateOf': { $exists: false } }, { $expr: { $ne: ['$_id', '$termination.duplicateOf'] } }] },
   { $or: [{ status: 'terminated' }, { termination: { $exists: false } }] },
 ];
 module.exports.workflow_events.validator.$or = [

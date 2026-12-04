@@ -14,7 +14,10 @@
       <h3>
         材料记录 <small>{{ batches.length }} 次提交 · {{ fileCount(ticket) }} 份附件</small>
       </h3>
-      <el-button size="small" @click="start">补充材料</el-button>
+      <el-button v-if="ticket.awaitingInfo" size="small" @click="$emit('respond')"
+        >登记补充结果</el-button
+      >
+      <el-button v-else size="small" @click="start">补充材料</el-button>
     </header>
     <el-input
       v-if="batches.length"
@@ -89,6 +92,7 @@ import { useUserStore } from '@/stores/user'
 import { tierNames, type Ticket } from './prototype'
 import { fileCount, fileSize, supplement, type FeedbackContext } from './materials'
 import FilePicker from './FilePicker.vue'
+defineEmits<{ respond: [] }>()
 const props = defineProps<{ ticket: Ticket; focusId?: string }>()
 const user = useUserStore()
 const fieldLabels: { key: keyof FeedbackContext; label: string }[] = [

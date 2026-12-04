@@ -30,9 +30,9 @@
 import { computed } from 'vue'
 import { MoreFilled } from '@element-plus/icons-vue'
 import { availableActions, type Ticket } from './prototype'
-const props = defineProps<{ ticket: Ticket }>()
+const props = defineProps<{ ticket: Ticket; person?: string }>()
 defineEmits<{ act: [label: string] }>()
-const actions = computed(() => availableActions(props.ticket))
+const actions = computed(() => availableActions(props.ticket, props.person))
 </script>
 <style scoped>
 .ticket-actions {

@@ -122,7 +122,9 @@ const rows = computed(() => {
       case '流程动作':
         return !!e.flow || e.action === '收件登记'
       case '指派与协作':
-        return ['内部备注', '归并候选问题', '人员指派', '移交渠道跟进人', '补充反馈材料'].includes(e.action)
+        return ['内部备注', '归并候选问题', '人员指派', '移交渠道跟进人', '补充反馈材料'].includes(
+          e.action
+        )
       case '标签与紧急程度':
         return ['添加分类标签', '撤回分类标签', '调整紧急程度'].includes(e.action)
       default:
@@ -183,6 +185,12 @@ function headline(entry: LogEntry) {
       return '原渠道回访仍有问题，交' + to.team + '重新核实'
     case '终止并关闭':
       return from.team + '在' + from.stage + '阶段终止并关闭工单'
+    case '标记重复登记':
+      return '本单为重复登记，已关闭并关联原单'
+    case '登记补充结果':
+      return '材料已收到，交回' + assignee(to) + '继续' + to.stage
+    case '请求补充':
+      return from.team + '请求补充材料'
     case '确认解决':
       return '原渠道回访确认解决，工单关闭'
     case '转业务处置':

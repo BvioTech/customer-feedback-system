@@ -31,7 +31,9 @@
         ><b>{{ next }}</b>
       </div>
       <div v-if="ticket.stage !== '已结案'">
-        <small>{{ ticket.target ? '接单期限' : '处理期限' }}</small
+        <small>{{
+          ticket.awaitingInfo ? '下次跟进时间' : ticket.target ? '接单期限' : '处理期限'
+        }}</small
         ><b>{{ new Date(dueTime(ticket)).toLocaleString('zh-CN', { hour12: false }) }}</b>
       </div>
     </div>
@@ -62,7 +64,13 @@
 </template>
 <script setup lang="ts">
 import { computed } from 'vue'
-import { stageLabel, currentTier, responsibility, type Responsibility, type Ticket } from './prototype'
+import {
+  stageLabel,
+  currentTier,
+  responsibility,
+  type Responsibility,
+  type Ticket
+} from './prototype'
 import { dueTime } from './desk'
 const props = defineProps<{ ticket: Ticket }>()
 const steps = [
@@ -94,13 +102,16 @@ function state(i: number) {
       ? stageLabel(props.ticket)
       : props.ticket.stage === '待接单'
         ? '等待接单'
-        : '当前环节'
+        : props.ticket.awaitingInfo
+          ? '待补充'
+          : '当前环节'
   if (visited.value.has(i)) return i > active.value ? '前轮已办理' : '已办理'
   if (props.ticket.target && i === 1 && currentTier(props.ticket) === 1) return '待接收'
   return i < active.value || props.ticket.stage === '已结案' ? '未经过' : '尚未进入'
 }
 const next = computed(() => {
   const t = props.ticket
+  if (t.awaitingInfo) return '等待 ' + t.awaitingInfo.collector + ' 补充材料'
   if (t.target) return t.target.team + ' · ' + (t.target.member || '部门队列')
   if (t.resolution && t.stage === '已结案')
     return t.resolution.category + ' · ' + t.resolution.evidence

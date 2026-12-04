@@ -95,7 +95,8 @@ export const useFeedbackSession = defineStore('feedback-prototype', () => {
     const previous = ticket.contactOwner
     if (previous === next) return '请选择另一位跟进人'
     ticket.contactOwner = next
-    if (ticket.team === '渠道组' && ticket.owner === previous) ticket.owner = next
+    if (!ticket.awaitingInfo && ticket.team === '渠道组' && ticket.owner === previous)
+      ticket.owner = next
     ticket.logs.push({
       action: '移交渠道跟进人',
       actor,

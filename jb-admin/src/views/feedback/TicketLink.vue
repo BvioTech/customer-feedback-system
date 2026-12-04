@@ -11,7 +11,11 @@ import { useRoute } from 'vue-router'
 import type { FeedbackPage } from './pages'
 defineProps<{ id: string; tab?: 'materials' | 'history' }>()
 const route = useRoute()
-const origin = computed(() => (route.meta.section as FeedbackPage | undefined) || 'workbench')
+const origin = computed(
+  () =>
+    (route.meta.section as FeedbackPage | undefined) ||
+    (typeof route.query.origin === 'string' ? route.query.origin : 'workbench')
+)
 </script>
 <style scoped>
 .ticket-link {

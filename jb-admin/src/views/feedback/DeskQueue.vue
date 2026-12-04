@@ -110,12 +110,15 @@
                   >{{ stageLabel(t) }}</span
                 >
                 <small>{{ tierNames[currentTier(t)] }}</small>
+                <small v-if="t.awaitingInfo"
+                  >{{ t.awaitingInfo.collector }} 跟进 · {{ t.awaitingInfo.question }}</small
+                >
               </td>
               <td data-label="处理组 / 经办人">
                 <div>{{ t.team }}</div>
                 <small v-if="t.target">当前 {{ t.owner }} · 待 {{ t.target.team }} 接单</small>
                 <button
-                  v-if="t.stage !== '已结案'"
+                  v-if="t.stage !== '已结案' && !t.awaitingInfo"
                   class="person"
                   :aria-label="'指派 ' + t.id"
                   @click="$emit('assign', t.id)"
@@ -198,7 +201,16 @@ const rows = computed(() => {
               ? dueTime(t) < now.value
               : dueTime(t) >= now.value && dueTime(t) <= now.value + 7_200_000))) &&
         (priority.value === '全部优先级' || priority.value === t.priority) &&
-        [t.id, t.title, t.source, t.owner, t.team, t.target?.member, t.target?.team]
+        [
+          t.id,
+          t.title,
+          t.source,
+          t.owner,
+          t.team,
+          t.awaitingInfo?.collector,
+          t.target?.member,
+          t.target?.team
+        ]
           .join(' ')
           .toLowerCase()
           .includes(search.value.trim().toLowerCase())

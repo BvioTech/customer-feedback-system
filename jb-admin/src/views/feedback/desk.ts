@@ -38,7 +38,12 @@ export function assignable(ticket: Ticket) {
   return target ? members(target.team, target.job, target.grade) : members(ticket.team)
 }
 export function assign(ticket: Ticket, member: string, operator: string) {
-  if (ticket.stage === '已结案' || !assignable(ticket).some((s) => s.name === member)) return false
+  if (
+    ticket.awaitingInfo ||
+    ticket.stage === '已结案' ||
+    !assignable(ticket).some((s) => s.name === member)
+  )
+    return false
   const previous = ticket.target ? ticket.target.member || '部门队列' : ticket.owner
   if (ticket.target) ticket.target.member = member
   else ticket.owner = member
@@ -57,10 +62,20 @@ export function assign(ticket: Ticket, member: string, operator: string) {
   })
   return true
 }
-export const views = ['全部工单', '待分流', '待接单', '待评估', '待回访', '已关闭'] as const
+export const views = [
+  '全部工单',
+  '待分流',
+  '待补充',
+  '待接单',
+  '待评估',
+  '待回访',
+  '已关闭'
+] as const
 export type DeskView = (typeof views)[number]
 export function inView(t: Ticket, v: DeskView) {
   if (v === '全部工单') return true
+  if (t.awaitingInfo) return v === '待补充'
+  if (v === '待补充') return false
   if (v === '待分流') return ['一线初筛', '业务分流', '专项核实'].includes(t.stage)
   if (v === '待接单') return t.stage === '待接单'
   if (v === '待评估') return t.stage === '待评估'
@@ -68,6 +83,7 @@ export function inView(t: Ticket, v: DeskView) {
   return t.stage === '已结案'
 }
 export function dueTime(t: Ticket) {
+  if (t.awaitingInfo) return Date.parse(t.awaitingInfo.due)
   return t.target ? new Date(t.target.due).getTime() : t.deadline
 }
 export function dueText(t: Ticket, now: number) {
@@ -75,9 +91,16 @@ export function dueText(t: Ticket, now: number) {
   const mins = Math.ceil((dueTime(t) - now) / 60000)
   const duration =
     Math.abs(mins) >= 60 ? Math.floor(Math.abs(mins) / 60) + ' 小时' : Math.abs(mins) + ' 分钟'
+  if (t.awaitingInfo) return mins < 0 ? '跟进已到期 · ' + duration : duration + '后跟进'
   return mins < 0 ? '超时 ' + duration : '剩余 ' + duration
 }
-function seedStep(t: Ticket, label: string, actor: string, note: string, target?: HandoffInput) {
+function seedStep(
+  t: Ticket,
+  label: string,
+  actor: string,
+  note: string,
+  target?: HandoffInput & { collector?: string }
+) {
   const action = availableActions(t).find((a) => a.label === label)
   if (!action || !applyAction(t, action, actor, note, target)) throw new Error('无效的演练阶段')
 }
@@ -193,6 +216,19 @@ export function seedTickets() {
   markTag(tickets[7], '数据导出', '陈禾')
   changeUrgency(tickets[7], 'urgent', '陈禾', '门店需要在本次对账前取得明细。')
   const now = Date.now()
+  const followUp = new Date(now + 90 * 60_000)
+  seedStep(
+    tickets[2],
+    '请求补充',
+    tickets[2].owner,
+    '请提供门店账号看到的导航截图，标明平时查找导出入口的位置。',
+    {
+      collector: '林悦',
+      due: new Date(followUp.getTime() - followUp.getTimezoneOffset() * 60_000)
+        .toISOString()
+        .slice(0, 16)
+    }
+  )
   for (const [index, ticket] of tickets.entries()) {
     const lastUpdate = now - (8 + index) * 60_000
     ticket.logs.forEach((entry, step) => {

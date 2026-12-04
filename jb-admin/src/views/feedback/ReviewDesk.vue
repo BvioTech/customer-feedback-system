@@ -32,6 +32,13 @@
           <button class="link" @click="$emit('open', selected.id)">查看原单</button>
         </div>
         <dl>
+          <template v-if="selected.awaitingInfo"
+            ><dt>等待补充</dt>
+            <dd>
+              {{ selected.awaitingInfo.question }} · {{ selected.awaitingInfo.collector }} 于
+              {{ selected.awaitingInfo.due.replace('T', ' ') }} 跟进
+            </dd></template
+          >
           <dt>提交依据</dt>
           <dd>{{ reason(latest(selected, ['提交评估'])) || '尚无提交说明' }}</dd>
           <dt>实际影响</dt>
@@ -91,7 +98,7 @@ defineEmits<{
 const session = useFeedbackSession(),
   query = ref('')
 const { reviewFilter: status, reviewId: id } = storeToRefs(session)
-const statuses = ['待决定', '待补证', '已批准', '转业务处置', '已终止', '全部']
+const statuses = ['待决定', '待补充', '待补证', '已批准', '转业务处置', '已终止', '全部']
 const cases = computed(() =>
   session.tickets.filter((t) => t.stage === '待评估' || !!latest(t, reviewActions))
 )
@@ -109,7 +116,12 @@ const selected = computed(() => filtered.value.find((t) => t.id === id.value) ||
 const decisions = computed(
   () =>
     selected.value?.logs
-      .filter((e) => reviewActions.includes(e.action) || e.action === '终止并关闭')
+      .filter(
+        (e) =>
+          reviewActions.includes(e.action) ||
+          ['终止并关闭', '标记重复登记'].includes(e.action) ||
+          (e.flow?.from.stage === '待评估' && ['请求补充', '登记补充结果'].includes(e.action))
+      )
       .slice()
       .reverse() || []
 )
@@ -117,7 +129,12 @@ const related = computed(() => {
   const t = selected.value
   if (!t) return []
   const group = session.groups.find((g) => g.ids.includes(t.id))
-  return [t, ...session.tickets.filter((c) => c.id !== t.id && group?.ids.includes(c.id))]
+  return [
+    t,
+    ...session.tickets.filter(
+      (c) => c.id !== t.id && !c.resolution?.duplicateOf && group?.ids.includes(c.id)
+    )
+  ]
 })
 </script>
 <style scoped src="./module.css">

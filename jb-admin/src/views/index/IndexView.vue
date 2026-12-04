@@ -169,14 +169,14 @@ const entries = computed(() => [
     name: feedbackPage('inbox').title,
     path: 'inbox',
     icon: MessageBox,
-    count: session.tickets.filter((t) => t.stage === '一线初筛').length,
+    count: session.tickets.filter((t) => !t.awaitingInfo && t.stage === '一线初筛').length,
     unit: '条待初筛'
   },
   {
     name: feedbackPage('reviews').title,
     path: 'reviews',
     icon: Stamp,
-    count: session.tickets.filter((t) => t.stage === '待评估').length,
+    count: session.tickets.filter((t) => !t.awaitingInfo && t.stage === '待评估').length,
     unit: '条待决定'
   },
   {

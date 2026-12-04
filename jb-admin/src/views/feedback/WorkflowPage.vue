@@ -26,7 +26,12 @@
             :aria-expanded="compareId === g.id"
             @click="compareId = compareId === g.id ? '' : g.id"
           >
-            {{ compareId === g.id ? '收起案例' : '对照来源案例' }} · {{ g.ids.length }} 条
+            {{ compareId === g.id ? '收起案例' : '对照来源案例' }} ·
+            {{
+              session.tickets.filter((t) => g.ids.includes(t.id) && !t.resolution?.duplicateOf)
+                .length
+            }}
+            条独立反馈
           </button>
           <div v-if="compareId === g.id" class="case-compare">
             <div
@@ -37,7 +42,7 @@
             >
               <TicketLink :id="t.id">{{ t.source }} · {{ t.title }}</TicketLink>
               <p>{{ excerpt(t.quote, 140) }}</p>
-              <small>{{ t.context?.impact || '未登记影响范围' }} · {{ t.stage }}</small>
+              <small>{{ t.context?.impact || '未登记影响范围' }} · {{ stageLabel(t) }}</small>
               <button class="link" @click="$emit('open', t.id, 'materials')">
                 核对原始材料（{{ fileCount(t) }}）
               </button>
@@ -109,6 +114,7 @@
             >收件范围
             <select class="feedback-select" v-model="inboxScope">
               <option>待初筛</option>
+              <option>待补充</option>
               <option>等待二级接单</option>
               <option>待渠道回访</option>
               <option>全部收件</option>
@@ -182,14 +188,14 @@
                   >
                   <strong
                     v-else-if="c.label === '处理期限'"
-                    :class="{ overdue: dueTime(t) < Date.now() && t.stage !== '已结案' }"
+                    :class="{ overdue: dueTime(t) < now.getTime() && t.stage !== '已结案' }"
                     >{{ c.value(t) }}</strong
                   >
                   <template v-else>{{ c.value(t) }}</template>
                 </td>
                 <td>
                   <el-button
-                    v-if="page === 'inbox' && t.stage === '一线初筛'"
+                    v-if="page === 'inbox' && !t.awaitingInfo && t.stage === '一线初筛'"
                     size="small"
                     @click="readIncoming(t)"
                     >办理初筛</el-button
@@ -197,6 +203,7 @@
                   <TicketActions
                     v-else-if="canActInQueue(t)"
                     :ticket="t"
+                    :person="page === 'work' ? person : undefined"
                     @act="$emit('act', t.id, $event, page === 'work' ? person : undefined)"
                   />
                   <TicketLink v-else :id="t.id">查看原单</TicketLink>
@@ -216,9 +223,22 @@
       destroy-on-close
     >
       <form @submit.prevent="saveGroup">
-        <label>候选问题名称<input v-model.trim="groupTitle" required maxlength="100" /></label>
+        <p>不同客户反馈同一问题时可关联核实。各原单保留自己的跟进人和回访结果。</p>
+        <label
+          >归入问题<select v-model="groupTarget" class="feedback-select">
+            <option value="">新建候选问题</option>
+            <option v-for="g in session.groups" :key="g.id" :value="g.id">
+              {{ g.id }} · {{ g.title }}
+            </option>
+          </select></label
+        >
+        <label v-if="!groupTarget"
+          >候选问题名称<input v-model.trim="groupTitle" required maxlength="100"
+        /></label>
         <fieldset>
-          <legend>选择至少两条尚未归并的来源反馈</legend>
+          <legend>
+            {{ groupTarget ? '选择要追加的来源反馈' : '选择至少两条尚未归并的来源反馈' }}
+          </legend>
           <label v-for="t in freeTickets" :key="t.id" class="check"
             ><input v-model="groupIds" type="checkbox" :value="t.id" />{{ t.id }} ·
             {{ t.title }}</label
@@ -226,12 +246,7 @@
         </fieldset>
         <div class="footer">
           <el-button @click="groupDialog = false">取消</el-button
-          ><el-button
-            type="primary"
-            native-type="submit"
-            :disabled="!groupTitle || groupIds.length < 2"
-            >保存归并</el-button
-          >
+          ><el-button type="primary" native-type="submit" :disabled="!canGroup">保存归并</el-button>
         </div>
       </form>
     </el-dialog>
@@ -271,9 +286,17 @@ import PageHeading from '@/components/PageHeading.vue'
 import { feedbackIcons } from '@/menu'
 
 import { computed, ref, watch } from 'vue'
+import { useIntervalFn } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { staff, dueText, dueTime } from './desk'
-import { stageLabel, availableActions, currentTier, eventTime, tierNames, type Ticket } from './prototype'
+import {
+  stageLabel,
+  availableActions,
+  currentTier,
+  eventTime,
+  tierNames,
+  type Ticket
+} from './prototype'
 import { useFeedbackSession } from './session'
 import { excerpt, fileCount } from './materials'
 import {
@@ -298,6 +321,10 @@ const emit = defineEmits<{
 }>()
 const session = useFeedbackSession()
 const employee = useUserStore()
+const now = ref(new Date())
+useIntervalFn(() => {
+  now.value = new Date()
+}, 30_000)
 const purpose: Record<Section, string> = {
   work: '按当前责任人和接收资格查看需要办理的工单。',
   inbox: '登记原渠道反馈，查看原话与跟进人。',
@@ -318,6 +345,7 @@ const reading = ref(false),
   inboxId = ref('')
 const incoming = computed(() => session.tickets.find((t) => t.id === inboxId.value))
 const groupDialog = ref(false),
+  groupTarget = ref(''),
   groupTitle = ref(''),
   groupIds = ref<string[]>([])
 const lanes = ['研发修改', '测试复验', '待发布', '已交付']
@@ -329,47 +357,57 @@ function laneRows(lane: string) {
       (taskFilter.value === '全部任务' ||
         (taskFilter.value === '需返修' ? rework(t) : !!latest(t, ['复验通过', '退回研发']))) &&
       (lane === '已交付'
-        ? !t.resolution?.stoppedAt && !!t.release && !['研发修改', '测试复验', '待发布'].includes(t.stage)
+        ? !t.resolution?.stoppedAt &&
+          !!t.release &&
+          !['研发修改', '测试复验', '待发布'].includes(t.stage)
         : t.stage === lane)
   )
 }
 const groupName = (t: Ticket) =>
   session.groups.find((g) => g.ids.includes(t.id))?.title || '尚未归并'
 const freeTickets = computed(() =>
-  session.tickets.filter((t) => !session.groups.some((g) => g.ids.includes(t.id)))
+  session.tickets.filter(
+    (t) => !t.resolution?.duplicateOf && !session.groups.some((g) => g.ids.includes(t.id))
+  )
 )
 watch(groupDialog, (open) => {
   if (open) {
+    groupTarget.value = ''
     groupTitle.value = ''
     groupIds.value = []
   }
 })
+const existingGroup = computed(() => session.groups.find((g) => g.id === groupTarget.value))
+const canGroup = computed(
+  () =>
+    (existingGroup.value
+      ? groupIds.value.length > 0
+      : !!groupTitle.value && groupIds.value.length >= 2) &&
+    groupIds.value.every((id) => freeTickets.value.some((t) => t.id === id))
+)
 function saveGroup() {
-  if (
-    !groupTitle.value ||
-    groupIds.value.length < 2 ||
-    !groupIds.value.every((id) => freeTickets.value.some((t) => t.id === id))
-  )
-    return
-  const group = {
+  if (!canGroup.value) return
+  const group = existingGroup.value || {
     id: 'P-' + String(session.groups.length + 1).padStart(2, '0'),
     title: groupTitle.value,
-    ids: [...groupIds.value]
+    ids: [] as string[]
   }
+  group.ids.push(...groupIds.value)
   const event = {
     at: eventTime(),
     action: '归并候选问题',
     actor: employee.username || '内部员工',
-    detail: group.id + ' · ' + group.title + ' ｜ ' + group.ids.join('、')
+    detail: group.id + ' · ' + group.title + ' ｜ 本次关联 ' + groupIds.value.join('、')
   }
-  for (const ticket of freeTickets.value.filter((t) => group.ids.includes(t.id)))
+  for (const ticket of session.tickets.filter((t) => group.ids.includes(t.id)))
     ticket.logs.push({ ...event, tier: currentTier(ticket) })
-  session.groups.push(group)
+  if (!existingGroup.value) session.groups.push(group)
   groupDialog.value = false
 }
 const department = computed(() => staff.find((s) => s.name === person.value)?.team || '')
 function relation(t: Ticket) {
-  return workRole(t, person.value, department.value)
+  const role = workRole(t, person.value, department.value)
+  return role === '待我补充' && dueTime(t) <= now.value.getTime() ? '补充跟进已到期' : role
 }
 function searchMatches(t: Ticket) {
   return [
@@ -382,6 +420,7 @@ function searchMatches(t: Ticket) {
     t.task?.id,
     t.target?.member,
     t.target?.team,
+    t.awaitingInfo?.collector,
     t.release?.version
   ]
     .join(' ')
@@ -392,13 +431,15 @@ function bucket(t: Ticket) {
   if (props.page === 'inbox') return t.source
   if (props.page === 'work') return relation(t)
   if (props.page === 'deliveries' && returnedDelivery(t)) return '退回跟进'
-  return t.stage
+  return stageLabel(t)
 }
 const rows = computed(() =>
   session.tickets.filter((t) => {
     switch (props.page) {
       case 'inbox':
         if (inboxScope.value === '全部收件') return true
+        if (inboxScope.value === '待补充') return !!t.awaitingInfo
+        if (t.awaitingInfo) return false
         if (inboxScope.value === '等待二级接单') return t.stage === '待接单' && currentTier(t) === 1
         return t.stage === (inboxScope.value === '待渠道回访' ? '渠道回访' : '一线初筛')
       case 'work':
@@ -408,7 +449,10 @@ const rows = computed(() =>
       case 'releases':
         return t.stage === '待发布' || !!t.release
       case 'deliveries':
-        return !t.resolution?.stoppedAt && (['结果回传', '渠道回访', '已结案'].includes(t.stage) || returnedDelivery(t))
+        return (
+          !t.resolution?.stoppedAt &&
+          (['结果回传', '渠道回访', '已结案'].includes(t.stage) || returnedDelivery(t))
+        )
       default:
         return false
     }
@@ -433,15 +477,18 @@ const cols: Record<Section, Column[]> = {
     stage
   ],
   work: [
-    { label: '我的责任', value: relation },
+    {
+      label: '我的责任',
+      value: (t) => (t.awaitingInfo ? relation(t) + ' · ' + t.awaitingInfo.question : relation(t))
+    },
     {
       label: '当前责任 / 等待接收',
       value: (t) =>
         ownerLabel(t) +
         (t.target ? ' → ' + t.target.team + ' · ' + (t.target.member || t.target.job) : '')
     },
-    { label: '责任层级 / 阶段', value: (t) => tierNames[currentTier(t)] + ' · ' + t.stage },
-    { label: '处理期限', value: (t) => dueText(t, Date.now()) }
+    { label: '责任层级 / 阶段', value: (t) => tierNames[currentTier(t)] + ' · ' + stageLabel(t) },
+    { label: '处理期限', value: (t) => dueText(t, now.value.getTime()) }
   ],
   triage: [
     { label: '候选问题', value: groupName },
@@ -512,7 +559,7 @@ function canActInQueue(t: Ticket) {
     case 'work':
       return !!relation(t) && relation(t) !== '等待对方接单'
     case 'inbox':
-      return t.stage === '渠道回访'
+      return !!t.awaitingInfo || t.stage === '渠道回访'
     case 'releases':
       return t.stage === '待发布'
     case 'deliveries':

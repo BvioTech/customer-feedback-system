@@ -60,6 +60,12 @@ async function verify() {
     await assert.rejects(tickets.updateOne({ _id: ticketId }, { $set: { priority: 'urgent' } }), { code: 121 });
     await assert.rejects(tickets.updateOne({ _id: ticketId }, { $set: { currentStage: 'testing' } }), { code: 121 });
     await assert.rejects(tickets.updateOne({ _id: ticketId }, { $set: { currentStage: 'closed', status: 'closed' } }), { code: 121 });
+    const waiting = { status: 'awaiting_info', pendingInfo: { question: '请补充截图', collectorId: contact.personId, followUpAt: now, requestedBy: actor } };
+    await assert.rejects(tickets.updateOne({ _id: ticketId }, { $set: { status: 'awaiting_info' } }), { code: 121 });
+    await tickets.updateOne({ _id: ticketId }, { $set: waiting });
+    await assert.rejects(tickets.updateOne({ _id: ticketId }, { $set: { status: 'triage' } }), { code: 121 });
+    await tickets.updateOne({ _id: ticketId }, { $set: { status: 'triage' }, $unset: { pendingInfo: '' } });
+    await assert.rejects(tickets.updateOne({ _id: ticketId }, { $set: { status: 'terminated', termination: { actor, reason: '同一电话', duplicateOf: ticketId } } }), { code: 121 });
     const ended = { ...ticket, number: 'FB-END', partNo: 2, currentStage: 'review', status: 'terminated', nextAction: '已终止' };
     await assert.rejects(tickets.insertOne({ ...ended }), { code: 121 });
     await assert.rejects(tickets.insertOne({ ...ended, termination: { actor, reason: '   ' } }), { code: 121 });

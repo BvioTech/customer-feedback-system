@@ -111,7 +111,14 @@ export interface Ticket {
   deadline: number
   task?: { id: string; criteria: string; approvedBy: string }
   release?: { version: string; scope: string }
-  resolution?: { category: string; evidence: string; actor: string; stoppedAt?: DecisionStage }
+  awaitingInfo?: { question: string; collector: string; due: string }
+  resolution?: {
+    category: string
+    evidence: string
+    actor: string
+    stoppedAt?: DecisionStage
+    duplicateOf?: string
+  }
   title: string
   source: string
   quote: string
@@ -133,7 +140,7 @@ export interface Ticket {
 }
 export interface Action {
   label: string
-  next: Stage
+  next?: Stage
   prompt: string
   assignee?: string
 }
@@ -192,11 +199,24 @@ export function changeUrgency(ticket: Ticket, next: Urgency, actor: string, reas
     detail: urgencyNames[previous] + ' → ' + urgencyNames[next] + '。' + reason.trim()
   })
 }
+const askInfo: Action = { label: '请求补充', prompt: '需要补充什么材料' }
+const receiveInfo: Action = { label: '登记补充结果', prompt: '收到的材料或答复' }
+const duplicate: Action = {
+  label: '标记重复登记',
+  next: '已结案',
+  prompt: '判定为同一次反馈的依据'
+}
+export function duplicateCandidates(ticket: Ticket, tickets: Ticket[]) {
+  if (tickets.some((t) => t.resolution?.duplicateOf === ticket.id)) return []
+  return tickets.filter((t) => t.id !== ticket.id && !t.resolution?.duplicateOf)
+}
 const stopAction: Action = { label: '终止并关闭', next: '已结案', prompt: '终止原因' }
 function isDecisionStage(stage: Stage): stage is DecisionStage {
   return stage === '一线初筛' || stage === '业务分流' || stage === '专项核实' || stage === '待评估'
 }
 export function stageLabel(t: Ticket) {
+  if (t.awaitingInfo) return '待补充'
+  if (t.resolution?.duplicateOf) return '重复登记'
   return t.resolution?.stoppedAt ? '已终止' : t.stage
 }
 const actions: Record<Stage, Action[]> = {
@@ -238,11 +258,17 @@ const returnToEngineering: Action = {
   prompt: '对照已批准的验收标准，哪些场景仍然失败？',
   assignee: '研发组'
 }
-export function availableActions(ticket: Ticket) {
+export function availableActions(ticket: Ticket, person?: string) {
+  if (ticket.awaitingInfo) {
+    const options: Action[] = []
+    if (!person || ticket.awaitingInfo.collector === person) options.push(receiveInfo)
+    if (!person || ticket.owner === person) options.push(duplicate, stopAction)
+    return options
+  }
   const options = [...actions[ticket.stage]]
   if (ticket.task && (ticket.stage === '结果回传' || ticket.stage === '业务分流'))
     options.push(returnToEngineering)
-  if (isDecisionStage(ticket.stage)) options.push(stopAction)
+  if (isDecisionStage(ticket.stage)) options.push(askInfo, duplicate, stopAction)
   return options
 }
 
@@ -287,13 +313,62 @@ export function applyAction(
   action: Action,
   actor: string,
   note: string,
-  input?: HandoffInput
+  input?: HandoffInput & { collector?: string; originalId?: string; tickets?: Ticket[] }
 ) {
-  if (!availableActions(ticket).includes(action) || !actor.trim() || !note.trim()) return false
+  if (!availableActions(ticket, actor.trim()).includes(action) || !actor.trim() || !note.trim()) return false
   const previousTeam = ticket.team
   const from = responsibility(ticket)
+  if (action === askInfo || action === receiveInfo) {
+    const waiting = ticket.awaitingInfo
+    let detail: string
+    if (action === askInfo) {
+      if (!input?.collector?.trim() || !(Date.parse(input.due) > Date.now())) return false
+      ticket.owner = actor.trim()
+      ticket.awaitingInfo = {
+        question: note.trim(),
+        collector: input.collector.trim(),
+        due: input.due
+      }
+      detail =
+        '待补材料：' +
+        note.trim() +
+        '。跟进人：' +
+        input.collector +
+        '。下次跟进：' +
+        input.due.replace('T', ' ')
+    } else {
+      if (!waiting || waiting.collector !== actor.trim()) return false
+      detail =
+        '针对「' +
+        waiting.question +
+        '」收到：' +
+        note.trim() +
+        '。交回' +
+        ticket.owner +
+        '继续' +
+        ticket.stage
+      delete ticket.awaitingInfo
+    }
+    ticket.logs.push({
+      action: action.label,
+      actor: actor.trim(),
+      tier: from.tier,
+      at: eventTime(),
+      detail,
+      flow: { from, to: responsibility(ticket), reason: detail }
+    })
+    return true
+  }
+  let original: Ticket | undefined
+  if (action === duplicate) {
+    original = duplicateCandidates(ticket, input?.tickets || []).find(
+      (t) => t.id === input?.originalId
+    )
+    if (!original) return false
+  }
   let request = ticket.stage === '待接单' ? ticket.target : undefined
   const fromTier = currentTier(ticket)
+  if (!action.next) return false
   let destination = action.next
   let nextTeam = action.assignee || previousTeam
   let detail = note.trim()
@@ -353,8 +428,15 @@ export function applyAction(
     nextTeam = ticket.returnPath[ticket.returnStep]
     if (ticket.returnStep === 0) destination = '渠道回访'
   }
-  if (action === stopAction && isDecisionStage(ticket.stage)) {
-    ticket.resolution = { category: '终止关闭', evidence: note.trim(), actor: actor.trim(), stoppedAt: ticket.stage }
+  if ((action === stopAction || original) && isDecisionStage(ticket.stage)) {
+    delete ticket.awaitingInfo
+    ticket.resolution = {
+      category: original ? '重复登记' : '终止关闭',
+      evidence: note.trim(),
+      actor: actor.trim(),
+      stoppedAt: ticket.stage,
+      duplicateOf: original?.id
+    }
   }
   const event: LogEntry = {
     at: eventTime(),
@@ -370,7 +452,13 @@ export function applyAction(
       ' ｜ ' +
       tierNames[fromTier] +
       ' → ' +
-      tierNames[action === stopAction ? fromTier : destination === '待接单' ? 2 : stageTier[destination]]
+      tierNames[
+        ticket.resolution?.stoppedAt
+          ? fromTier
+          : destination === '待接单'
+            ? 2
+            : stageTier[destination]
+      ]
   }
   if (destination !== '待接单')
     ticket.owner =
@@ -381,6 +469,16 @@ export function applyAction(
   const to = responsibility(ticket)
   event.tier = from.stage === '待接单' ? to.tier : from.tier
   event.flow = { from, to, reason: note.trim(), request: request ? { ...request } : undefined }
+  if (original) {
+    event.flow.reason = note.trim() + '。原单 ' + original.id
+    original.logs.push({
+      action: '关联重复登记',
+      actor: event.actor,
+      tier: currentTier(original),
+      at: event.at,
+      detail: ticket.id + ' · ' + note.trim()
+    })
+  }
   ticket.logs.push(event)
   return true
 }

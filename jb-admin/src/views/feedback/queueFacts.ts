@@ -12,6 +12,8 @@ export function ownerLabel(t: Ticket) {
 }
 export function workRole(t: Ticket, person: string, team: string) {
   if (t.stage === '已结案') return ''
+  if (t.awaitingInfo)
+    return t.awaitingInfo.collector === person ? '待我补充' : t.owner === person ? '等候补充' : ''
   if (
     t.target &&
     (!t.target.member || t.target.member === person) &&
@@ -35,6 +37,7 @@ export function returnRoute(t: Ticket) {
 }
 export const reviewActions = ['提交评估', '退回补证', '转业务处置', '批准进入研发']
 export function reviewStatus(t: Ticket) {
+  if (t.awaitingInfo) return '待补充'
   if (t.resolution?.stoppedAt) return '已终止'
   const action = latest(t, reviewActions)?.action
   return t.stage === '待评估'
