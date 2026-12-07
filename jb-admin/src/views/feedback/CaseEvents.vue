@@ -49,7 +49,10 @@
         ><time>{{ entry.at }}</time>
       </header>
       <div class="who">
-        {{ entry.tier ? levels[entry.tier] + ' · ' : '' }}经手人 {{ entry.actor }}
+        {{ entry.tier ? levels[entry.tier] + ' · ' : '' }}经手人 {{ entry.actor
+        }}<span v-if="entry.recordedBy && entry.recordedBy !== entry.actor">
+          · 登录账号 {{ entry.recordedBy }}</span
+        >
       </div>
       <template v-if="entry.flow">
         <p>

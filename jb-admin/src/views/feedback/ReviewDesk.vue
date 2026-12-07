@@ -70,7 +70,7 @@
         </ol>
         <div v-if="selected.stage === '待评估'" class="decision-buttons">
           <el-button
-            v-for="(a, i) in availableActions(selected)"
+            v-for="(a, i) in session.actionsFor(selected)"
             :key="a.label"
             :type="i === 0 ? 'primary' : 'default'"
             @click="$emit('act', selected.id, a.label)"
@@ -88,7 +88,6 @@ import { openTicketRow } from './ticketRow'
 import { computed, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useFeedbackSession } from './session'
-import { availableActions } from './prototype'
 import { fileCount, excerpt } from './materials'
 import { latest, reason, reviewActions, reviewStatus } from './queueFacts'
 defineEmits<{

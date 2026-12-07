@@ -118,7 +118,7 @@
                 <div>{{ t.team }}</div>
                 <small v-if="t.target">当前 {{ t.owner }} · 待 {{ t.target.team }} 接单</small>
                 <button
-                  v-if="t.stage !== '已结案' && !t.awaitingInfo"
+                  v-if="t.stage !== '已结案' && !t.awaitingInfo && session.canAssign(t)"
                   class="person"
                   :aria-label="'指派 ' + t.id"
                   @click="$emit('assign', t.id)"
@@ -168,6 +168,7 @@ defineEmits<{
   assign: [id: string]
   intake: []
 }>()
+const session = useFeedbackSession()
 const {
   view,
   search,
@@ -177,7 +178,7 @@ const {
   tagFilter,
   urgencyFilter,
   catalog: tagOptions
-} = storeToRefs(useFeedbackSession())
+} = storeToRefs(session)
 const activeTagName = computed(
   () => tagOptions.value.find((tag) => tag.key === tagFilter.value)?.name || tagFilter.value
 )

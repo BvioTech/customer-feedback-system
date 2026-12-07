@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 
-const base = process.env.BASE_URL || 'http://localhost:5181';
+if (process.env.FEEDBACK_TEST_DB?.startsWith('feedback_e2e_') !== true) throw new Error('Run node e2e/feedback-persistence.mjs --full to start the isolated test servers.');
+const base = process.env.BASE_URL;
 if (!process.env.E2E_PWD) throw new Error('Set E2E_PWD to the test employee password.');
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 try {
@@ -130,11 +131,11 @@ try {
   assert.equal(await fixedFlow.locator('tbody tr').count(),5);
   assert.equal(await page.locator('.module form, .module select').count(),0);
   await goToModule('我的待办');
-  await page.getByLabel('演练员工').selectOption('宋岚');
+  await page.getByLabel('查看员工').selectOption('宋岚');
   await page.locator('.module tbody tr').filter({hasText:'FB-102'}).getByRole('button',{name:'接单',exact:true}).click();
   await page.getByRole('dialog').waitFor();
   assert.equal(new URL(page.url()).pathname, '/admin/feedback/work');
-  assert.equal(await page.getByLabel('操作人员（演练）').inputValue(),'宋岚');
+  assert.equal(await page.getByLabel('操作人员').inputValue(),'宋岚');
   await page.getByRole('button',{name:'取消',exact:true}).click();
   await goToModule('登记与初筛');
   await page.getByRole('button',{name:'办理初筛',exact:true}).first().click();
@@ -256,8 +257,8 @@ try {
   await board.getByRole('link', { name: /月底对账时/ }).click();
   await progress.getByText('业务运营组 · 周扬', { exact:true }).waitFor();
   await detail.getByRole('button', {name:'接单',exact:true}).click();
-  assert.equal(await page.getByLabel('操作人员（演练）').locator('option').count(),1);
-  assert.equal(await page.getByLabel('操作人员（演练）').inputValue(),'周扬');
+  assert.equal(await page.getByLabel('操作人员').locator('option').count(),1);
+  assert.equal(await page.getByLabel('操作人员').inputValue(),'周扬');
   await page.getByRole('button',{name:'取消',exact:true}).click();
   await detail.getByRole('button', { name: '内部协作' }).click();
   await detail.getByLabel('调查记录或待核事项').fill('核对原渠道凭证');
@@ -283,7 +284,7 @@ try {
   async function act(label, note, handoff = false) {
     await detail.getByRole('button', { name: label, exact: true }).click();
     form = page.getByRole('dialog');
-    assert.ok(await form.getByLabel('操作人员（演练）').inputValue());
+    assert.ok(await form.getByLabel('操作人员').inputValue());
     await form.locator('textarea').fill(note);
     if(label==='退回研发') await form.getByLabel('选择附件').setInputFiles(sampleFile('失败样本.txt','复验失败'));
     if (handoff) {
@@ -376,11 +377,11 @@ try {
   await board.getByRole('link',{name:/下载明细时提示超时/}).click();
   await detail.getByRole('button',{name:'编辑标签'}).click();
   const labelEditor = page.getByRole('dialog',{name:'标签与紧急程度'});
-  await labelEditor.getByLabel('经手人员（演练）').selectOption('林悦');
+  await labelEditor.getByLabel('经手人员').selectOption('林悦');
   await labelEditor.getByLabel('标签名称').selectOption('月结阻塞');
   await labelEditor.getByRole('button',{name:'添加标签'}).click();
   const shared = labelEditor.getByRole('listitem').filter({hasText:'月结阻塞'});
-  await labelEditor.getByLabel('经手人员（演练）').selectOption('张宁');
+  await labelEditor.getByLabel('经手人员').selectOption('张宁');
   await shared.getByRole('button',{name:'我也标记'}).click();
   await shared.getByText('林悦、张宁',{exact:true}).waitFor();
   await shared.getByRole('button',{name:'撤回我的标记'}).click();
@@ -401,9 +402,9 @@ try {
   await board.locator('tbody tr').filter({hasText:'FB-108'}).waitFor();
   await board.getByRole('link',{name:/下载明细时提示超时/}).click();
   await detail.getByRole('button',{name:'编辑标签'}).click();
-  await labelEditor.getByLabel('经手人员（演练）').selectOption('林悦');
+  await labelEditor.getByLabel('经手人员').selectOption('林悦');
   await shared.getByRole('button',{name:'撤回我的标记'}).click();
-  assert.equal(await shared.count(),0);
+  await shared.waitFor({state:'detached'});
   assert.equal(await labelEditor.getByLabel('标签名称').locator('option[value="月结阻塞"]').count(),1);
   await page.keyboard.press('Escape');
   await detail.getByRole('button',{name:/返回全部工单/}).click();
@@ -458,11 +459,12 @@ try {
   await transfer.getByLabel('新跟进人').selectOption('吴桐');
   await transfer.getByLabel('移交原因').fill('由本周值班人继续回访');
   await transfer.getByRole('button',{name:'保存记录'}).click();
+  await transfer.waitFor({state:'hidden'});
   assert.equal(await currentContact.innerText(),'吴桐');
   await detail.getByRole('button',{name:'流转历史',exact:true}).click();
   await detail.getByText('林悦 → 吴桐。由本周值班人继续回访',{exact:true}).waitFor();
   await detail.getByRole('button',{name:'升级到业务组',exact:true}).click();
-  assert.equal(await page.getByLabel('操作人员（演练）').inputValue(),'吴桐');
+  assert.equal(await page.getByLabel('操作人员').inputValue(),'吴桐');
   await page.getByRole('dialog').locator('textarea').fill('需要业务核实');
   await page.getByRole('button',{name:'保存记录'}).click();
   await act('接单','接手续查');
@@ -484,6 +486,7 @@ try {
   await transfer.getByLabel('新跟进人').selectOption('林悦');
   await transfer.getByLabel('移交原因').fill('原渠道值班交接');
   await transfer.getByRole('button',{name:'保存记录'}).click();
+  await transfer.waitFor({state:'hidden'});
   assert.equal(await currentContact.innerText(),'林悦');
   assert.equal(await progress.locator('.handoff b').first().innerText(),businessOwner);
   await page.goto(base+'/admin/feedback/tickets/new');
@@ -555,16 +558,16 @@ try {
   await board.getByRole('button',{name:/^待补充/}).click();
   await triageCase.getByText(/陈禾 跟进/).waitFor();
   await goToModule('我的待办');
-  await page.getByLabel('演练员工').selectOption('陈禾');
+  await page.getByLabel('查看员工').selectOption('陈禾');
   const collectionRow = page.locator('.case-table tbody tr').filter({hasText:'FB-104'});
   await collectionRow.getByRole('button',{name:'登记补充结果'}).click();
   const replyForm = page.getByRole('dialog',{name:'登记补充结果'});
-  assert.equal(await replyForm.getByLabel('操作人员（演练）').inputValue(),'陈禾');
+  assert.equal(await replyForm.getByLabel('操作人员').inputValue(),'陈禾');
   await replyForm.getByLabel('收到的材料或答复').fill('客户提供了导出时间和截图');
   await replyForm.getByLabel('选择附件').setInputFiles(sampleFile('导出记录.txt','导出时间'));
   await replyForm.getByRole('button',{name:'保存记录'}).click();
   await replyForm.waitFor({state:'hidden'});
-  await page.getByLabel('演练员工').selectOption('周扬');
+  await page.getByLabel('查看员工').selectOption('周扬');
   await collectionRow.getByRole('link').first().click();
   await detail.getByRole('button',{name:'提交评估',exact:true}).waitFor();
   await detail.getByRole('button',{name:'流转历史',exact:true}).click();
@@ -574,7 +577,11 @@ try {
   await materials.getByText('导出记录.txt',{exact:true}).waitFor();
   await side.getByRole('link',{name:'全部工单',exact:true}).click();
   await board.getByRole('button',{name:/^全部工单/}).click();
-  await board.locator('tbody tr').filter({hasText:'FB-101'}).getByRole('link').first().click();
+  await board.getByRole('button',{name:'新建工单'}).click();
+  await createPage.getByLabel('反馈标题').fill('电话重复录入样本');
+  await createPage.getByLabel('原始反馈').fill('重复登记同一通电话');
+  await createPage.getByRole('button',{name:'创建工单'}).click();
+  await detail.getByRole('heading',{name:'电话重复录入样本'}).waitFor();
   await detail.getByRole('button',{name:'标记重复登记',exact:true}).click();
   const duplicateForm = page.getByRole('dialog',{name:'标记重复登记'});
   await duplicateForm.getByLabel('判定为同一次反馈的依据').fill('同一通电话重复录入');
@@ -585,7 +592,7 @@ try {
   await detail.getByText('关闭依据 · 重复登记').waitFor();
   await detail.getByRole('link',{name:/FB-104/}).click();
   await detail.getByRole('button',{name:'提交评估',exact:true}).waitFor();
-  await detail.getByRole('link',{name:/FB-101/}).waitFor();
+  await detail.getByRole('link',{name:/电话重复录入样本/}).waitFor();
   await goToModule('核实与分流');
   await page.getByRole('button',{name:'归并候选问题'}).click();
   const appendGroup = page.getByRole('dialog',{name:'归并候选问题'});

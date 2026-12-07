@@ -10,7 +10,10 @@
       <el-main class="work-area" style="padding: 0">
         <app-tabs></app-tabs>
         <div class="page-host">
-          <router-view v-slot="{ Component }">
+          <el-result v-if="isFeedback && !feedback.ready" :title="feedback.error || '正在加载反馈工作台'">
+            <template v-if="feedback.error" #extra><el-button @click="feedback.load()">重试</el-button></template>
+          </el-result>
+          <router-view v-else v-slot="{ Component }">
             <keep-alive :include="keepAlive" :max="10">
               <transition name="fade-in">
                 <component :is="Component" :key="route.meta.key || route.fullPath" />
@@ -30,11 +33,24 @@ import SideMenu from "@/layout/components/SideMenu.vue";
 import { usePageStore } from "@/stores/page";
 import { useLayoutStore } from "@/stores/layout";
 import { useRouter, useRoute } from "vue-router";
-import { computed, type ComputedRef } from "vue";
+import { computed, watch, onBeforeUnmount, type ComputedRef } from "vue";
 import { ArrowRight } from "@element-plus/icons-vue";
 import type { MenuItem } from "@/menu";
 
+import { useFeedbackSession } from '@/views/feedback/session'
+import { useUserStore } from '@/stores/user'
 const route = useRoute();
+const feedback = useFeedbackSession()
+const user = useUserStore()
+const isFeedback = computed(() => route.path === '/index' || route.path.startsWith('/feedback/'))
+watch(() => user.token, () => { feedback.reset(); if (user.token && isFeedback.value) void feedback.load() }, {immediate:true})
+watch(() => route.fullPath, () => { if (user.token && isFeedback.value) void feedback.load() })
+function refresh() {
+  if (isFeedback.value && !feedback.busy && !document.hidden && !document.querySelector('[aria-modal="true"]')) void feedback.load()
+}
+const timer = window.setInterval(() => { if (!route.path.endsWith('/new') && route.path !== '/feedback/management' && !document.querySelector('.case,.inbox-reader')) refresh() },15000)
+window.addEventListener('focus', refresh)
+onBeforeUnmount(() => { window.clearInterval(timer); window.removeEventListener('focus', refresh); feedback.reset() })
 
 const layoutStore = useLayoutStore();
 

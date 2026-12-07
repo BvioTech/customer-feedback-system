@@ -187,20 +187,18 @@ import {
   ArrowRight
 } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { useUserStore } from '@/stores/user'
 import { usePageStore } from '@/stores/page'
 import { useFeedbackSession } from './session'
 import { feedbackPage } from './pages'
-import { makeTicket, urgencyNames, type Ticket, type Urgency } from './prototype'
-import { attachMaterials, blankContext } from './materials'
+import { urgencyNames, type Ticket, type Urgency } from './prototype'
+import { blankContext } from './materials'
 import FilePicker from './FilePicker.vue'
 
 const route = useRoute(),
   router = useRouter(),
-  session = useFeedbackSession(),
-  employee = useUserStore()
+  session = useFeedbackSession()
 const pages = usePageStore()
-session.enter(employee.username || 'demo')
+
 const origin = computed(() =>
   route.query.origin === 'home'
     ? { key: 'home', title: '办理首页' }
@@ -287,29 +285,31 @@ async function submit() {
     return
   }
   submitting.value = true
-  const ticket = makeTicket(
-    'FB-' + (101 + session.tickets.length),
-    title.value.trim(),
-    channel.name,
-    body.value.trim() ? body.value : '',
-    { id: channel.id, owner: contactOwner.value }
-  )
-  const recordedBy = employee.username || '内部员工'
-  ticket.priority = priority.value
-  ticket.urgency = urgency.value
-  ticket.context = { ...context.value }
-  ticket.logs[0].actor = recordedBy
-  ticket.logs[0].detail += ' · 紧急程度：' + urgencyNames[ticket.urgency]
-  ticket.logs[0].detail += ' · 原渠道跟进人：' + ticket.contactOwner
-  attachMaterials(ticket, ticket.logs[0], '', files.value)
-  for (const name of tags.value) session.addTicketTag(ticket, name, recordedBy)
-  session.tickets.unshift(ticket)
-  await finish({
-    name: 'FeedbackTicket',
-    params: { id: ticket.id },
-    query: { origin: origin.value.key }
-  })
-  ElMessage.success('已创建工单 ' + ticket.id)
+  try {
+    const saved = await session.perform(
+      'create',
+      {
+        title: title.value,
+        quote: body.value,
+        channelId: channel.id,
+        contactOwner: contactOwner.value,
+        priority: priority.value,
+        urgency: urgency.value,
+        context: { ...context.value },
+        tags: tags.value
+      },
+      files.value
+    )
+    if (!saved?.id) return
+    await finish({
+      name: 'FeedbackTicket',
+      params: { id: saved.id },
+      query: { origin: origin.value.key }
+    })
+    ElMessage.success('已创建工单 ' + saved.id)
+  } finally {
+    submitting.value = false
+  }
 }
 </script>
 <style scoped>

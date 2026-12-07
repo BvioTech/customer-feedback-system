@@ -25,7 +25,7 @@
       @intake="openIntake"
       @act="startFromQueue"
     />
-    <el-empty v-if="isTicket && !selected" description="当前演练中没有这条工单"
+    <el-empty v-if="isTicket && !selected" description="未找到这张工单"
       ><el-button @click="backToSource">返回列表</el-button></el-empty
     >
     <article v-if="selected" class="case" aria-label="反馈详情">
@@ -154,7 +154,7 @@
           <h3>{{ selected.stage === '已结案' ? '结案信息' : '办理这张工单' }}</h3>
           <div class="buttons">
             <el-button
-              v-for="(action, i) in availableActions(selected)"
+              v-for="(action, i) in session.actionsFor(selected)"
               :key="action.label"
               :type="i === 0 ? 'primary' : 'default'"
               @click="openAction(action)"
@@ -165,7 +165,11 @@
             <div>
               <dt>原渠道跟进人</dt>
               <dd>{{ selected.contactOwner }}</dd>
-              <el-button v-if="selected.stage !== '已结案'" text type="primary" @click="openContact"
+              <el-button
+                v-if="selected.stage !== '已结案' && session.canAssign(selected)"
+                text
+                type="primary"
+                @click="openContact"
                 >移交跟进人</el-button
               >
             </div>
@@ -175,7 +179,9 @@
             </div>
           </dl>
           <el-button
-            v-if="selected.stage !== '已结案' && !selected.awaitingInfo"
+            v-if="
+              selected.stage !== '已结案' && !selected.awaitingInfo && session.canAssign(selected)
+            "
             @click="openAssignment(selected.id)"
             >人员指派</el-button
           >
@@ -230,7 +236,7 @@
         <template v-else-if="mode === 'action' && activeAction && actionTicket">
           <p class="context">{{ actionTicket.id }} · {{ actionTicket.title }}</p>
           <label
-            >操作人员（演练）<select class="feedback-select" v-model="actor" required>
+            >操作人员<select class="feedback-select" v-model="actor" required>
               <option v-for="s in operators" :value="s.name" :key="s.name">
                 {{ s.name }} · {{ s.team }} · {{ s.job }}
               </option>
@@ -250,7 +256,10 @@
             >
             <label>下次跟进时间<input type="datetime-local" v-model="due" required /></label>
           </div>
-          <p class="context" v-if="actionTicket.awaitingInfo && activeAction.label === '登记补充结果'">
+          <p
+            class="context"
+            v-if="actionTicket.awaitingInfo && activeAction.label === '登记补充结果'"
+          >
             待补材料　{{ actionTicket.awaitingInfo.question }}<br />登记后交回
             {{ actionTicket.owner }} 继续{{ actionTicket.stage }}。
           </p>
@@ -324,15 +333,20 @@
         </template>
         <div class="buttons footer">
           <el-button @click="dialog = false">取消</el-button
-          ><el-button :type="terminating ? 'danger' : 'primary'" native-type="submit">{{
-            mode === 'assign'
-              ? '确认指派'
-              : terminating
-                ? activeAction?.label === '标记重复登记'
-                  ? '确认重复并关闭'
-                  : '确认终止并关闭'
-                : '保存记录'
-          }}</el-button>
+          ><el-button
+            :type="terminating ? 'danger' : 'primary'"
+            native-type="submit"
+            :loading="session.busy"
+            >{{
+              mode === 'assign'
+                ? '确认指派'
+                : terminating
+                  ? activeAction?.label === '标记重复登记'
+                    ? '确认重复并关闭'
+                    : '确认终止并关闭'
+                  : '保存记录'
+            }}</el-button
+          >
         </div>
       </form>
     </el-dialog>
@@ -350,7 +364,6 @@ import { feedbackPages, feedbackPage, type FeedbackPage } from './pages'
 import { useFeedbackSession } from './session'
 import OperationsPage from './OperationsPage.vue'
 import WorkflowPage from './WorkflowPage.vue'
-import { useUserStore } from '@/stores/user'
 import DeskQueue from './DeskQueue.vue'
 import CaseProgress from './CaseProgress.vue'
 import CaseTiers from './CaseTiers.vue'
@@ -358,26 +371,22 @@ import CaseEvents from './CaseEvents.vue'
 import CaseMaterials from './CaseMaterials.vue'
 import TicketLabels from './TicketLabels.vue'
 import FilePicker from './FilePicker.vue'
-import { attachMaterials, excerpt, fileCount } from './materials'
+import { excerpt, fileCount } from './materials'
 import TicketLink from './TicketLink.vue'
-import { assign, assignable, members, staff } from './desk'
+import { operators as eligibleOperators, assignable, members, staff } from './desk'
 import {
   duplicateCandidates,
-  applyAction,
   stageLabel,
-  availableActions,
   currentTier,
   handoffRoute,
-  eventTime,
   tierNames,
   type Ticket,
   type Action
 } from './prototype'
-const employee = useUserStore()
 const route = useRoute(),
   router = useRouter(),
   session = useFeedbackSession()
-session.enter(employee.username || 'demo')
+
 const { tickets } = storeToRefs(session)
 const section = computed(() => (route.meta.section as FeedbackPage) || 'workbench')
 const workflowSection = computed(() => {
@@ -452,25 +461,19 @@ const originals = computed(() =>
 )
 const nextRoute = computed(() => actionTicket.value && handoffRoute(actionTicket.value.stage))
 const operators = computed(() => {
-  const t = actionTicket.value
-  if (!t) return []
-  if (t.awaitingInfo) {
-    const name = activeAction.value?.label === '登记补充结果' ? t.awaitingInfo.collector : t.owner
-    return staff.filter(s => s.name === name)
-  }
-  if (t.target) return assignable(t).filter((s) => !t.target?.member || t.target.member === s.name)
-  if (t.team === '渠道组' && t.owner === t.contactOwner)
-    return staff.filter((s) => s.name === t.contactOwner)
-  const pool = members(t.team)
-  const owner = pool.find((s) => s.name === t.owner)
-  return owner ? [owner] : pool
+  const choices = actionTicket.value
+    ? eligibleOperators(actionTicket.value, activeAction.value?.label)
+    : []
+  return session.viewer?.admin
+    ? choices
+    : choices.filter((s) => s.name === session.viewer?.staffName)
 })
 function openTicket(id: string, tab?: 'materials' | 'history') {
   router.push({ name: 'FeedbackTicket', params: { id }, query: { origin: section.value, tab } })
 }
 function startFromQueue(id: string, label: string, operator?: string) {
   const ticket = tickets.value.find((t) => t.id === id)
-  const action = ticket && availableActions(ticket).find((a) => a.label === label)
+  const action = ticket && session.actionsFor(ticket).find((a) => a.label === label)
   if (ticket && action) openAction(action, ticket, operator)
 }
 function backToSource() {
@@ -520,92 +523,45 @@ function openAction(a: Action, t: Ticket | undefined = selected.value, operator?
     .slice(0, 16)
   dialog.value = true
 }
-function addNote() {
+async function addNote() {
   if (!selected.value || !memo.value) return
-  selected.value.logs.push({
-    at: eventTime(),
-    tier: currentTier(selected.value),
-    action: '内部备注',
-    actor: employee.username || '内部员工',
-    detail: memo.value
-  })
-  memo.value = ''
+  if (await session.perform('note', { id: selected.value.id, note: memo.value })) memo.value = ''
 }
-function submit() {
-  if (mode.value === 'contact') {
-    if (!selected.value) return
-    const error = session.reassignContact(
-      selected.value,
-      person.value,
-      note.value,
-      employee.username || '内部员工'
-    )
-    if (error) {
-      ElMessage.warning(error)
-      return
-    }
-  } else if (mode.value === 'assign') {
-    if (!assigned.value || !assign(assigned.value, person.value, employee.username || '内部员工'))
-      return
-  } else if (mode.value === 'action') {
-    const a = activeAction.value,
-      t = actionTicket.value
-    if (
-      !a ||
-      !t ||
-      !availableActions(t).includes(a) ||
-      !operators.value.some((s) => s.name === actor.value)
-    )
-      return
-    if (
-      a.label === '标记重复登记' &&
-      !originals.value.some((item) => item.id === originalId.value)
-    ) {
-      ElMessage.warning('请选择同一次反馈的原单')
-      return
-    }
-    if (a.label === '请求补充' && !(Date.parse(due.value) > Date.now())) {
-      ElMessage.warning('下次跟进时间须晚于现在')
-      return
-    }
-    let evidence = note.value
-    if (a.label === '批准进入研发') evidence += ' ｜ 验收标准 ' + criteria.value
-    if (a.label === '确认解决') evidence += ' ｜ 解决类别 ' + category.value
-    if (a.label === '登记发布')
-      evidence += ' ｜ 版本 ' + version.value + ' ｜ 生效范围 ' + scope.value
-    if (
-      !applyAction(t, a, actor.value, evidence, {
+async function submit() {
+  let saved
+  if (mode.value === 'contact' && selected.value) {
+    saved = await session.perform('contact', {
+      id: selected.value.id,
+      member: person.value,
+      note: note.value
+    })
+  } else if (mode.value === 'assign' && assigned.value) {
+    saved = await session.perform('assign', { id: assigned.value.id, member: person.value })
+  } else if (mode.value === 'action' && actionTicket.value && activeAction.value) {
+    saved = await session.perform(
+      'action',
+      {
+        id: actionTicket.value.id,
+        label: activeAction.value.label,
+        actor: actor.value,
+        note: note.value,
         due: due.value,
+        member: person.value,
+        expectedOutcome: expectedOutcome.value,
         collector: collector.value,
         originalId: originalId.value,
-        tickets: tickets.value,
-        expectedOutcome: expectedOutcome.value,
-        member: person.value || undefined
-      })
-    )
-      return
-    attachMaterials(
-      t,
-      t.logs[t.logs.length - 1],
-      draftFiles.value.length || a.label === '登记补充结果' ? note.value : '',
+        version: version.value,
+        scope: scope.value,
+        criteria: criteria.value,
+        category: category.value
+      },
       draftFiles.value
     )
-    if (a.label === '登记发布') {
-      t.release = { version: version.value, scope: scope.value }
-      t.logs[t.logs.length - 1].release = { ...t.release }
-    }
-    if (a.label === '批准进入研发')
-      t.task = {
-        id: t.task?.id || 'DEV-' + t.id.slice(3),
-        criteria: criteria.value,
-        approvedBy: actor.value
-      }
-    if (a.label === '确认解决')
-      t.resolution = { category: category.value, evidence: note.value, actor: actor.value }
   }
+  if (!saved) return
   dialog.value = false
   draftFiles.value = []
-  ElMessage.success('已保存演练记录')
+  ElMessage.success('办理记录已保存')
 }
 </script>
 <style scoped>

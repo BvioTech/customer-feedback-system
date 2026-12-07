@@ -5,7 +5,9 @@
         <h2>{{ editing ? (existing ? '编辑渠道' : '新增渠道') : '来源渠道' }}</h2>
         <p>为每个渠道指定新单的默认跟进人。</p>
       </div>
-      <el-button v-if="!editing" type="primary" @click="start()">新增渠道</el-button>
+      <el-button v-if="!editing && session.viewer?.admin" type="primary" @click="start()"
+        >新增渠道</el-button
+      >
     </header>
     <div v-if="!editing" class="filters">
       <el-input
@@ -46,7 +48,11 @@
                 c.enabled ? '启用' : '停用'
               }}</el-tag>
             </td>
-            <td data-label="操作"><el-button text type="primary" @click="start(c)">编辑</el-button></td>
+            <td data-label="操作">
+              <el-button v-if="session.viewer?.admin" text type="primary" @click="start(c)"
+                >编辑</el-button
+              >
+            </td>
           </tr>
         </tbody>
       </table>
@@ -146,8 +152,8 @@ watch(
     if (!members.includes(draft.value.owner)) draft.value.owner = members[0] || ''
   }
 )
-function save() {
-  error.value = session.saveChannel(draft.value, existing.value) || ''
+async function save() {
+  error.value = (await session.saveChannel(draft.value, existing.value)) || ''
   if (error.value) return
   editing.value = false
   query.value = ''

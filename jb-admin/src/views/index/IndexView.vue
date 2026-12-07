@@ -12,7 +12,7 @@
                 weekday: 'long'
               })
             }}
-            · 当前共 {{ session.tickets.length }} 张演练工单，刷新后恢复示例。
+            · 当前共 {{ session.tickets.length }} 张工单。
           </p>
         </div>
         <div class="home-actions">
@@ -155,7 +155,7 @@ const session = useFeedbackSession(),
   user = useUserStore(),
   router = useRouter(),
   layout = useLayoutStore()
-session.enter(user.username || 'demo')
+
 const extrasOpen = ref(false)
 const query = ref(''),
   now = ref(Date.now())

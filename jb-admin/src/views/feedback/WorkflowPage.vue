@@ -4,12 +4,15 @@
       <el-button v-if="page === 'inbox'" type="primary" @click="$emit('intake')"
         >新建工单</el-button
       >
-      <el-button v-if="page === 'triage'" type="primary" @click="groupDialog = true"
+      <el-button
+        v-if="page === 'triage' && session.canGroup"
+        type="primary"
+        @click="groupDialog = true"
         >归并候选问题</el-button
       >
       <label v-if="page === 'work'"
-        >演练员工
-        <select class="feedback-select" v-model="person">
+        >查看员工
+        <select class="feedback-select" v-model="person" :disabled="!session.viewer?.admin">
           <option v-for="s in staff" :key="s.name">{{ s.name }}</option>
         </select></label
       >
@@ -265,7 +268,7 @@
         <div class="reader-actions">
           <h4>初筛处置</h4>
           <el-button
-            v-for="(a, i) in availableActions(incoming)"
+            v-for="(a, i) in session.actionsFor(incoming)"
             :key="a.label"
             :type="i === 0 ? 'primary' : 'default'"
             @click="actOnIncoming(a.label)"
@@ -289,14 +292,7 @@ import { computed, ref, watch } from 'vue'
 import { useIntervalFn } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { staff, dueText, dueTime } from './desk'
-import {
-  stageLabel,
-  availableActions,
-  currentTier,
-  eventTime,
-  tierNames,
-  type Ticket
-} from './prototype'
+import { stageLabel, currentTier, tierNames, type Ticket } from './prototype'
 import { useFeedbackSession } from './session'
 import { excerpt, fileCount } from './materials'
 import {
@@ -310,7 +306,6 @@ import {
 } from './queueFacts'
 import ReviewDesk from './ReviewDesk.vue'
 import ReleaseJournal from './ReleaseJournal.vue'
-import { useUserStore } from '@/stores/user'
 import { feedbackPages, type FeedbackPage } from './pages'
 type Section = Exclude<FeedbackPage, 'settings' | 'reports' | 'management' | 'workbench'>
 const props = defineProps<{ page: Section }>()
@@ -320,7 +315,6 @@ const emit = defineEmits<{
   act: [id: string, label: string, actor?: string]
 }>()
 const session = useFeedbackSession()
-const employee = useUserStore()
 const now = ref(new Date())
 useIntervalFn(() => {
   now.value = new Date()
@@ -385,24 +379,16 @@ const canGroup = computed(
       : !!groupTitle.value && groupIds.value.length >= 2) &&
     groupIds.value.every((id) => freeTickets.value.some((t) => t.id === id))
 )
-function saveGroup() {
+async function saveGroup() {
   if (!canGroup.value) return
-  const group = existingGroup.value || {
-    id: 'P-' + String(session.groups.length + 1).padStart(2, '0'),
-    title: groupTitle.value,
-    ids: [] as string[]
-  }
-  group.ids.push(...groupIds.value)
-  const event = {
-    at: eventTime(),
-    action: '归并候选问题',
-    actor: employee.username || '内部员工',
-    detail: group.id + ' · ' + group.title + ' ｜ 本次关联 ' + groupIds.value.join('、')
-  }
-  for (const ticket of session.tickets.filter((t) => group.ids.includes(t.id)))
-    ticket.logs.push({ ...event, tier: currentTier(ticket) })
-  if (!existingGroup.value) session.groups.push(group)
-  groupDialog.value = false
+  if (
+    await session.perform('group', {
+      target: groupTarget.value,
+      title: groupTitle.value,
+      ids: groupIds.value
+    })
+  )
+    groupDialog.value = false
 }
 const department = computed(() => staff.find((s) => s.name === person.value)?.team || '')
 function relation(t: Ticket) {
@@ -554,7 +540,7 @@ function actOnIncoming(label: string) {
   emit('act', incoming.value.id, label)
 }
 function canActInQueue(t: Ticket) {
-  if (!availableActions(t).length) return false
+  if (!session.actionsFor(t).length) return false
   switch (props.page) {
     case 'work':
       return !!relation(t) && relation(t) !== '等待对方接单'

@@ -1,0 +1,36 @@
+const {isDeepStrictEqual} = require('node:util');
+const string = {bsonType:'string'};
+const array = {bsonType:'array'};
+const snapshot = {
+  bsonType:'object', required:['id','title','stage','team','owner','contactOwner','priority','urgency'],
+  properties:{id:string,title:string,stage:string,team:string,owner:string,contactOwner:string,
+    priority:{enum:['高','中','低']},urgency:{enum:['unassessed','routine','urgent','critical']}}
+};
+const schemas = {
+  feedback_commits: {
+    bsonType:'object',required:['_id','principal','requestId','kind','at','settings','changes','blobIds'],
+    properties:{_id:{bsonType:['int','long'],minimum:1},principal:string,requestId:string,kind:string,at:{bsonType:'date'},
+      settings:{bsonType:'object'},blobIds:{bsonType:'array',items:string},changes:{bsonType:'array',items:{bsonType:'object',
+        required:['id','fields','entries','materials'],properties:{id:string,fields:snapshot,entries:array,materials:array}}}}
+  },
+  feedback_ticket_views: {...snapshot,required:[...snapshot.required,'revision']},
+};
+async function initialize(db, defaults) {
+  for (const [name,schema] of Object.entries(schemas)) {
+    const validator={$jsonSchema:schema};
+    const prior=await db.listCollections({name}).next();
+    if (!prior) {
+      try { await db.createCollection(name,{validator}); } catch(e) { if(e.code!==48) throw e; }
+    } else if (!isDeepStrictEqual(prior.options?.validator,validator)) {
+      await db.command({collMod:name,validator});
+    }
+  }
+  const journal=db.collection('feedback_commits');
+  await Promise.all([
+    db.collection('feedback_ticket_views').createIndexes([{key:{stage:1,deadline:1}},{key:{owner:1,stage:1}}]),
+    journal.createIndexes([{key:{principal:1,requestId:1},unique:true},{key:{blobIds:1},sparse:true},{key:{'changes.id':1,_id:1}}])
+  ]);
+  await journal.updateOne({_id:1},{$setOnInsert:{principal:'system',requestId:'initialize-workspace',kind:'initialize',
+    at:new Date(),settings:{channels:defaults.channels,catalog:defaults.catalog,groups:[]},changes:[],blobIds:[]}}, {upsert:true});
+}
+module.exports = {initialize};

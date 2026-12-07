@@ -5,6 +5,15 @@
       :icon="feedbackIcons.management"
       description="维护渠道、跟进职责及工单使用的分类词表。"
     />
+    <section v-if="legacy" class="legacy-settings">
+      <span
+        >此浏览器保存有旧版业务配置，可导入 {{ legacy.channels.length }} 个渠道、{{
+          legacy.catalog.length
+        }}
+        个标签。</span
+      >
+      <el-button :loading="session.busy" @click="importSettings">导入旧配置</el-button>
+    </section>
     <el-tabs v-model="active">
       <el-tab-pane label="来源渠道" name="channels" lazy>
         <template #label
@@ -57,7 +66,13 @@
                   <td data-label="默认跟进渠道">{{ responsibilities(p.name, true) }}</td>
                   <td data-label="其他可跟进渠道">{{ responsibilities(p.name, false) }}</td>
                   <td data-label="操作">
-                    <el-button text type="primary" @click="openPerson(p.name)">调整职责</el-button>
+                    <el-button
+                      v-if="session.viewer?.admin"
+                      text
+                      type="primary"
+                      @click="openPerson(p.name)"
+                      >调整职责</el-button
+                    >
                   </td>
                 </tr>
               </tbody>
@@ -78,7 +93,9 @@
               <h2>分类标签</h2>
               <p>启用的标签可用于工单分类。停用后，历史标记仍可查询。</p>
             </div>
-            <el-button type="primary" @click="newTag">新增标签</el-button>
+            <el-button v-if="session.viewer?.admin" type="primary" @click="newTag"
+              >新增标签</el-button
+            >
           </div>
           <div class="filters">
             <el-input
@@ -119,9 +136,13 @@
                     }}</el-tag>
                   </td>
                   <td data-label="操作">
-                    <el-button text type="primary" @click="toggleTag(t)">{{
-                      t.enabled ? '停用' : '启用'
-                    }}</el-button>
+                    <el-button
+                      v-if="session.viewer?.admin"
+                      text
+                      type="primary"
+                      @click="toggleTag(t)"
+                      >{{ t.enabled ? '停用' : '启用' }}</el-button
+                    >
                   </td>
                 </tr>
               </tbody>
@@ -211,13 +232,45 @@ import { feedbackIcons } from '@/menu'
 import { computed, ref } from 'vue'
 import { Connection, User, PriceTag, Search } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { useUserStore } from '@/stores/user'
 import ChannelDirectory from './ChannelDirectory.vue'
 import { staff } from './desk'
 import { useFeedbackSession, type IntakeChannel } from './session'
 import { tagKey } from './prototype'
 const session = useFeedbackSession()
-session.enter(useUserStore().username || 'demo')
+const legacy = computed(() => {
+  const login = session.viewer
+  if (!login?.admin) return
+  try {
+    const channels = JSON.parse(
+      localStorage.getItem('feedback.channels.v1.' + login.username) || '[]'
+    ) as IntakeChannel[]
+    const catalog = JSON.parse(
+      localStorage.getItem('feedback.tags.v1.' + login.username) || '[]'
+    ) as typeof session.catalog
+    if (!Array.isArray(channels) || !Array.isArray(catalog)) return
+    const changed =
+      channels.some(
+        (c) =>
+          !session.channels.some(
+            (x) =>
+              x.id === c.id &&
+              x.name === c.name &&
+              x.owner === c.owner &&
+              x.enabled === c.enabled &&
+              x.members.join('|') === c.members.join('|')
+          )
+      ) ||
+      catalog.some((t) => !session.catalog.some((x) => x.key === t.key && x.enabled === t.enabled))
+    if (changed) return { channels, catalog }
+  } catch {
+    return
+  }
+})
+async function importSettings() {
+  if (legacy.value && (await session.perform('importSettings', legacy.value)))
+    ElMessage.success('旧业务配置已导入')
+}
+
 const active = ref('channels')
 const personQuery = ref(''),
   tagQuery = ref('')
@@ -255,7 +308,7 @@ function openPerson(name: string) {
   chooseChannel((session.channels.find((c) => c.members.includes(name)) || session.channels[0]).id)
   personDialog.value = true
 }
-function savePerson() {
+async function savePerson() {
   const c = assignment.value
   if (!c) return
   const owner =
@@ -264,7 +317,7 @@ function savePerson() {
   if (role.value === 'none') members.delete(person.value)
   else members.add(person.value)
   members.add(owner)
-  error.value = session.saveChannel({ ...c, owner, members: [...members] }, c) || ''
+  error.value = (await session.saveChannel({ ...c, owner, members: [...members] }, c)) || ''
   if (error.value) return
   personDialog.value = false
   ElMessage.success('跟进职责已保存')
@@ -275,15 +328,15 @@ function newTag() {
   tagName.value = error.value = ''
   tagDialog.value = true
 }
-function submitTag() {
-  error.value = session.saveCatalogTag(tagName.value) || ''
+async function submitTag() {
+  error.value = (await session.saveCatalogTag(tagName.value)) || ''
   if (error.value) return
   tagDialog.value = false
   tagQuery.value = ''
   ElMessage.success('标签已添加')
 }
-function toggleTag(tag: { key: string; name: string; enabled: boolean }) {
-  const problem = session.saveCatalogTag(tag.name, !tag.enabled, tag.key)
+async function toggleTag(tag: { key: string; name: string; enabled: boolean }) {
+  const problem = await session.saveCatalogTag(tag.name, !tag.enabled, tag.key)
   if (problem) ElMessage.error(problem)
 }
 </script>
@@ -299,6 +352,13 @@ function toggleTag(tag: { key: string; name: string; enabled: boolean }) {
 }
 </style>
 <style scoped>
+.legacy-settings {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  flex-wrap: wrap;
+}
 .management {
   height: 100%;
   box-sizing: border-box;

@@ -1,0 +1,73 @@
+import { currentTier, eventTime, type Ticket } from "./prototype.ts";
+export const staff = [
+  { name: "林悦", team: "渠道组", job: "客服专员", grade: "高级" },
+  { name: "陈禾", team: "渠道组", job: "客服专员", grade: "中级" },
+  { name: "张宁", team: "结算运营组", job: "运营专员", grade: "高级" },
+  { name: "许安", team: "结算运营组", job: "运营专员", grade: "中级" },
+  { name: "周扬", team: "业务运营组", job: "运营专员", grade: "高级" },
+  { name: "宋岚", team: "业务运营组", job: "运营专员", grade: "中级" },
+  { name: "李辰", team: "技术支持组", job: "支持工程师", grade: "高级" },
+  { name: "赵青", team: "技术支持组", job: "支持工程师", grade: "中级" },
+  { name: "何佳", team: "产品评估组", job: "产品负责人", grade: "高级" },
+  { name: "吴桐", team: "研发组", job: "开发工程师", grade: "高级" },
+  { name: "罗敏", team: "测试组", job: "测试工程师", grade: "高级" },
+  { name: "孙昕", team: "发布组", job: "发布负责人", grade: "高级" },
+];
+export function members(team: string, job?: string, grade?: string) {
+  return staff.filter(
+    (s) =>
+      s.team === team &&
+      (!job || s.job === job) &&
+      (!grade || grade === "不限" || s.grade === grade),
+  );
+}
+export function assignable(ticket: Ticket) {
+  const target = ticket.target;
+  return target
+    ? members(target.team, target.job, target.grade)
+    : members(ticket.team);
+}
+export function assign(ticket: Ticket, member: string, operator: string) {
+  if (
+    ticket.awaitingInfo ||
+    ticket.stage === "已结案" ||
+    !assignable(ticket).some((s) => s.name === member)
+  )
+    return false;
+  const previous = ticket.target
+    ? ticket.target.member || "部门队列"
+    : ticket.owner;
+  if (ticket.target) ticket.target.member = member;
+  else ticket.owner = member;
+  ticket.logs.push({
+    at: eventTime(),
+    tier: currentTier(ticket),
+    action: "人员指派",
+    actor: operator,
+    detail:
+      previous +
+      " → " +
+      member +
+      " · " +
+      (ticket.target?.team || ticket.team) +
+      (ticket.target ? " ｜ 待本人接单，原经办人继续跟进" : ""),
+  });
+  return true;
+}
+
+export function operators(ticket: Ticket, label?: string) {
+  if (ticket.awaitingInfo) {
+    const name =
+      label === "登记补充结果" ? ticket.awaitingInfo.collector : ticket.owner;
+    return staff.filter((s) => s.name === name);
+  }
+  if (ticket.target)
+    return assignable(ticket).filter(
+      (s) => !ticket.target?.member || s.name === ticket.target.member,
+    );
+  if (ticket.team === "渠道组" && ticket.owner === ticket.contactOwner)
+    return staff.filter((s) => s.name === ticket.contactOwner);
+  const pool = members(ticket.team);
+  const owner = pool.find((s) => s.name === ticket.owner);
+  return owner ? [owner] : pool;
+}

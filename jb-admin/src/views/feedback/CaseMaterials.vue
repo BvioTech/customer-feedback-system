@@ -88,13 +88,16 @@
 </template>
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, watch, onBeforeUnmount } from 'vue'
-import { useUserStore } from '@/stores/user'
 import { tierNames, type Ticket } from './prototype'
-import { fileCount, fileSize, supplement, type FeedbackContext } from './materials'
+import { fileCount, fileSize, type FeedbackContext } from './materials'
+import { useFeedbackSession } from './session'
+import { readMaterial } from './api'
+import type { MaterialFile } from './materials'
+import { ElMessage } from 'element-plus'
 import FilePicker from './FilePicker.vue'
 defineEmits<{ respond: [] }>()
 const props = defineProps<{ ticket: Ticket; focusId?: string }>()
-const user = useUserStore()
+const session = useFeedbackSession()
 const fieldLabels: { key: keyof FeedbackContext; label: string }[] = [
   { key: 'environment', label: '发生环境与复现经过' },
   { key: 'impact', label: '实际影响' },
@@ -131,14 +134,21 @@ function start() {
   description.value = ''
   adding.value = true
 }
-function save() {
-  supplement(props.ticket, user.username || '内部员工', description.value, files.value)
+async function save() {
+  if (
+    !(await session.perform(
+      'materials',
+      { id: props.ticket.id, note: description.value },
+      files.value
+    ))
+  )
+    return
   query.value = ''
   adding.value = false
   files.value = []
   description.value = ''
 }
-function previewType(f: File) {
+function previewType(f: MaterialFile) {
   if (['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif'].includes(f.type))
     return 'image'
   if (f.type.startsWith('audio/')) return 'audio'
@@ -158,7 +168,14 @@ function clear() {
   preview.value = undefined
   content.value = ''
 }
-async function openPreview(file: File) {
+async function openPreview(source: MaterialFile) {
+  let file: File
+  try {
+    file = await readMaterial(source)
+  } catch {
+    ElMessage.error('附件读取失败')
+    return
+  }
   clear()
   preview.value = file
   previewing.value = true
@@ -177,7 +194,14 @@ watch(previewing, (open) => {
   if (!open) clear()
 })
 onBeforeUnmount(clear)
-function download(file: File) {
+async function download(source: MaterialFile) {
+  let file: File
+  try {
+    file = await readMaterial(source)
+  } catch {
+    ElMessage.error('附件下载失败')
+    return
+  }
   const href = URL.createObjectURL(file),
     a = document.createElement('a')
   a.href = href

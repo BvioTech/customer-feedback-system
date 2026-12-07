@@ -27,7 +27,8 @@ module.exports = async (ctx, next) => {
   let text = `${ctx.state.ip} - [${ctx.request.method}] ${decodeURIComponent(
     ctx.request.url,
   )} `;
-  if (ctx.request.body && JSON.stringify(ctx.request.body) !== '{}') {
+  const feedbackRequest = ctx.path.startsWith('/feedback/');
+  if (!feedbackRequest && ctx.request.body && JSON.stringify(ctx.request.body) !== '{}') {
     const length = Buffer.byteLength(JSON.stringify(ctx.request.body));
     if (length < 200) {
       text += `- [${JSON.stringify(ctx.request.body)}]`;
@@ -94,7 +95,7 @@ module.exports = async (ctx, next) => {
       method: ctx.request.method,
       url: ctx.request.url,
       query: ctx.request.query,
-      body: ctx.request.body,
+      body: feedbackRequest ? undefined : ctx.request.body,
       headers: ctx.request.headers,
       ip: ctx.state.ip,
       userAgent: ctx.request.get('User-Agent'),
@@ -103,7 +104,7 @@ module.exports = async (ctx, next) => {
 
     const responseData = {
       status: ctx.response.status,
-      body: ctx.body,
+      body: feedbackRequest ? undefined : ctx.body,
       length: convertSize(length),
       cache: ctx.state.cache ? 'CACHED' : 'NON-CACHED',
     };
