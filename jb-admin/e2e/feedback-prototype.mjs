@@ -158,9 +158,8 @@ try {
   assert.equal(await page.getByLabel('操作人员').inputValue(),'宋岚');
   await page.getByRole('button',{name:'取消',exact:true}).click();
   await goToModule('登记与初筛');
-  await page.getByRole('button',{name:'办理初筛',exact:true}).first().click();
-  await page.getByRole('dialog',{name:'初筛来件'}).getByRole('button',{name:'升级到业务组',exact:true}).click();
-  await page.getByRole('dialog').getByText('下一站：业务运营组 · 业务分流').waitFor();
+  await page.getByRole('button',{name:'提交产品评估',exact:true}).first().click();
+  await page.getByRole('dialog').getByText(/下一站：产品评估组/).waitFor();
   assert.equal(await page.getByRole('dialog').getByLabel(/接收部门|岗位类型|职级或资格/).count(),0);
   await page.getByRole('button',{name:'取消',exact:true}).click();
   await goToModule('核实与分流');
@@ -317,7 +316,7 @@ try {
       await form.getByLabel('发布版本').fill(note.split(' ')[0]);
       await form.getByLabel('生效范围').fill('试点环境');
     }
-    await form.getByRole('button', { name: '保存记录' }).click();
+    await form.locator('button[type=submit]').click();
     await form.waitFor({ state: 'hidden' });
   }
   await act('升级到业务组', '核查对账记录', true);
@@ -489,7 +488,7 @@ try {
   await detail.getByRole('button',{name:'升级到业务组',exact:true}).click();
   assert.equal(await page.getByLabel('操作人员').inputValue(),'吴桐');
   await page.getByRole('dialog').locator('textarea').fill('需要业务核实');
-  await page.getByRole('button',{name:'保存记录'}).click();
+  await page.getByRole('button',{name:'交给业务组核实'}).click();
   await act('接单','接手续查');
   await goToModule('业务管理');
   await manager.getByRole('tab',{name:'渠道与跟进人'}).click();

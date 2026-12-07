@@ -153,6 +153,8 @@
         </section>
         <aside class="detail panel case-side">
           <h3>{{ selected.stage === '已结案' ? '结案信息' : '办理这张工单' }}</h3>
+          <p v-if="selected.stage === '一线初筛' && !selected.awaitingInfo" class="routing-hint">现象或需求和影响已明确，可交产品评估。需要业务查证或复现时，再升级到业务组。</p>
+          <p v-else-if="selected.stage === '待评估' && !selected.awaitingInfo" class="routing-hint">由产品评估组决定是否交研发。批准时写明验收标准，研发和测试将据此办理。</p>
           <div class="buttons">
             <el-button
               v-for="(action, i) in session.actionsFor(selected)"
@@ -236,6 +238,21 @@
         </template>
         <template v-else-if="mode === 'action' && activeAction && actionTicket">
           <p class="context">{{ actionTicket.id }} · {{ actionTicket.title }}</p>
+          <details v-if="activeAction.label === '提交产品评估'" class="context-fields" open>
+            <summary>初筛依据</summary>
+            <p>{{ excerpt(actionTicket.quote, 360) || '原始反馈见附件。' }}</p>
+            <p v-if="actionTicket.context?.impact">实际影响　{{ actionTicket.context.impact }}</p>
+            <RouterLink v-if="fileCount(actionTicket)" :to="{name: 'FeedbackTicket', params: { id: actionTicket.id }, query: {tab: 'materials'}}" target="_blank" rel="noopener">
+              查看 {{ fileCount(actionTicket) }} 份附件（新窗口）
+            </RouterLink>
+          </details>
+          <p v-if="activeAction.label === '提交产品评估'" class="routing-hint">
+            下一站：产品评估组。请说明已确认的现象或使用场景，产品负责人将据此判断是否投入研发。
+          </p>
+          <p v-if="activeAction.label === '批准进入研发'" class="routing-hint">
+            <strong>提交依据</strong>　{{ reason(latest(actionTicket, reviewSubmissions)) || actionTicket.quote }}<br />
+            下一站：研发组。验收标准会随工单一起交付。
+          </p>
           <label
             >操作人员<select class="feedback-select" v-model="actor" required>
               <option v-for="s in operators" :value="s.name" :key="s.name">
@@ -345,7 +362,9 @@
                   ? activeAction?.label === '标记重复登记'
                     ? '确认重复并关闭'
                     : '确认终止并关闭'
-                  : '保存记录'
+                  : mode === 'action' && activeAction && decisionButtons[activeAction.label]
+                    ? decisionButtons[activeAction.label]
+                    : '保存记录'
             }}</el-button
           >
         </div>
@@ -374,6 +393,11 @@ import CaseMaterials from './CaseMaterials.vue'
 import TicketLabels from './TicketLabels.vue'
 import FilePicker from './FilePicker.vue'
 import { excerpt, fileCount } from './materials'
+import { latest, reason, reviewSubmissions } from './queueFacts'
+const decisionButtons: Record<string, string> = {
+  提交产品评估: '交给产品评估组', 提交评估: '交给产品评估组', 批准进入研发: '交给研发组',
+  升级到业务组: '交给业务组核实'
+}
 import TicketLink from './TicketLink.vue'
 import { operators as eligibleOperators, assignable, members, staff } from './desk'
 import {
@@ -563,10 +587,14 @@ async function submit() {
   if (!saved) return
   dialog.value = false
   draftFiles.value = []
-  ElMessage.success('办理记录已保存')
+  const nextTeam = activeAction.value?.assignee
+  ElMessage.success(mode.value === 'action' && activeAction.value && decisionButtons[activeAction.value.label]
+    ? '已交' + (nextTeam || '业务运营组') + '办理'
+    : '办理记录已保存')
 }
 </script>
 <style scoped>
+.routing-hint { font-size:13px; line-height:1.65; color:var(--el-text-color-regular); margin:8px 0 14px; }
 .info-request {
   padding: 14px 18px;
   margin-bottom: 16px;

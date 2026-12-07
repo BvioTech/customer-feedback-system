@@ -197,14 +197,8 @@
                   <template v-else>{{ c.value(t) }}</template>
                 </td>
                 <td>
-                  <el-button
-                    v-if="page === 'inbox' && !t.awaitingInfo && t.stage === '一线初筛'"
-                    size="small"
-                    @click="readIncoming(t)"
-                    >办理初筛</el-button
-                  >
                   <TicketActions
-                    v-else-if="canActInQueue(t)"
+                    v-if="canActInQueue(t)"
                     :ticket="t"
                     :person="page === 'work' ? person : undefined"
                     @act="$emit('act', t.id, $event, page === 'work' ? person : undefined)"
@@ -253,30 +247,7 @@
         </div>
       </form>
     </el-dialog>
-    <el-drawer v-model="reading" title="初筛来件" size="min(570px,94vw)" destroy-on-close>
-      <section v-if="incoming" class="inbox-reader">
-        <small>{{ incoming.id }} · {{ incoming.source }} · {{ incoming.logs[0]?.at }}</small>
-        <h3>{{ incoming.title }}</h3>
-        <p class="original">{{ incoming.quote }}</p>
-        <p><strong>渠道跟进人</strong>　{{ incoming.contactOwner }}</p>
-        <p v-if="incoming.context?.impact">
-          <strong>实际影响</strong>　{{ incoming.context.impact }}
-        </p>
-        <button class="link" @click="$emit('open', incoming.id, 'materials')">
-          查看完整反馈与材料（{{ fileCount(incoming) }} 份附件）
-        </button>
-        <div class="reader-actions">
-          <h4>初筛处置</h4>
-          <el-button
-            v-for="(a, i) in session.actionsFor(incoming)"
-            :key="a.label"
-            :type="i === 0 ? 'primary' : 'default'"
-            @click="actOnIncoming(a.label)"
-            >{{ a.label }}</el-button
-          >
-        </div>
-      </section>
-    </el-drawer>
+
   </section>
 </template>
 
@@ -321,7 +292,7 @@ useIntervalFn(() => {
 }, 30_000)
 const purpose: Record<Section, string> = {
   work: '按当前责任人和接收资格查看需要办理的工单。',
-  inbox: '登记原渠道反馈，查看原话与跟进人。',
+  inbox: '材料齐全，提交产品评估；需要复现或核实，选择「升级到业务组」。',
   triage: '比对原始案例，核实影响并归并同一问题。',
   reviews: '对照原始反馈、影响和验收条件决定是否投入研发。',
   tasks: '按修改、复验和交付阶段查看已批准的研发任务。',
@@ -335,9 +306,7 @@ const compareId = ref(''),
   inboxScope = ref('待初筛'),
   query = ref(''),
   active = ref('全部')
-const reading = ref(false),
-  inboxId = ref('')
-const incoming = computed(() => session.tickets.find((t) => t.id === inboxId.value))
+
 const groupDialog = ref(false),
   groupTarget = ref(''),
   groupTitle = ref(''),
@@ -530,22 +499,13 @@ const cols: Record<Section, Column[]> = {
   ]
 }
 const columns = computed(() => cols[props.page])
-function readIncoming(ticket: Ticket) {
-  inboxId.value = ticket.id
-  reading.value = true
-}
-function actOnIncoming(label: string) {
-  if (!incoming.value) return
-  reading.value = false
-  emit('act', incoming.value.id, label)
-}
 function canActInQueue(t: Ticket) {
   if (!session.actionsFor(t).length) return false
   switch (props.page) {
     case 'work':
       return !!relation(t) && relation(t) !== '等待对方接单'
     case 'inbox':
-      return !!t.awaitingInfo || t.stage === '渠道回访'
+      return !!t.awaitingInfo || t.stage === '渠道回访' || t.stage === '一线初筛'
     case 'releases':
       return t.stage === '待发布'
     case 'deliveries':

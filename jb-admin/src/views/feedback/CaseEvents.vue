@@ -159,6 +159,8 @@ function headline(entry: LogEntry) {
   switch (entry.action) {
     case '接单':
       return assignee(to) + '已接单，开始' + (to.stage === '专项核实' ? '专项核实' : '业务核实')
+    case '提交产品评估':
+      return from.team + '提交初筛结论，由' + to.team + '评估是否进入研发'
     case '提交评估':
       return from.team + '提交核实结果，由' + to.team + '评估'
     case '批准进入研发':
@@ -211,6 +213,7 @@ function reasonLabel(entry: LogEntry) {
   if (entry.flow?.to.stage === '待接单') return '交接原因'
   if (entry.action === '批准进入研发') return '批准依据'
   if (entry.action === '提交复验') return '修改说明'
+  if (entry.action === '提交产品评估') return '初筛结论'
   if (entry.action === '提交评估') return '核实情况'
   return '处置说明'
 }

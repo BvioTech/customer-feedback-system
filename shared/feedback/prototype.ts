@@ -278,6 +278,7 @@ export function stageLabel(t: Ticket) {
 }
 const actions: Record<Stage, Action[]> = {
   一线初筛: [
+    { label: '提交产品评估', next: '待评估', assignee: '产品评估组', prompt: '初筛结论：已确认的问题或需求、影响和依据' },
     { label: '升级到业务组', next: '待接单', prompt: '分析依据与升级原因' },
     { label: '登记处理办法', next: '渠道回访', prompt: '给客户的操作办法' }
   ],
@@ -471,6 +472,16 @@ export function applyAction(
     ticket.target = undefined
   } else if (destination === '待评估') {
     ticket.returnPath.push(nextTeam)
+  } else if (destination === '业务分流' && ticket.returnPath[1] === '产品评估组') {
+    // On the direct route the original channel supplies evidence and product handles reevaluation.
+    if (ticket.stage === '待评估') {
+      ticket.returnPath.pop()
+      destination = '一线初筛'
+      nextTeam = ticket.returnPath[0]
+    } else {
+      destination = '待评估'
+      nextTeam = '产品评估组'
+    }
   } else if (destination === '业务分流') {
     if (ticket.stage === '待评估') ticket.returnPath.pop()
     if (ticket.stage === '渠道回访')
@@ -479,9 +490,11 @@ export function applyAction(
     if (ticket.returnPath.length > 2) destination = '专项核实'
   } else if (destination === '结果回传') {
     ticket.returnStep =
-      ticket.stage === '结果回传'
-        ? Math.max(ticket.returnStep - 1, 0)
-        : ticket.returnPath.length - 1
+      action.label === '转业务处置' && ticket.returnPath[1] === '产品评估组'
+        ? 0
+        : ticket.stage === '结果回传'
+          ? Math.max(ticket.returnStep - 1, 0)
+          : ticket.returnPath.length - 1
     nextTeam = ticket.returnPath[ticket.returnStep]
     if (ticket.returnStep === 0) destination = '渠道回访'
   }
@@ -520,7 +533,7 @@ export function applyAction(
   if (destination !== '待接单')
     ticket.owner =
       nextTeam === previousTeam || ticket.stage === '待接单' ? actor.trim() : nextTeam + '值班'
-  if (destination === '渠道回访') ticket.owner = ticket.contactOwner
+  if (destination === '渠道回访' || destination === '一线初筛') ticket.owner = ticket.contactOwner
   ticket.team = nextTeam
   ticket.stage = destination
   const to = responsibility(ticket)

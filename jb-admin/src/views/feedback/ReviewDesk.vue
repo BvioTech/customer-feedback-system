@@ -42,7 +42,7 @@
           <dt>产品反馈</dt>
           <dd>{{ productSummary(selected.product) || '产品与反馈类型待确认' }}</dd>
           <dt>提交依据</dt>
-          <dd>{{ reason(latest(selected, ['提交评估'])) || '尚无提交说明' }}</dd>
+          <dd>{{ reason(latest(selected, reviewSubmissions)) || '尚无提交说明' }}</dd>
           <dt>实际影响</dt>
           <dd>{{ selected.context?.impact || '未登记影响范围' }}</dd>
           <dt>期望结果</dt>
@@ -92,7 +92,7 @@ import { computed, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useFeedbackSession } from './session'
 import { fileCount, excerpt } from './materials'
-import { latest, reason, reviewActions, reviewStatus } from './queueFacts'
+import { latest, reason, reviewSubmissions, reviewActions, reviewStatus } from './queueFacts'
 defineEmits<{
   open: [id: string, tab?: 'materials' | 'history']
   act: [id: string, label: string]

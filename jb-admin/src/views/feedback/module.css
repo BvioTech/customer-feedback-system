@@ -185,8 +185,7 @@ td:last-child {
   padding: 14px 22px;
   border-top: 1px solid var(--el-border-color-light);
 }
-.subhead,
-.reader-actions {
+.subhead {
   display: flex;
   gap: 10px;
   align-items: center;
@@ -249,8 +248,7 @@ td:last-child {
   margin-top: 8px;
   border-radius: 5px;
 }
-.case-compare p,
-.inbox-reader p {
+.case-compare p {
   white-space: pre-wrap;
   line-height: 1.6;
   overflow-wrap: anywhere;
@@ -278,19 +276,6 @@ td:last-child {
 }
 .relay small {
   margin: 0;
-}
-.inbox-reader .original {
-  background: var(--el-fill-color-light);
-  padding: 14px;
-  border-radius: 5px;
-}
-.reader-actions {
-  border-top: 1px solid var(--el-border-color);
-  margin-top: 18px;
-}
-.reader-actions h4 {
-  width: 100%;
-  margin: 14px 0 0;
 }
 @media (max-width: 800px) {
   .module header,

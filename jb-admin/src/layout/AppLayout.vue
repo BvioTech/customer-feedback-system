@@ -48,7 +48,7 @@ watch(() => route.fullPath, () => { if (user.token && isFeedback.value) void fee
 function refresh() {
   if (isFeedback.value && !feedback.busy && !document.hidden && !document.querySelector('[aria-modal="true"]')) void feedback.load()
 }
-const timer = window.setInterval(() => { if (!route.path.endsWith('/new') && route.path !== '/feedback/management' && !document.querySelector('.case,.inbox-reader')) refresh() },15000)
+const timer = window.setInterval(() => { if (!route.path.endsWith('/new') && route.path !== '/feedback/management' && !document.querySelector('.case')) refresh() },15000)
 window.addEventListener('focus', refresh)
 onBeforeUnmount(() => { window.clearInterval(timer); window.removeEventListener('focus', refresh); feedback.reset() })
 

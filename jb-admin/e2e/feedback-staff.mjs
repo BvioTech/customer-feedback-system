@@ -71,7 +71,7 @@ export async function testStaffWorkflow({ browser, ui, api, accounts, title = '�
     await form.locator('textarea').fill(note)
     if (fill) await fill(form)
     const reply = commandResponse()
-    await form.getByRole('button', { name: '保存记录' }).click()
+    await form.locator('button[type=submit]').click()
     await result(reply, name, label)
     await form.waitFor({ state: 'hidden' })
     assert.equal(ticket.stage, stage)
