@@ -104,6 +104,10 @@ export async function testStaffWorkflow({ browser, ui, api, accounts, title = '�
     assert.equal(ticket.owner, '林悦')
 
     await openAs('宋岚', ticketUrl)
+    const pendingSteps = page.getByRole('region', { name: '闭环进度' }).locator('.track li')
+    assert.match(await pendingSteps.nth(0).innerText(), /当前负责人\s*林悦/)
+    assert.match(await pendingSteps.nth(1).innerText(), /待接单\s*周扬/)
+    assert.equal(await pendingSteps.nth(1).locator('.handled').count(), 0)
     assert.equal(await page.getByRole('button', { name: '接单', exact: true }).count(), 0)
     const headers = {
       Authorization: 'Bearer ' + sessions.get('宋岚').token,
@@ -149,6 +153,11 @@ export async function testStaffWorkflow({ browser, ui, api, accounts, title = '�
     )
     await openAs('陈禾', ticketUrl)
     await page.getByText('关闭依据 · 版本修复').waitFor()
+    const steps = page.getByRole('region', { name: '闭环进度' }).locator('.track li')
+    assert.deepEqual((await steps.locator('.handled').allTextContents()).map((s) => s.trim()), [
+      '经手人 林悦、陈禾', '经手人 周扬、李辰、何佳', '经手人 吴桐、罗敏、孙昕',
+      '经手人 何佳、李辰、周扬', '经手人 林悦'
+    ])
     await page.getByRole('button', { name: '流转历史', exact: true }).click()
     assert.equal(await page.locator('.timeline li').count(), expected.length)
     await page.getByRole('button', { name: '反馈与材料', exact: true }).click()

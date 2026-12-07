@@ -12,8 +12,16 @@
         :aria-current="i === active ? 'step' : undefined"
       >
         <div class="rail"><i aria-hidden="true"></i></div>
-        <strong>{{ step }}</strong
-        ><small>{{ state(i) }}</small>
+        <strong>{{ step }}</strong>
+        <small>{{ state(i) }}</small>
+        <div v-if="assignments[i].length || handled[i].size" class="step-people">
+          <div v-for="line in assignments[i]" :key="line.label" class="pending-person">
+            <span>{{ line.label }}</span> {{ line.name }}
+          </div>
+          <div v-if="handled[i].size" class="handled">
+            <span>经手人</span> {{ [...handled[i]].join('、') }}
+          </div>
+        </div>
       </li>
     </ol>
     <div class="handoff">
@@ -71,7 +79,7 @@ import {
   type Responsibility,
   type Ticket
 } from './prototype'
-import { dueTime } from './desk'
+import { dueTime, operators } from './desk'
 const props = defineProps<{ ticket: Ticket }>()
 const steps = [
   '一级 · 渠道初筛',
@@ -87,6 +95,36 @@ function phase(node: Responsibility) {
   return node.tier - 1
 }
 const active = computed(() => phase(responsibility(props.ticket)))
+const handled = computed(() => {
+  const people = steps.map(() => new Set<string>())
+  for (const entry of props.ticket.logs) {
+    if (entry.flow) {
+      // Acceptance is performed by the receiving team. Other decisions belong to the sender.
+      const node = entry.action === '接单' ? entry.flow.to : entry.flow.from
+      people[phase(node)].add(entry.actor.split(' · ')[0])
+    } else if (entry.action === '收件登记') {
+      people[0].add(entry.actor.split(' · ')[0])
+    }
+  }
+  return people
+})
+const assignments = computed(() => {
+  const t = props.ticket
+  const rows = steps.map((): { label: string; name: string }[] => [])
+  if (t.stage === '已结案') return rows
+  const current = rows[active.value]
+  if (t.owner === t.team + '值班') {
+    const candidates = operators(t).map((s) => s.name)
+    current.push({ label: '待分派', name: t.team })
+    if (!t.target && !t.awaitingInfo && candidates.length)
+      current.push({ label: '可办理', name: candidates.join('、') })
+  } else {
+    current.push({ label: '当前负责人', name: t.owner })
+  }
+  if (t.awaitingInfo) current.push({ label: '待补充', name: t.awaitingInfo.collector })
+  if (t.target) rows[1].push({ label: '待接单', name: t.target.member || t.target.team + '队列' })
+  return rows
+})
 const visited = computed(() => {
   const stages = new Set([0, active.value])
   for (const e of props.ticket.logs)
@@ -158,10 +196,28 @@ small {
 .track li {
   min-width: 0;
   display: grid;
+  align-content: start;
   gap: 4px;
 }
 .track strong {
   font-size: 14px;
+}
+.step-people {
+  padding-inline-end: 8px;
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  color: var(--el-text-color-primary);
+}
+.step-people span {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.pending-person {
+  font-weight: 600;
+}
+.pending-person span {
+  font-weight: 400;
 }
 .rail {
   position: relative;
@@ -255,6 +311,10 @@ li[aria-current] small {
     align-items: center;
     gap: 8px;
     padding: 4px 0;
+  }
+  .step-people {
+    grid-column: 2 / -1;
+    padding: 0 0 4px;
   }
   .rail:after {
     display: none;
