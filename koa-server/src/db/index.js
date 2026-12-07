@@ -8,7 +8,7 @@ mongoose.connect(MONGO_URL);
 
 // 连接成功
 mongoose.connection.on('connected', () => {
-  log.info('Mongoose connection open to ', process.env.MONGO_URL);
+  log.info('Mongoose connection established');
 });
 
 // 连接异常
