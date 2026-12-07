@@ -115,6 +115,13 @@ try {
     urgency: 'urgent',
     tags: []
   }
+  assert.equal((await post('productOptions', {id:'device',original:state.productDirectory.device, ...state.productDirectory.device}, worker)).code,403)
+  // Disabling an account must also remove its eligibility as an intake contact.
+  const employee = db.collection('accounts')
+  await employee.updateOne({username:'陈禾'},{$set:{status:'inactive'}})
+  assert.ok(!(await json('/feedback/workspace?since='+state.revision,admin)).data.activeStaff.includes('陈禾'))
+  assert.equal((await post('create',{...create,contactOwner:'陈禾'})).code,422)
+  await employee.updateOne({username:'陈禾'},{$set:{status:'active'}})
   const key = randomUUID(),
     fixed = state.revision
   const first = await post('create', create, worker, fixed, key)
@@ -228,13 +235,25 @@ try {
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await page.getByRole('menuitem', { name: '首页', exact: true }).waitFor()
   await page.goto(ui + '/feedback/tickets/new')
+  await page.goto(ui + '/feedback/management')
+  await page.getByRole('tab',{name:'产品目录'}).click()
+  await page.locator('article').filter({has:page.locator('code',{hasText:'device'})}).getByRole('button',{name:'维护版本与系统'}).click()
+  const catalogForm=page.getByRole('dialog',{name:'维护版本与系统 · device'})
+  await catalogForm.getByLabel('硬件版本').fill('E2E-H1')
+  await catalogForm.getByRole('button',{name:'保存目录'}).click()
+  await catalogForm.waitFor({state:'hidden'})
+  await page.goto(ui + '/feedback/tickets/new')
   await page.getByLabel('反馈标题').fill('附件持久化验证')
   await page.getByLabel('反馈类型', { exact: true }).selectOption('缺陷（Bug）')
-  await page.getByLabel('产品形态').selectOption('软硬件联动')
-  await page.getByLabel('产品名称').fill('联调设备')
-  await page.getByLabel('软件版本').fill('3.2')
-  await page.getByLabel('设备型号').fill('E2E-H1')
-  await page.getByLabel('固件版本').fill('1.8')
+  for (const id of ['violoop-pc','device','mobile']) await page.getByRole('checkbox',{name:new RegExp(id)}).check()
+  const environment = id => page.getByRole('region',{name:id+' 环境'})
+  await environment('violoop-pc').getByLabel('软件版本').fill('3.2')
+  await environment('violoop-pc').getByLabel('系统及版本').fill('Windows 11')
+  await environment('device').getByLabel('硬件版本').fill('E2E-H1')
+  await environment('device').getByLabel('固件版本').fill('1.8')
+  await environment('device').getByLabel('系统及版本').fill('测试系统 2')
+  await environment('mobile').getByLabel('软件版本').fill('5.1')
+  await environment('mobile').getByLabel('系统及版本').fill('Android 15')
   await page
     .getByLabel('选择附件')
     .setInputFiles({
@@ -260,7 +279,13 @@ try {
   admin = await login()
   const after = (await json('/feedback/workspace', worker)).data.state
   const uiTicket = after.tickets.find((t) => t.title === '附件持久化验证')
-  assert.deepEqual(uiTicket.product, { type: '软硬件联动', kind: '功能改进', name: '联调设备', softwareVersion: '3.2', model: 'E2E-H1', firmware: '1.8' })
+  assert.deepEqual(after.productDirectory.device.hardwareVersions,['E2E-H1'])
+  assert.equal(uiTicket.product.kind,'功能改进')
+  assert.deepEqual(uiTicket.product.targets, [
+    {id:'violoop-pc',softwareVersion:'3.2',system:'Windows 11',hardwareVersion:''},
+    {id:'device',softwareVersion:'1.8',system:'测试系统 2',hardwareVersion:'E2E-H1'},
+    {id:'mobile',softwareVersion:'5.1',system:'Android 15',hardwareVersion:''}
+  ])
   assert.ok(uiTicket.logs.some(e => e.action === '更新产品反馈信息' && e.detail.includes('缺陷（Bug）') && e.detail.includes('功能改进')))
   assert.equal((await json('/feedback/tickets?q=E2E-H1', worker)).data.total, 1)
   const fileId = uiTicket.materials[0].files[0].id

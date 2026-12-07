@@ -1,12 +1,13 @@
 const {isDeepStrictEqual} = require('node:util');
-const {productTypes, feedbackKinds} = require('../../../../shared/feedback/prototype.ts');
+const {productTypes, feedbackKinds, productEnds} = require('../../../../shared/feedback/prototype.ts');
 const string = {bsonType:'string'};
 const array = {bsonType:'array'};
 const snapshot = {
   bsonType:'object', required:['id','title','stage','team','owner','contactOwner','priority','urgency'],
   properties:{id:string,title:string,stage:string,team:string,owner:string,contactOwner:string,
     product:{bsonType:'object',required:['type','kind','name','softwareVersion','model','firmware'],
-      properties:{type:{enum:[...productTypes]},kind:{enum:[...feedbackKinds]},name:string,softwareVersion:string,model:string,firmware:string}},
+      properties:{targets:{bsonType:'array',maxItems:3,items:{bsonType:'object',required:['id','system','softwareVersion','hardwareVersion'],
+        properties:{id:{enum:productEnds.map((p)=>p.id)},system:string,softwareVersion:string,hardwareVersion:string}}},type:{enum:[...productTypes]},kind:{enum:[...feedbackKinds]},name:string,softwareVersion:string,model:string,firmware:string}},
     priority:{enum:['高','中','低']},urgency:{enum:['unassessed','routine','urgent','critical']}}
 };
 const schemas = {
@@ -34,6 +35,6 @@ async function initialize(db, defaults) {
     journal.createIndexes([{key:{principal:1,requestId:1},unique:true},{key:{blobIds:1},sparse:true},{key:{'changes.id':1,_id:1}}])
   ]);
   await journal.updateOne({_id:1},{$setOnInsert:{principal:'system',requestId:'initialize-workspace',kind:'initialize',
-    at:new Date(),settings:{channels:defaults.channels,catalog:defaults.catalog,groups:[]},changes:[],blobIds:[]}}, {upsert:true});
+    at:new Date(),settings:{productDirectory:defaults.productDirectory,channels:defaults.channels,catalog:defaults.catalog,groups:[]},changes:[],blobIds:[]}}, {upsert:true});
 }
 module.exports = {initialize};

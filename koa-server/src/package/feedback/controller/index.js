@@ -1,3 +1,4 @@
+const { staff } = require('../../../../../shared/feedback/staff.ts');
 const { unlink } = require('node:fs/promises');
 const { koaBody } = require('koa-body');
 const Account = require('../../account/model');
@@ -15,6 +16,16 @@ const multipart = koaBody({
   },
 });
 
+function staffNameFor(username, bindings) {
+  return Object.hasOwn(bindings, username) ? bindings[username] : username;
+}
+async function activeStaffNames() {
+  const roles = await Role.distinct('name', { canLoginAdmin: { $ne: false } });
+  const users = await Account.distinct('username', { status: 'active', role: { $in: roles } });
+  const bindings = JSON.parse(process.env.FEEDBACK_STAFF_MAP || '{}');
+  const active = new Set(users.map((name) => staffNameFor(name, bindings)));
+  return staff.map((s) => s.name).filter((name) => active.has(name));
+}
 async function principal(ctx) {
   check(ctx.user?._id, '请先登录', 401);
   const a = await Account.findById(ctx.user._id)
@@ -27,9 +38,7 @@ async function principal(ctx) {
     403,
   );
   const bindings = JSON.parse(process.env.FEEDBACK_STAFF_MAP || '{}');
-  const staffName = Object.hasOwn(bindings, a.username)
-    ? bindings[a.username]
-    : a.username;
+  const staffName = staffNameFor(a.username, bindings);
   return {
     id: String(a._id),
     username: a.username,
@@ -58,6 +67,7 @@ module.exports = {
   '读取工作台@GET /workspace': endpoint(async (ctx, user) => {
     const state = await store.read();
     ctx.success({
+      activeStaff: await activeStaffNames(),
       state: String(state.revision) === ctx.query.since ? null : state,
       viewer: {
         username: user.username,
@@ -97,6 +107,7 @@ module.exports = {
           typeof command.data === 'object',
         '无效的办理请求',
       );
+      if (['channel', 'contact', 'create', 'importSettings'].includes(command.kind)) user.activeStaff = await activeStaffNames();
       ctx.success(
         await store.write(
           command.kind,

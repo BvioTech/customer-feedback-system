@@ -3,7 +3,7 @@
     <header>
       <div>
         <h2>{{ editing ? (existing ? '编辑渠道' : '新增渠道') : '来源渠道' }}</h2>
-        <p>为每个渠道指定新单的默认跟进人。</p>
+        <p>原渠道跟进人负责收件和回访。可按姓名反查负责的渠道。</p>
       </div>
       <el-button v-if="!editing && session.viewer?.admin" type="primary" @click="start()"
         >新增渠道</el-button
@@ -31,7 +31,7 @@
           <tr>
             <th>渠道</th>
             <th>默认跟进人</th>
-            <th>可选跟进人</th>
+            <th>其他可选跟进人</th>
             <th>状态</th>
             <th>操作</th>
           </tr>
@@ -41,8 +41,8 @@
             <td data-label="渠道">
               <strong>{{ c.name }}</strong>
             </td>
-            <td data-label="默认跟进人">{{ c.owner }}</td>
-            <td data-label="可选跟进人">{{ c.members.join('、') }}</td>
+            <td data-label="默认跟进人">{{ c.owner }}<small v-if="!session.activeStaff.includes(c.owner)"> · 账号不可用，请交接</small></td>
+            <td data-label="可选跟进人">{{ c.members.filter(n => n !== c.owner).join('、') || '—' }}</td>
             <td data-label="状态">
               <el-tag size="small" :type="c.enabled ? 'success' : 'info'">{{
                 c.enabled ? '启用' : '停用'
@@ -84,7 +84,7 @@
             :key="s.name"
             :class="{ picked: draft.members.includes(s.name) }"
             ><input v-model="draft.members" type="checkbox" :value="s.name" /><span
-              >{{ s.name }}<small>{{ s.team }}</small></span
+              >{{ s.name }}<small>{{ s.team }}{{ session.activeStaff.includes(s.name) ? '' : ' · 账号不可用，请移除' }}</small></span
             ></label
           >
         </div>
@@ -98,7 +98,7 @@
           required
         >
           <option value="" disabled>选择跟进人</option>
-          <option v-for="name in draft.members" :key="name">{{ name }}</option>
+          <option v-for="name in draft.members.filter(n => session.activeStaff.includes(n))" :key="name">{{ name }}</option>
         </select></label
       >
       <label class="enabled"
@@ -130,7 +130,7 @@ const filteredChannels = computed(() =>
 )
 const memberQuery = ref('')
 const visibleStaff = computed(() =>
-  staff.filter((s) => (s.name + s.team).includes(memberQuery.value))
+  staff.filter((s) => (session.activeStaff.includes(s.name) || draft.value.members.includes(s.name)) && (s.name + s.team).includes(memberQuery.value))
 )
 const editing = ref(false),
   existing = ref<IntakeChannel>(),

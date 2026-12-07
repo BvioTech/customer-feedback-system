@@ -102,7 +102,40 @@ export function eventTime(timestamp = Date.now()) {
 }
 export const productTypes = ['待确认', '软件', '硬件', '软硬件联动'] as const
 export const feedbackKinds = ['待判断', '缺陷（Bug）', '新增功能', '功能改进'] as const
+export const productEnds = [
+  { id: 'violoop-pc', label: '桌面端' },
+  { id: 'device', label: '设备端' },
+  { id: 'mobile', label: '移动端' }
+] as const
+export type ProductEnd = (typeof productEnds)[number]['id']
+export interface EndEnvironment {
+  id: ProductEnd
+  system: string
+  softwareVersion: string
+  hardwareVersion: string
+}
+export interface EndOptions {
+  systems: string[]
+  softwareVersions: string[]
+  hardwareVersions: string[]
+}
+export type ProductDirectory = Record<ProductEnd, EndOptions>
+export function defaultDirectory(): ProductDirectory {
+  const empty = (): EndOptions => ({ systems: [], softwareVersions: [], hardwareVersions: [] })
+  return {
+    'violoop-pc': { ...empty(), systems: ['Windows', 'macOS', 'Linux'] },
+    device: empty(),
+    mobile: { ...empty(), systems: ['iOS', 'Android'] }
+  }
+}
+export function environmentSummary(e: EndEnvironment) {
+  const parts = [e.id, (e.id === 'device' ? '固件 ' : '软件 ') + (e.softwareVersion || '待补充')]
+  if (e.id === 'device') parts.push('硬件 ' + (e.hardwareVersion || '待补充'))
+  parts.push('系统 ' + (e.system || '待补充'))
+  return parts.join(' · ')
+}
 export interface ProductFeedback {
+  targets?: EndEnvironment[]
   type: (typeof productTypes)[number]
   kind: (typeof feedbackKinds)[number]
   name: string
@@ -118,7 +151,7 @@ export function isFeature(p?: ProductFeedback) {
 }
 export function productSummary(p?: ProductFeedback) {
   if (!p) return ''
-  return [p.name, p.type !== '待确认' && p.type, p.kind !== '待判断' && p.kind,
+  return [...(p.targets || []).map(environmentSummary), p.name, p.type !== '待确认' && p.type, p.kind !== '待判断' && p.kind,
     p.softwareVersion && '软件 ' + p.softwareVersion, p.model, p.firmware && '固件 ' + p.firmware]
     .filter(Boolean).join(' · ')
 }

@@ -1,6 +1,9 @@
+const { isDeepStrictEqual } = require('node:util');
 const {
   intakeChannels,
   blankProduct,
+  productEnds,
+  defaultDirectory,
   productTypes,
   feedbackKinds,
   productSummary,
@@ -42,9 +45,21 @@ function field(value, limit = 1200, optional = false) {
   );
   return value.trim();
 }
+function readTargets(entries) {
+  check(Array.isArray(entries) && entries.length <= productEnds.length, '涉及端无效');
+  const ids = new Set();
+  return entries.map((entry) => {
+    check(entry && productEnds.some((end) => end.id === entry.id) && !ids.has(entry.id), '涉及端无效或重复');
+    ids.add(entry.id);
+    const hardwareVersion = field(entry.hardwareVersion, 80, true);
+    check(!hardwareVersion || entry.id === 'device', '硬件版本仅适用于设备端');
+    return { id: entry.id, system: field(entry.system, 100, true), softwareVersion: field(entry.softwareVersion, 80, true), hardwareVersion };
+  });
+}
 function readProduct(p) {
   check(p && productTypes.includes(p.type) && feedbackKinds.includes(p.kind), '请选择有效的产品和反馈类型');
   return {
+    ...(p.targets !== undefined && { targets: readTargets(p.targets) }),
     type: p.type, kind: p.kind, name: field(p.name, 100, true),
     softwareVersion: field(p.softwareVersion, 80, true),
     model: field(p.model, 80, true), firmware: field(p.firmware, 80, true),
@@ -65,6 +80,7 @@ function isStaff(name) {
 function emptyWorkspace() {
   return {
     revision: 0,
+    productDirectory: defaultDirectory(),
     tickets: [],
     groups: [],
     channels: intakeChannels.map((c) => ({
@@ -180,7 +196,7 @@ function execute(w, kind, p, files, user) {
   if (kind === 'create') {
     const c = channel(p.channelId);
     check(
-      c?.enabled && c.members.includes(p.contactOwner),
+      c?.enabled && c.members.includes(p.contactOwner) && user.activeStaff.includes(p.contactOwner),
       '请选择启用的渠道及有效跟进人',
     );
     const quote = field(p.quote, 100000, true);
@@ -263,6 +279,18 @@ function execute(w, kind, p, files, user) {
     }
     return;
   }
+  if (kind === 'productOptions') {
+    check(user.admin, '需要管理员权限', 403);
+    check(productEnds.some((end) => end.id === p.id), '请选择有效的产品端');
+    const options = {};
+    for (const key of ['systems', 'softwareVersions', 'hardwareVersions']) {
+      options[key] = [...new Set(names(p[key]).map((v) => field(v, key === 'systems' ? 100 : 80)))];
+    }
+    check(p.id === 'device' || !options.hardwareVersions.length, '硬件版本仅适用于设备端');
+    check(isDeepStrictEqual(w.productDirectory[p.id], p.original), '目录已更新，请重新打开', 409);
+    w.productDirectory[p.id] = options;
+    return;
+  }
   if (kind === 'channel' || kind === 'catalog') {
     check(user.admin, '需要管理员权限', 403);
     const name = field(p.name, 32);
@@ -270,7 +298,7 @@ function execute(w, kind, p, files, user) {
     if (kind === 'channel') {
       const id = field(p.id, 100),
         list = names(p.members);
-      check(list.includes(p.owner) && list.every(isStaff), '请核对渠道跟进人');
+      check(list.includes(p.owner) && list.every((name) => user.activeStaff.includes(name)), '请核对渠道跟进人');
       check(
         !w.channels.some((c) => c.id !== id && tagKey(c.name) === tagKey(name)),
         '渠道名称已存在',
@@ -346,8 +374,8 @@ function execute(w, kind, p, files, user) {
       const product = readProduct(p.product);
       const current = t.product || blankProduct();
       const original = readProduct(p.original);
-      check(Object.keys(current).every((key) => current[key] === original[key]), '产品信息已更新，请重新打开后核对', 409);
-      if (Object.keys(current).every((key) => current[key] === product[key])) break;
+      check(isDeepStrictEqual(current, original), '产品信息已更新，请重新打开后核对', 409);
+      if (isDeepStrictEqual(current, product)) break;
       const previous = productSummary(t.product) || '待确认';
       t.product = product;
       log(t, '更新产品反馈信息', previous + ' → ' + (productSummary(product) || '待确认'));
@@ -366,7 +394,7 @@ function execute(w, kind, p, files, user) {
       check(
         t.stage !== '已结案' &&
           t.contactOwner !== p.member &&
-          channel(t.channelId)?.members.includes(p.member),
+          channel(t.channelId)?.members.includes(p.member) && user.activeStaff.includes(p.member),
         '请选择有效的新跟进人',
       );
       const previous = t.contactOwner;

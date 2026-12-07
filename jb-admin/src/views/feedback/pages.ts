@@ -67,7 +67,7 @@ export const feedbackPages = [
     title: '业务管理',
     group: '管理',
     stage: '',
-    hint: '维护来源渠道、人员跟进职责和分类标签'
+    hint: '维护三端版本与系统、渠道跟进人和分类标签'
   },
   {
     key: 'settings',

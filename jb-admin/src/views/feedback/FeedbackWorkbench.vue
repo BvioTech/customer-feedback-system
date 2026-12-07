@@ -217,7 +217,7 @@
               <option v-for="name in contactChoices" :key="name">{{ name }}</option>
             </select></label
           >
-          <p v-if="!contactChoices.length">请在「业务管理」的「跟进职责」中为该渠道安排跟进人。</p>
+          <p v-if="!contactChoices.length">请在「业务管理」的「渠道与跟进人」中为该渠道安排跟进人。</p>
           <label>移交原因<textarea v-model.trim="note" rows="3" required /></label>
         </template>
         <template v-else-if="mode === 'assign' && assigned">
@@ -492,7 +492,7 @@ function openAssignment(id: string) {
 }
 const contactChoices = computed(() => {
   const t = selected.value
-  return t ? session.channelFor(t)?.members.filter((name) => name !== t.contactOwner) || [] : []
+  return t ? session.channelFor(t)?.members.filter((name) => name !== t.contactOwner && session.activeStaff.includes(name)) || [] : []
 })
 function openContact() {
   mode.value = 'contact'

@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { FeedbackError, feedbackJson } from './api'
-import { availableActions, type Ticket, type Urgency } from './prototype'
+import { defaultDirectory, type ProductDirectory, availableActions, type Ticket, type Urgency } from './prototype'
 import { operators, members } from './desk'
 import type { DeskView } from './desk'
 
@@ -16,6 +16,7 @@ export interface IntakeChannel {
 type Tag = { key: string; name: string; enabled: boolean }
 type Group = { id: string; title: string; ids: string[] }
 type Workspace = {
+  productDirectory: ProductDirectory
   revision: number
   tickets: Ticket[]
   groups: Group[]
@@ -24,6 +25,8 @@ type Workspace = {
 }
 type Viewer = { username: string; staffName: string; admin: boolean }
 export const useFeedbackSession = defineStore('feedback', () => {
+  const productDirectory = ref(defaultDirectory())
+  const activeStaff = ref<string[]>([])
   const tickets = ref<Ticket[]>([]),
     groups = ref<Group[]>([]),
     channels = ref<IntakeChannel[]>([]),
@@ -42,11 +45,14 @@ export const useFeedbackSession = defineStore('feedback', () => {
     reviewId = ref('')
   const urgencyFilter = ref<Urgency | ''>(''),
     tagFilter = ref(''),
-    kindFilter = ref('')
+    kindFilter = ref(''), endFilter = ref('')
   const listPage = ref(1), listSize = ref(20)
-  watch([view, search, priority, sort, timeScope, tagFilter, kindFilter, urgencyFilter, listSize],
+  watch([view, search, priority, sort, timeScope, tagFilter, endFilter, kindFilter, urgencyFilter, listSize],
     () => { listPage.value = 1 }, { flush: 'sync' })
-  const enabledChannels = computed(() => channels.value.filter((c) => c.enabled))
+  const enabledChannels = computed(() => channels.value.filter((c) => c.enabled).map(c => {
+    const members = c.members.filter(name => activeStaff.value.includes(name))
+    return { ...c, members, owner: members.includes(c.owner) ? c.owner : '' }
+  }).filter(c => c.members.length))
   const tagOptions = computed(() =>
     catalog.value.filter((t) => t.enabled).sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
   )
@@ -63,6 +69,8 @@ export const useFeedbackSession = defineStore('feedback', () => {
     busy.value = false
     error.value = ''
     viewer.value = undefined
+    activeStaff.value = []
+    productDirectory.value = defaultDirectory()
     tickets.value = []
     groups.value = []
     channels.value = []
@@ -76,6 +84,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
     timeScope.value = '全部时限'
     tagFilter.value = ''
     kindFilter.value = ''
+    endFilter.value = ''
     urgencyFilter.value = ''
     reviewId.value = ''
     reviewFilter.value = '待决定'
@@ -86,18 +95,20 @@ export const useFeedbackSession = defineStore('feedback', () => {
     groups.value = state.groups
     channels.value = state.channels
     catalog.value = state.catalog
+    productDirectory.value = state.productDirectory || defaultDirectory()
     revision = state.revision
   }
   function load() {
     if (opening) return opening
     const generation = epoch
-    opening = feedbackJson<{ state: Workspace | null; viewer: Viewer }>(
+    opening = feedbackJson<{ state: Workspace | null; viewer: Viewer; activeStaff: string[] }>(
       'workspace?since=' + revision
     )
       .then((reply) => {
         if (epoch !== generation) return
         if (!viewer.value) workPerson.value = reply.viewer.admin ? '林悦' : reply.viewer.staffName
         viewer.value = reply.viewer
+        activeStaff.value = reply.activeStaff
         if (reply.state) apply(reply.state)
         ready.value = true
         error.value = ''
@@ -185,6 +196,8 @@ export const useFeedbackSession = defineStore('feedback', () => {
     return channels.value.find((c) => (t.channelId ? c.id === t.channelId : c.name === t.source))
   }
   return {
+    productDirectory,
+    activeStaff,
     tickets,
     groups,
     channels,
@@ -217,6 +230,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
     reviewId,
     urgencyFilter,
     kindFilter,
+    endFilter,
     tagFilter
   }
 })

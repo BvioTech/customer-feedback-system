@@ -33,13 +33,14 @@
                 class="feedback-select"
                 id="intake-contact"
                 v-model="contactOwner"
-                :disabled="!selectedChannel"
+                :disabled="!selectedChannel" required
               >
+                <option v-if="selectedChannel && !selectedChannel.owner" value="" disabled>请选择原渠道跟进人</option>
                 <option v-for="name in selectedChannel?.members" :key="name">{{ name }}</option>
               </select>
             </div>
             <p v-if="!selectedChannel">
-              暂无启用渠道。请到「业务管理」的「来源渠道」启用渠道后再建单。
+              暂无可用渠道。请在业务管理中启用渠道并指定可登录的跟进人。
             </p>
           </section>
 
@@ -169,8 +170,9 @@
               type="primary"
               native-type="submit"
               :loading="submitting"
-              :disabled="!selectedChannel"
-              >创建工单<el-icon class="submit-arrow"><ArrowRight /></el-icon
+              :disabled="!selectedChannel" required
+              >
+                <option v-if="selectedChannel && !selectedChannel.owner" value="" disabled>请选择原渠道跟进人</option>创建工单<el-icon class="submit-arrow"><ArrowRight /></el-icon
             ></el-button>
           </div>
         </div>
@@ -247,7 +249,8 @@ watch(
   { flush: 'sync' }
 )
 const completeness = computed(() => {
-  if (!selectedChannel.value) return '待启用来源渠道'
+  if (!selectedChannel.value) return '待配置可用渠道'
+  if (!contactOwner.value) return '待选择原渠道跟进人'
   const needsTitle = !title.value.trim()
   const needsEvidence = !body.value.trim() && !files.value.length
   if (needsTitle && needsEvidence) return '待填写标题，待补充正文或附件'

@@ -131,7 +131,7 @@ async function write(kind, p, uploads, revision, requestId, user) {
   }));
   const resultId = execute(next, kind, p, files, user);
   const settings = {};
-  for (const k of ['channels', 'catalog', 'groups'])
+  for (const k of ['channels', 'catalog', 'groups', 'productDirectory'])
     if (!isDeepStrictEqual(state[k], next[k])) settings[k] = next[k];
   const commit = {
     _id: revision + 1,
@@ -204,7 +204,7 @@ function deskPage(state, query, page, size) {
   const search = String(query.q || '').trim().toLowerCase();
   check(views.includes(query.view), '工单视图无效');
   const matching = state.tickets.filter((t) => {
-    if (!inView(t, query.view) || (query.kind && (t.product?.kind || '待判断') !== query.kind)
+    if ((query.end && !t.product?.targets?.some(e => e.id === query.end)) || !inView(t, query.view) || (query.kind && (t.product?.kind || '待判断') !== query.kind)
       || (query.urgency && t.urgency !== query.urgency)
       || (query.tag && !t.tags.some((tag) => tag.key === query.tag))
       || (query.priority && t.priority !== query.priority)) return false;
@@ -233,14 +233,22 @@ async function list(query) {
     size = Math.min(100, number(query.size, 50));
   if (query.view) return deskPage(state, query, page, size);
   const filter = {};
+  if (query.end) filter['product.targets.id'] = String(query.end);
   if (query.stage) filter.stage = String(query.stage);
   if (query.q) {
     const q = String(query.q).slice(0, 200);
-    filter.$expr = {
+    const scalarMatch = {
       $or: ['title', 'id', 'product.name', 'product.type', 'product.kind', 'product.softwareVersion', 'product.model', 'product.firmware'].map((k) => ({
         $gte: [{ $indexOfCP: ['$' + k, { $literal: q }] }, 0],
       })),
     };
+    filter.$expr = { $or: [scalarMatch, { $anyElementTrue: [{ $map: {
+      input: { $ifNull: ['$product.targets', []] }, as: 'env', in: {
+        $or: ['id', 'system', 'softwareVersion', 'hardwareVersion'].map(k => ({
+          $gte: [{ $indexOfCP: ['$$env.' + k, { $literal: q }] }, 0]
+        }))
+      }
+    } }] }] };
   }
   const [items, total] = await Promise.all([
     tickets()

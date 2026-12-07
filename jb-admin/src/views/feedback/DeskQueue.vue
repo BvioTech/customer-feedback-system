@@ -39,16 +39,20 @@
       </div>
       <details class="label-filter">
         <summary>
-          按类型与标签筛选<span v-if="kindFilter || tagFilter || urgencyFilter">
+          按类型与标签筛选<span v-if="endFilter || kindFilter || tagFilter || urgencyFilter">
             ·
             {{
-              [kindFilter, activeTagName, urgencyFilter && urgencyNames[urgencyFilter]]
+              [endFilter, kindFilter, activeTagName, urgencyFilter && urgencyNames[urgencyFilter]]
                 .filter(Boolean)
                 .join(' / ')
             }}</span
           >
         </summary>
         <div class="toolbar">
+          <select class="feedback-select" v-model="endFilter" aria-label="产品端筛选">
+            <option value="">全部产品端</option>
+            <option v-for="end in productEnds" :key="end.id" :value="end.id">{{ end.label }} · {{ end.id }}</option>
+          </select>
           <select class="feedback-select" v-model="kindFilter" aria-label="反馈类型筛选">
             <option value="">全部反馈类型</option>
             <option v-for="kind in feedbackKinds" :key="kind">{{ kind }}</option>
@@ -166,7 +170,7 @@
 </template>
 <script setup lang="ts">
 import TicketLink from './TicketLink.vue'
-import { feedbackKinds, productSummary } from './prototype'
+import { productEnds, feedbackKinds, productSummary } from './prototype'
 import { openTicketRow } from './ticketRow'
 import TicketActions from './TicketActions.vue'
 
@@ -196,6 +200,7 @@ const {
   sort,
   timeScope,
   tagFilter,
+  endFilter,
   kindFilter,
   urgencyFilter,
   catalog: tagOptions
@@ -215,7 +220,7 @@ const loading = ref(false), error = ref(''), retry = ref(0)
 const pageQuery = computed(() => new URLSearchParams({
   view: view.value, page: String(listPage.value), size: String(listSize.value),
   q: search.value.trim(), priority: priority.value === '全部优先级' ? '' : priority.value,
-  time: timeScope.value, sort: sort.value, kind: kindFilter.value,
+  time: timeScope.value, sort: sort.value, end: endFilter.value, kind: kindFilter.value,
   urgency: urgencyFilter.value, tag: tagFilter.value
 }).toString())
 
