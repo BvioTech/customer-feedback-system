@@ -8,6 +8,8 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as wait } from 'node:timers/promises'
 import { chromium } from 'playwright-core'
+import { makeCredentials, provisionStaff } from '../../koa-server/design/provision-staff.mjs'
+import { testStaffWorkflow } from './feedback-staff.mjs'
 
 const serverDir = fileURLToPath(new URL('../../koa-server/', import.meta.url))
 const adminDir = fileURLToPath(new URL('../', import.meta.url))
@@ -86,17 +88,12 @@ try {
   server = launch(serverDir, ['app.js'], env)
   let admin = await login()
   const db = dbClient.db(dbName)
-  const accountCollection = 'accounts'
-  const original = await db.collection(accountCollection).findOne({ username: 'admin' })
-  await db
-    .collection(accountCollection)
-    .insertOne({
-      username: 'worker',
-      name: '业务人员',
-      role: 'user',
-      status: 'active',
-      password: original.password
-    })
+  const accounts = makeCredentials()
+  assert.equal(await provisionStaff(api, admin, accounts), accounts.length)
+  const registered = await json('/register', admin, {
+    username: 'worker', name: '映射账号', role: 'user', password
+  })
+  assert.equal(registered.code, 200, registered.message)
   const worker = await login('worker')
   assert.equal((await json('/feedback/workspace')).code, 401)
   let state = (await json('/feedback/workspace', admin)).data.state
@@ -246,6 +243,7 @@ try {
   await page.getByRole('button', { name: '反馈与材料', exact: true }).click()
   await page.getByRole('button', { name: '预览', exact: true }).click()
   await page.getByText('独立测试材料', { exact: true }).waitFor()
+  await testStaffWorkflow({ browser, ui, api, accounts })
   await stop(server)
   server = launch(serverDir, ['app.js'], env)
   admin = await login()
