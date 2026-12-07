@@ -2,6 +2,7 @@ import { type CreateCrudOptionsProps, type CreateCrudOptionsRet, dict } from '@f
 import type { UserPageQuery } from '@fast-crud/fast-crud'
 import { baseAdd, baseDel, baseEdit, basePage } from '@/plugin/request/index'
 import request from '@/plugin/request/index'
+import { staff } from '../../../../../shared/feedback/staff.ts'
 import { accountStatusDict, roleDict } from '@/dict'
 import { ElMessageBox, ElMessage } from 'element-plus'
 
@@ -108,6 +109,12 @@ export default function ({ crudExpose, context }: CreateCrudOptionsProps): Creat
           readonly: true,
           width: 120,
           basic: true
+        },
+        feedbackStaffId: {
+          title: '工单经办人员',
+          type: 'dict-select',
+          dict: dict({ data: staff.map(person => ({ value: person.id, label: person.name + ' · ' + person.team })) }),
+          form: { component: { clearable: true } }
         },
         username: {
           title: '账号',

@@ -48,7 +48,7 @@ cd jb-admin   && yarn dev     # http://localhost:5173/admin/
 首次启动后端会自动建：
 
 - 角色 `admin`（全权限）和 `default`
-- 账号 **`admin` / `JbAdmin@2026`** ← 登录后立刻改密码。启动前设 `ADMIN_PASSWORD` 可换成别的
+- 首次创建 `admin` 账号时读取 `ADMIN_PASSWORD`，启动前请设置独立的随机初始密码。后续启动沿用库中的账号。
 
 ## 部署（Docker 一体化，已验证）
 

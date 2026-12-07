@@ -47,7 +47,9 @@ export async function testStaffWorkflow({ browser, ui, api, accounts, title = 'å
     const body = await (await reply).json()
     assert.equal(body.code, 200, name + ' ' + label + ' ' + body.message)
     const id = ticket?.id || body.data.id
-    ticket = body.data.state.tickets.find((t) => t.id === id)
+    assert.ok(body.data.state.partial)
+    const detail = await fetch(api + '/feedback/tickets/' + id, {headers:{Authorization:'Bearer ' + sessions.get(name).token}})
+    ticket = (await detail.json()).data.ticket
     assert.equal(ticket.title, title)
     expected.push([name, label])
     assert.deepEqual(

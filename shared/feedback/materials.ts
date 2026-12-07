@@ -41,6 +41,7 @@ export function fileSize(bytes: number) {
   return (bytes / (1024 * 1024)).toFixed(1) + " MB";
 }
 export function fileCount(t: Ticket) {
+  if (t.summary) return t.attachmentCount || 0;
   return (t.materials || []).reduce((n, b) => n + b.files.length, 0);
 }
 export function attachMaterials(

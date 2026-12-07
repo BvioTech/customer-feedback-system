@@ -215,7 +215,9 @@ const rows = shallowRef<Ticket[]>([])
 const peekOpen = ref(false)
 const peekId = ref('')
 const peekIndex = computed(() => rows.value.findIndex(t => t.id === peekId.value))
-const peekTicket = computed(() => props.tickets.find(t => t.id === peekId.value) || rows.value[peekIndex.value])
+const peekHead = computed(() => props.tickets.find(t => t.id === peekId.value))
+const peekTicket = computed(() => peekHead.value?.summary ? undefined : peekHead.value)
+watch(peekHead, head => { if (head?.summary) void session.loadTicket(head.id) })
 let peekTrigger: HTMLElement | null = null
 function peek(id: string, event: Event) {
   peekTrigger = event.currentTarget as HTMLElement

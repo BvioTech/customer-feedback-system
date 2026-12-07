@@ -1,17 +1,17 @@
 import { currentTier, eventTime, type Ticket } from "./prototype.ts";
 export const staff = [
-  { name: "林悦", team: "渠道组", job: "客服专员", grade: "高级" },
-  { name: "陈禾", team: "渠道组", job: "客服专员", grade: "中级" },
-  { name: "张宁", team: "结算运营组", job: "运营专员", grade: "高级" },
-  { name: "许安", team: "结算运营组", job: "运营专员", grade: "中级" },
-  { name: "周扬", team: "业务运营组", job: "运营专员", grade: "高级" },
-  { name: "宋岚", team: "业务运营组", job: "运营专员", grade: "中级" },
-  { name: "李辰", team: "技术支持组", job: "支持工程师", grade: "高级" },
-  { name: "赵青", team: "技术支持组", job: "支持工程师", grade: "中级" },
-  { name: "何佳", team: "产品评估组", job: "产品负责人", grade: "高级" },
-  { name: "吴桐", team: "研发组", job: "开发工程师", grade: "高级" },
-  { name: "罗敏", team: "测试组", job: "测试工程师", grade: "高级" },
-  { name: "孙昕", team: "发布组", job: "发布负责人", grade: "高级" },
+  { id: "staff-001", name: "林悦", team: "渠道组", job: "客服专员", grade: "高级" },
+  { id: "staff-002", name: "陈禾", team: "渠道组", job: "客服专员", grade: "中级" },
+  { id: "staff-003", name: "张宁", team: "结算运营组", job: "运营专员", grade: "高级" },
+  { id: "staff-004", name: "许安", team: "结算运营组", job: "运营专员", grade: "中级" },
+  { id: "staff-005", name: "周扬", team: "业务运营组", job: "运营专员", grade: "高级" },
+  { id: "staff-006", name: "宋岚", team: "业务运营组", job: "运营专员", grade: "中级" },
+  { id: "staff-007", name: "李辰", team: "技术支持组", job: "支持工程师", grade: "高级" },
+  { id: "staff-008", name: "赵青", team: "技术支持组", job: "支持工程师", grade: "中级" },
+  { id: "staff-009", name: "何佳", team: "产品评估组", job: "产品负责人", grade: "高级" },
+  { id: "staff-010", name: "吴桐", team: "研发组", job: "开发工程师", grade: "高级" },
+  { id: "staff-011", name: "罗敏", team: "测试组", job: "测试工程师", grade: "高级" },
+  { id: "staff-012", name: "孙昕", team: "发布组", job: "发布负责人", grade: "高级" },
 ];
 export function members(team: string, job?: string, grade?: string) {
   return staff.filter(

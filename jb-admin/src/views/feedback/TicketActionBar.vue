@@ -9,7 +9,7 @@
       </el-button>
       <template #dropdown>
         <el-dropdown-menu>
-          <el-dropdown-item v-if="canTransfer && !ticket.awaitingInfo" command="assign">人员指派</el-dropdown-item>
+          <el-dropdown-item v-if="canReassign" command="assign">人员指派</el-dropdown-item>
           <el-dropdown-item v-if="canTransfer" command="contact">移交跟进人</el-dropdown-item>
           <el-dropdown-item v-for="(action, index) in more" :key="action.label"
             :command="action.label" :divided="(index === 0 && canTransfer) || action.label === '终止并关闭'">
@@ -37,8 +37,9 @@ const primary = computed(() => actions.value.find(a => !['终止并关闭', '标
 const more = computed(() => actions.value.filter(action => action !== primary.value))
 const canTransfer = computed(() => !!session.viewer && props.ticket.stage !== '已结案' && session.canAssign(props.ticket))
 
+const canReassign = computed(() => canTransfer.value && (!props.ticket.awaitingInfo || !session.activeStaff.includes(props.ticket.awaitingInfo.collector)))
 function choose(command: string) {
-  if (command === 'assign' && canTransfer.value && !props.ticket.awaitingInfo) emit('assign')
+  if (command === 'assign' && canReassign.value) emit('assign')
   else if (command === 'contact' && canTransfer.value) emit('contact')
   else {
     const action = more.value.find(a => a.label === command)

@@ -45,6 +45,7 @@ export async function provisionStaff(api, adminToken, accounts) {
       await request('/register', adminToken, {
         username,
         name: username,
+        feedbackStaffId: staff.find(member => member.name === username).id,
         password,
         role: 'user',
         status: 'active',

@@ -34,16 +34,16 @@ async function initRole() {
 async function initAdmin() {
   const admin = await Account.findOne({ username: 'admin' });
   if (!admin) {
-    // 脚手架默认口令，首次登录后立刻改。新项目可改这一处。
-    const password = process.env.ADMIN_PASSWORD || 'JbAdmin@2026';
+    const password = process.env.ADMIN_PASSWORD;
+    if (!password) throw new Error('首次创建管理员必须配置 ADMIN_PASSWORD');
     const model = new Account({
       username: 'admin',
       password: crypt.hashPWD(password),
       name: 'Admin',
       role: 'admin',
     });
-    const result = await model.save();
-    log.info(`Init default account => admin:${password}`);
+    await model.save();
+    log.info('Initial administrator created');
   }
 }
 

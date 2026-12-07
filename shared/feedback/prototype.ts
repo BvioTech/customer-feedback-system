@@ -146,6 +146,9 @@ export function productSummary(p?: ProductFeedback) {
     .filter(Boolean).join(' · ')
 }
 export interface Ticket {
+  revision?: number
+  summary?: boolean
+  attachmentCount?: number
   feishuSource?: { url: string; base: string; table: string; record: string; fingerprint: string }
   product?: ProductFeedback
   channelId?: string
@@ -366,7 +369,7 @@ export function applyAction(
   action: Action,
   actor: string,
   note: string,
-  input?: HandoffInput & { collector?: string; originalId?: string; tickets?: Ticket[] },
+  input?: HandoffInput & { collector?: string; originalId?: string; tickets?: Ticket[]; activeStaff?: string[] },
   policy = defaultWorkflow()
 ) {
   if (!availableActions(ticket, actor.trim(), policy).includes(action) || !actor.trim() || !note.trim()) return false
@@ -487,8 +490,8 @@ export function applyAction(
     if (ticket.returnPath.length > 2) destination = '专项核实'
   } else if (destination === '结果回传') {
     ticket.returnStep =
-      action.label === '转业务处置' && ticket.returnPath[1] === '产品评估组'
-        ? 0
+      action.label === '转业务处置'
+        ? Math.max(ticket.returnPath.length - 2, 0)
         : ticket.stage === '结果回传'
           ? Math.max(ticket.returnStep - 1, 0)
           : ticket.returnPath.length - 1
@@ -530,6 +533,11 @@ export function applyAction(
   if (destination !== '待接单')
     ticket.owner =
       nextTeam === previousTeam || ticket.stage === '待接单' ? actor.trim() : nextTeam + '值班'
+  if (action.label === '转业务处置' && destination === '结果回传') {
+    const submission = [...ticket.logs].reverse().find(e => e.flow?.from.team === nextTeam && e.flow.to.stage === '待评估')
+    const handler = submission?.actor.split(' · ')[0]
+    if (handler && (!input?.activeStaff || input.activeStaff.includes(handler))) ticket.owner = handler
+  }
   if (destination === '渠道回访' || destination === '一线初筛') ticket.owner = ticket.contactOwner
   ticket.team = nextTeam
   ticket.stage = destination

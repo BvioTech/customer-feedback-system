@@ -165,12 +165,11 @@ app.use(cacheQuery);
 // controller
 app.use(controller());
 
-// init data
-initDbData();
-
-// jobs
-jobs();
-
-app.listen(port);
-
-log.info(`Server started at port ===> ${port}`);
+initDbData().then(() => {
+  jobs();
+  app.listen(port);
+  log.info(`Server started at port ===> ${port}`);
+}).catch(error => {
+  log.error('Startup failed: ' + error.message);
+  process.exit(1);
+});

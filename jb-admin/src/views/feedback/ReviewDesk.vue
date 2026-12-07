@@ -89,7 +89,7 @@ import TicketLink from './TicketLink.vue'
 import { productSummary } from './prototype'
 import { openTicketRow } from './ticketRow'
 
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useFeedbackSession } from './session'
 import { fileCount, excerpt } from './materials'
@@ -116,6 +116,7 @@ const filtered = computed(() =>
   )
 )
 const selected = computed(() => filtered.value.find((t) => t.id === id.value) || filtered.value[0])
+watch(selected, ticket => { if (ticket?.summary) void session.loadTicket(ticket.id) }, {immediate:true})
 const decisions = computed(
   () =>
     selected.value?.logs

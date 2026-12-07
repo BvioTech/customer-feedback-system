@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { setTimeout as wait } from 'node:timers/promises'
 import { chromium } from 'playwright-core'
 import { makeCredentials, provisionStaff } from '../../koa-server/design/provision-staff.mjs'
+import { testReviewFixes } from './feedback-review.mjs'
 import { testStaffWorkflow } from './feedback-staff.mjs'
 
 const serverDir = fileURLToPath(new URL('../../koa-server/', import.meta.url))
@@ -62,9 +63,9 @@ const env = {
   JWT_SECRET: randomUUID(),
   FEEDBACK_STAFF_MAP: JSON.stringify({ worker: '林悦' })
 }
-async function json(path, token, body) {
+async function json(path, token, body, method = body ? 'POST' : 'GET') {
   const res = await fetch(api + path, {
-    method: body ? 'POST' : 'GET',
+    method,
     headers: {
       ...(token ? { Authorization: 'Bearer ' + token } : {}),
       ...(body instanceof FormData ? {} : { 'Content-Type': 'application/json' })
@@ -471,6 +472,7 @@ try {
     id
   )
   assert.ok(ticketUrl.includes(uiTicket.id))
+  await testReviewFixes({json, admin, worker, db, mongo, require, create, fileId})
   if (process.argv.includes('--full')) {
     await browser.close()
     browser = undefined

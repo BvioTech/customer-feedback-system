@@ -127,7 +127,7 @@ function workflow(t, p, files, workspace, user) {
       field(p.version, 80) +
       ' ｜ 生效范围 ' +
       field(p.scope, 200);
-  if (a.label === '请求补充') check(isStaff(p.collector), '请选择材料跟进人');
+  if (a.label === '请求补充') check(user.activeStaff.includes(p.collector), '请选择材料跟进人');
   let due;
   if (a.next === '待接单' || a.label === '请求补充') {
     const timer = a.next === '待接单' ? '待接单' : '待补充';
@@ -138,11 +138,11 @@ function workflow(t, p, files, workspace, user) {
   }
   if (a.next === '待接单') {
     const route = handoffRoute(t.stage, workspace.workflow);
-    check(route, '接单规则无效');
+    check(route && members(route.team, route.job, route.grade).some(s => user.activeStaff.includes(s.name)), '目标队列暂无启用的接单人员');
     check(
       !p.member ||
         members(route.team, route.job, route.grade).some(
-          (s) => s.name === p.member,
+          (s) => s.name === p.member && user.activeStaff.includes(s.name),
         ),
       '接收人不符合接单条件',
     );
@@ -155,6 +155,7 @@ function workflow(t, p, files, workspace, user) {
       collector: p.collector,
       originalId: p.originalId,
       tickets: workspace.tickets,
+      activeStaff: user.activeStaff,
     }, workspace.workflow),
     '请核对当前节点、原单和跟进时间',
   );
@@ -419,7 +420,7 @@ function execute(w, kind, p, files, user) {
     };
     target.ids.push(...ids);
     if (!group) w.groups.push(target);
-    for (const id of target.ids)
+    for (const id of ids)
       log(
         find(id),
         '归并候选问题',
@@ -452,7 +453,15 @@ function execute(w, kind, p, files, user) {
       break;
     case 'assign':
       check(accountable, '无权指派此工单', 403);
-      check(assign(t, p.member, operator), '当前无法指派给此成员');
+      if (t.awaitingInfo) {
+        check(!user.activeStaff.includes(t.awaitingInfo.collector) && user.activeStaff.includes(p.member),
+          '请选择启用的成员接替已停用的材料跟进人');
+        const previous = t.awaitingInfo.collector;
+        t.awaitingInfo.collector = p.member;
+        log(t, '重新指派材料跟进人', previous + ' → ' + p.member);
+        break;
+      }
+      check(user.activeStaff.includes(p.member) && assign(t, p.member, operator), '当前无法指派给此成员');
       break;
     case 'contact': {
       check(accountable, '无权移交此工单', 403);

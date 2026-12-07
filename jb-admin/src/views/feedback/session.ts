@@ -17,13 +17,14 @@ export interface IntakeChannel {
 type Tag = { key: string; name: string; enabled: boolean }
 type Group = { id: string; title: string; ids: string[] }
 type Workspace = {
+  partial?: boolean
   workflow?: WorkflowPolicy
   productDirectory: ProductDirectory
   revision: number
   tickets: Ticket[]
-  groups: Group[]
-  catalog: Tag[]
-  channels: IntakeChannel[]
+  groups?: Group[]
+  catalog?: Tag[]
+  channels?: IntakeChannel[]
 }
 type Viewer = { username: string; staffName: string; admin: boolean }
 export const useFeedbackSession = defineStore('feedback', () => {
@@ -59,6 +60,25 @@ export const useFeedbackSession = defineStore('feedback', () => {
   const tagOptions = computed(() =>
     catalog.value.filter((t) => t.enabled).sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
   )
+  const detailRequests = new Map<string, Promise<Ticket | undefined>>()
+  function loadTicket(id: string) {
+    const current = tickets.value.find(t => t.id === id)
+    if (!current || !current.summary) return Promise.resolve(current)
+    const generation = epoch, key = generation + '/' + id + '/' + current.revision
+    let request = detailRequests.get(key)
+    if (!request) {
+      request = feedbackJson<{ticket:Ticket}>('tickets/' + encodeURIComponent(id)).then(({ticket}) => {
+        if (generation !== epoch) return
+        const known = tickets.value.find(t => t.id === id)
+        if ((known?.revision || 0) > (ticket.revision || 0)) return
+        tickets.value = tickets.value.map(t => t.id === id ? ticket : t)
+        return ticket
+      }).catch((error: Error) => { if (generation === epoch) ElMessage.error(error.message); return undefined })
+        .finally(() => detailRequests.delete(key))
+      detailRequests.set(key, request)
+    }
+    return request
+  }
   let revision = -1,
     epoch = 0
   let opening: Promise<void> | undefined
@@ -95,19 +115,23 @@ export const useFeedbackSession = defineStore('feedback', () => {
   }
   function apply(state: Workspace) {
     if (state.revision <= revision) return
-    tickets.value = state.tickets
-    groups.value = state.groups
-    channels.value = state.channels
-    catalog.value = state.catalog
-    workflow.value = state.workflow || defaultWorkflow()
-    productDirectory.value = state.productDirectory || defaultDirectory()
+    if (state.partial) {
+      const merged = new Map(tickets.value.map(t => [t.id,t]))
+      for (const t of state.tickets) if (!merged.has(t.id) || (merged.get(t.id)?.revision || 0) < (t.revision || 0)) merged.set(t.id,t)
+      tickets.value = [...merged.values()].sort((a,b) => Number(b.id.slice(3)) - Number(a.id.slice(3)))
+    } else tickets.value = state.tickets
+    if (state.groups) groups.value = state.groups
+    if (state.channels) channels.value = state.channels
+    if (state.catalog) catalog.value = state.catalog
+    if (state.workflow) workflow.value = state.workflow
+    if (state.productDirectory) productDirectory.value = state.productDirectory
     revision = state.revision
   }
   function load() {
     if (opening) return opening
     const generation = epoch
     opening = feedbackJson<{ state: Workspace | null; viewer: Viewer; activeStaff: string[] }>(
-      'workspace?since=' + revision
+      'workspace?format=summary&since=' + revision
     )
       .then((reply) => {
         if (epoch !== generation) return
@@ -148,7 +172,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
     }
     busy.value = true
     try {
-      const result = await feedbackJson<{ state: Workspace; id?: string }>('commands', init)
+      const result = await feedbackJson<{ state: Workspace; id?: string }>('commands?format=summary', init)
       if (epoch !== generation) return
       apply(result.state)
       retry = undefined
@@ -212,6 +236,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
     viewer,
     getRevision: () => revision,
     load,
+    loadTicket,
     reset,
     perform,
     enabledChannels,

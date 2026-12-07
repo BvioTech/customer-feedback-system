@@ -19,10 +19,16 @@
       @intake="openIntake"
       @act="startFromQueue"
     />
-    <el-empty v-if="isTicket && !selected" description="未找到这张工单"
+    <el-empty v-if="isTicket && selectedHead?.summary && !selected" :description="detailFailed ? '工单详情加载失败' : '正在加载工单详情'">
+      <el-button v-if="detailFailed" @click="loadSelected">重试</el-button>
+    </el-empty>
+    <el-empty v-else-if="isTicket && !selected" description="未找到这张工单"
       ><el-button @click="backToSource">返回列表</el-button></el-empty
     >
     <article v-if="selected" class="case" aria-label="反馈详情">
+      <el-alert v-if="detailFailed" type="warning" :closable="false">
+        工单已更新，最新详情加载失败。<el-button link @click="loadSelected">重新加载</el-button>
+      </el-alert>
       <header class="case-toolbar">
         <nav class="detail-head" aria-label="工单导航">
           <button class="back" :aria-label="'返回' + origin.title" :title="'返回' + origin.title" @click="backToSource">
@@ -209,8 +215,8 @@
           <p class="context">{{ assigned.id }} · {{ assigned.target?.team || assigned.team }}</p>
           <label
             >指派给<select class="feedback-select" v-model="person" required>
-              <option value="" disabled>选择部门成员</option>
-              <option v-for="s in assignable(assigned)" :key="s.name" :value="s.name">
+              <option value="" disabled>{{ assigned.awaitingInfo ? '选择材料跟进人' : '选择部门成员' }}</option>
+              <option v-for="s in (assigned.awaitingInfo ? staff : assignable(assigned)).filter(s => session.activeStaff.includes(s.name))" :key="s.name" :value="s.name">
                 {{ s.name }} · {{ s.job }} · {{ s.grade }}
               </option>
             </select></label
@@ -250,7 +256,7 @@
           <div v-if="activeAction.label === '请求补充'" class="form-grid">
             <label
               >材料跟进人<select class="feedback-select" v-model="collector" required>
-                <option v-for="s in staff" :key="s.name" :value="s.name">
+                <option v-for="s in staff.filter(s => session.activeStaff.includes(s.name))" :key="s.name" :value="s.name">
                   {{ s.name }} · {{ s.team }}
                 </option>
               </select></label
@@ -295,7 +301,7 @@
               >接收人<select class="feedback-select" v-model="person">
                 <option value="">由团队接单</option>
                 <option
-                  v-for="s in members(nextRoute.team, nextRoute.job, nextRoute.grade)"
+                  v-for="s in members(nextRoute.team, nextRoute.job, nextRoute.grade).filter(s => session.activeStaff.includes(s.name))"
                   :key="s.name"
                 >
                   {{ s.name }}
@@ -415,7 +421,20 @@ const origin = computed(() =>
     : feedbackPages.find((p) => p.key === route.query.origin) || feedbackPage('workbench')
 )
 const assignmentId = ref('')
-const selected = computed(() => tickets.value.find((t) => t.id === route.params.id))
+const selectedHead = computed(() => tickets.value.find(t => t.id === route.params.id))
+// Keep the open detail and its dialogs mounted while a newer revision loads.
+const selected = computed<Ticket | undefined>((previous) => {
+  const head = selectedHead.value
+  if (!head?.summary) return head
+  return previous?.id === head.id ? previous : undefined
+})
+const detailFailed = ref(false)
+async function loadSelected() {
+  const head = selectedHead.value
+  detailFailed.value = false
+  if (head?.summary && !await session.loadTicket(head.id) && selectedHead.value === head) detailFailed.value = true
+}
+watch(selectedHead, loadSelected, {immediate:true})
 const caseScroll = ref<HTMLElement>()
 const materialBlock = ref<HTMLElement>()
 const progressBlock = ref<HTMLElement>()
@@ -512,8 +531,8 @@ const operators = computed(() => {
 function openTicket(id: string, tab?: 'materials' | 'history') {
   router.push({ name: 'FeedbackTicket', params: { id }, query: { origin: section.value, tab } })
 }
-function startFromQueue(id: string, label: string, operator?: string) {
-  const ticket = tickets.value.find((t) => t.id === id)
+async function startFromQueue(id: string, label: string, operator?: string) {
+  const ticket = await session.loadTicket(id)
   const action = ticket && session.actionsFor(ticket).find((a) => a.label === label)
   if (ticket && action) openAction(action, ticket, operator)
 }

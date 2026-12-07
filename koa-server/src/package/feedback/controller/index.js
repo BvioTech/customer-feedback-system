@@ -17,20 +17,21 @@ const multipart = koaBody({
   },
 });
 
-function staffNameFor(username, bindings) {
+function staffNameFor({ username, feedbackStaffId }, bindings) {
+  if (feedbackStaffId) return staff.find(person => person.id === feedbackStaffId)?.name || username;
   return Object.hasOwn(bindings, username) ? bindings[username] : username;
 }
 async function activeStaffNames() {
   const roles = await Role.distinct('name', { canLoginAdmin: { $ne: false } });
-  const users = await Account.distinct('username', { status: 'active', role: { $in: roles } });
+  const users = await Account.find({ status: 'active', role: { $in: roles } }).select('username feedbackStaffId').lean();
   const bindings = JSON.parse(process.env.FEEDBACK_STAFF_MAP || '{}');
-  const active = new Set(users.map((name) => staffNameFor(name, bindings)));
+  const active = new Set(users.map(account => staffNameFor(account, bindings)));
   return staff.map((s) => s.name).filter((name) => active.has(name));
 }
 async function principal(ctx) {
   check(ctx.user?._id, '请先登录', 401);
   const a = await Account.findById(ctx.user._id)
-    .select('username role status')
+    .select('username role status feedbackStaffId')
     .lean();
   const role = a && (await Role.findOne({ name: a.role }).lean());
   check(
@@ -39,7 +40,7 @@ async function principal(ctx) {
     403,
   );
   const bindings = JSON.parse(process.env.FEEDBACK_STAFF_MAP || '{}');
-  const staffName = staffNameFor(a.username, bindings);
+  const staffName = staffNameFor(a, bindings);
   return {
     id: String(a._id),
     username: a.username,
@@ -72,7 +73,7 @@ module.exports = {
     const state = await store.read();
     ctx.success({
       activeStaff: await activeStaffNames(),
-      state: String(state.revision) === ctx.query.since ? null : state,
+      state: String(state.revision) === ctx.query.since ? null : ctx.query.format === 'summary' ? await store.workspace(state,ctx.query.since) : state,
       viewer: {
         username: user.username,
         staffName: user.staffName,
@@ -114,7 +115,12 @@ module.exports = {
           typeof command.data === 'object',
         '无效的办理请求',
       );
-      if (['workflowPolicy', 'channel', 'contact', 'create', 'importSettings', 'baseRecord', 'baseCopy'].includes(command.kind)) user.activeStaff = await activeStaffNames();
+      const respond = async result => {
+        if (ctx.query.format === 'summary') {
+          ctx.success({id:result.id,state:await store.workspace(result.state,command.revision)});
+        } else ctx.success(result);
+      };
+      if (['action', 'assign', 'workflowPolicy', 'channel', 'contact', 'create', 'importSettings', 'baseRecord', 'baseCopy'].includes(command.kind)) user.activeStaff = await activeStaffNames();
       check(command.kind !== 'importedTicket', '无效的办理请求');
       if (command.kind === 'baseRecord' || command.kind === 'baseCopy') {
         const p = command.data;
@@ -125,17 +131,17 @@ module.exports = {
             priority: row.priority, kind: row.kind
           }, origin
         }, attachments, command.revision, command.requestId, user);
-        if (command.kind === 'baseRecord') ctx.success(await base.importRecord(p, save));
+        if (command.kind === 'baseRecord') await respond(await base.importRecord(p, save));
         else {
           const src = base.source(p.url);
           const table = p.table || src.table;
           check(/^tbl[a-zA-Z0-9]{1,60}$/.test(table), '复制导入需要包含 table 的数据表链接');
           check(p.row && typeof p.row === 'object', '请选择要导入的记录');
-          ctx.success(await save(p.row, { base: src.base, table, record: '', url: src.url + '?table=' + table }, []));
+          await respond(await save(p.row, { base: src.base, table, record: '', url: src.url + '?table=' + table }, []));
         }
         return;
       }
-      ctx.success(
+      await respond(
         await store.write(
           command.kind,
           command.data,
