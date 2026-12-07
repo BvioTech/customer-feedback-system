@@ -114,12 +114,12 @@ function toggle(id: ProductEnd, checked: boolean) {
 <style scoped>
 .product-fields {
   display: grid;
-  gap: 12px;
+  gap: 6px;
 }
 label {
   display: grid;
   align-content: start;
-  gap: 5px;
+  gap: 3px;
   font-size: 13px;
   font-weight: 600;
 }
@@ -136,14 +136,14 @@ legend {
   font-size: 13px;
   font-weight: 600;
   padding: 0;
-  margin-bottom: 6px;
+  margin-bottom: 3px;
 }
 .end-picker label {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin: 0 8px 4px 0;
-  padding: 7px 10px;
+  gap: 3px;
+  margin: 0 6px 2px 0;
+  padding: 4px 8px;
   border: 1px solid var(--el-border-color);
   border-radius: 6px;
   cursor: pointer;
@@ -160,7 +160,7 @@ legend {
 .pending {
   font-size: 12px;
   color: var(--el-text-color-secondary);
-  margin: 8px 0 0;
+  margin: 4px 0 0;
 }
 .hint {
   margin: 0;
@@ -168,7 +168,7 @@ legend {
   font-size: 12px;
 }
 .environment {
-  padding: 12px;
+  padding: 7px;
   background: var(--el-fill-color-lighter);
   border-radius: 8px;
 }
@@ -177,18 +177,25 @@ legend {
 }
 .inputs {
   display: grid;
-  gap: 10px;
+  gap: 5px;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
-  margin-top: 8px;
+  margin-top: 4px;
 }
 .inputs input {
   font: inherit;
   font-weight: 400;
   min-width: 0;
-  padding: 8px;
+  padding: 4px;
   color: inherit;
   border: 1px solid var(--el-border-color);
   border-radius: 5px;
   background: var(--el-bg-color);
+}
+@container (min-width: 700px) {
+  .product-fields {
+    grid-template-columns: minmax(150px, 220px) minmax(0, 1fr);
+    column-gap: 14px;
+  }
+  .environment, .hint { grid-column: 1 / -1; }
 }
 </style>

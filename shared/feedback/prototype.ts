@@ -1,3 +1,4 @@
+import { deadlineFor, defaultWorkflow, type TimedStage } from './workflow.ts'
 import type { FeedbackContext, MaterialBatch } from './materials.ts'
 export type Stage =
   | '一线初筛'
@@ -19,23 +20,11 @@ export const intakeChannels = [
   { id: 'phone', name: '电话', owner: '林悦' },
   { id: 'visit', name: '现场访谈', owner: '陈禾' }
 ] as const
-export function handoffRoute(stage: Stage) {
+export function handoffRoute(stage: Stage, policy = defaultWorkflow()) {
   if (stage === '一线初筛')
-    return {
-      stage: '业务分流' as const,
-      team: '业务运营组',
-      job: '运营专员',
-      grade: '不限',
-      expectedOutcome: '核实业务场景并给出处理结论'
-    }
+    return { stage: '业务分流' as const, job: '运营专员', ...policy.handoffs[stage] }
   if (stage === '业务分流')
-    return {
-      stage: '专项核实' as const,
-      team: '技术支持组',
-      job: '支持工程师',
-      grade: '不限',
-      expectedOutcome: '核实专项证据并给出复现结论'
-    }
+    return { stage: '专项核实' as const, job: '支持工程师', ...policy.handoffs[stage] }
 }
 export type HandoffInput = { due: string; expectedOutcome?: string; member?: string }
 export type Tier = 1 | 2 | 3
@@ -73,6 +62,7 @@ export function currentTier(t: Ticket): Tier {
   return stageTier[t.resolution?.stoppedAt || t.stage]
 }
 export interface LogEntry {
+  timing?: { version: number; stage: TimedStage; dueAt: number }
   release?: { version: string; scope: string }
   materialId?: string
   recordedBy?: string
@@ -156,6 +146,7 @@ export function productSummary(p?: ProductFeedback) {
     .filter(Boolean).join(' · ')
 }
 export interface Ticket {
+  feishuSource?: { url: string; base: string; table: string; record: string; fingerprint: string }
   product?: ProductFeedback
   channelId?: string
   context?: FeedbackContext
@@ -296,6 +287,7 @@ const actions: Record<Stage, Action[]> = {
     { label: '转业务处置', next: '结果回传', prompt: '决定依据与业务处理建议' }
   ],
   研发修改: [
+    { label: '交付已验证修复', next: '结果回传', prompt: '修复内容、验证结果与交付说明' },
     { label: '提交复验', next: '测试复验', prompt: '修改内容与复验方法', assignee: '测试组' }
   ],
   测试复验: [
@@ -316,7 +308,7 @@ const returnToEngineering: Action = {
   prompt: '对照已批准的验收标准，哪些场景仍然失败？',
   assignee: '研发组'
 }
-export function availableActions(ticket: Ticket, person?: string) {
+export function availableActions(ticket: Ticket, person?: string, policy = defaultWorkflow()) {
   if (ticket.awaitingInfo) {
     const options: Action[] = []
     if (!person || ticket.awaitingInfo.collector === person) options.push(receiveInfo)
@@ -327,7 +319,7 @@ export function availableActions(ticket: Ticket, person?: string) {
   if (ticket.task && (ticket.stage === '结果回传' || ticket.stage === '业务分流'))
     options.push(returnToEngineering)
   if (isDecisionStage(ticket.stage)) options.push(askInfo, duplicate, stopAction)
-  return options
+  return options.filter(option => !policy.disabledBranches.includes(option.label))
 }
 
 export function makeTicket(
@@ -335,9 +327,11 @@ export function makeTicket(
   title: string,
   source: string,
   quote: string,
-  channel: { id: string; owner: string } | undefined = intakeChannels.find((c) => c.name === source)
+  channel: { id: string; owner: string } | undefined = intakeChannels.find((c) => c.name === source),
+  policy = defaultWorkflow()
 ): Ticket {
   const owner = channel?.owner || '林悦'
+  const deadline = deadlineFor(policy, '一线初筛')
   return {
     id,
     priority: '中',
@@ -345,7 +339,7 @@ export function makeTicket(
     tags: [],
     contactOwner: owner,
     channelId: channel?.id,
-    deadline: Date.now() + 4 * 3600000,
+    deadline,
     title,
     source,
     quote,
@@ -359,6 +353,7 @@ export function makeTicket(
         at: eventTime(),
         tier: 1,
         action: '收件登记',
+        timing: { version: policy.version, stage: '一线初筛', dueAt: deadline },
         actor: owner + ' · 渠道组',
         detail: source + ' · 已登记原始反馈'
       }
@@ -371,9 +366,10 @@ export function applyAction(
   action: Action,
   actor: string,
   note: string,
-  input?: HandoffInput & { collector?: string; originalId?: string; tickets?: Ticket[] }
+  input?: HandoffInput & { collector?: string; originalId?: string; tickets?: Ticket[] },
+  policy = defaultWorkflow()
 ) {
-  if (!availableActions(ticket, actor.trim()).includes(action) || !actor.trim() || !note.trim()) return false
+  if (!availableActions(ticket, actor.trim(), policy).includes(action) || !actor.trim() || !note.trim()) return false
   const previousTeam = ticket.team
   const from = responsibility(ticket)
   if (action === askInfo || action === receiveInfo) {
@@ -393,7 +389,7 @@ export function applyAction(
         '。跟进人：' +
         input.collector +
         '。下次跟进：' +
-        input.due.replace('T', ' ')
+        eventTime(Date.parse(input.due))
     } else {
       if (!waiting || waiting.collector !== actor.trim()) return false
       detail =
@@ -413,6 +409,7 @@ export function applyAction(
       tier: from.tier,
       at: eventTime(),
       detail,
+      ...(action === askInfo && ticket.awaitingInfo && { timing: { version: policy.version, stage: '待补充' as const, dueAt: Date.parse(ticket.awaitingInfo.due) } }),
       flow: { from, to: responsibility(ticket), reason: detail }
     })
     return true
@@ -431,7 +428,7 @@ export function applyAction(
   let nextTeam = action.assignee || previousTeam
   let detail = note.trim()
   if (destination === '待接单') {
-    const route = handoffRoute(ticket.stage)
+    const route = handoffRoute(ticket.stage, policy)
     if (!route || !input?.due) return false
     const target = {
       ...route,
@@ -451,7 +448,7 @@ export function applyAction(
       ' · ' +
       target.grade +
       ' ｜ 接单期限 ' +
-      target.due.replace('T', ' ') +
+      eventTime(Date.parse(target.due)) +
       ' ｜ 期望产出 ' +
       target.expectedOutcome
   } else if (ticket.stage === '待接单') {
@@ -485,8 +482,8 @@ export function applyAction(
   } else if (destination === '业务分流') {
     if (ticket.stage === '待评估') ticket.returnPath.pop()
     if (ticket.stage === '渠道回访')
-      ticket.returnPath = [ticket.returnPath[0], ticket.returnPath[1] || '业务运营组']
-    nextTeam = ticket.returnPath[ticket.returnPath.length - 1] || '业务运营组'
+      ticket.returnPath = [ticket.returnPath[0], ticket.returnPath[1] || policy.handoffs['一线初筛'].team]
+    nextTeam = ticket.returnPath[ticket.returnPath.length - 1] || policy.handoffs['一线初筛'].team
     if (ticket.returnPath.length > 2) destination = '专项核实'
   } else if (destination === '结果回传') {
     ticket.returnStep =
@@ -548,6 +545,11 @@ export function applyAction(
       at: event.at,
       detail: ticket.id + ' · ' + note.trim()
     })
+  }
+  if (destination !== '已结案') {
+    ticket.deadline = destination === '待接单' && ticket.target
+      ? Date.parse(ticket.target.due) : deadlineFor(policy, destination)
+    event.timing = { version: policy.version, stage: destination, dueAt: ticket.deadline }
   }
   ticket.logs.push(event)
   return true

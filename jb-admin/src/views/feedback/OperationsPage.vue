@@ -61,7 +61,7 @@
                 <th>原始反馈</th>
                 <th>来源</th>
                 <th>责任层级</th>
-                <th>当前责任方 / 时限</th>
+                <th>当前处置人 / 时限</th>
                 <th>处理结果</th>
               </tr>
             </thead>
@@ -77,8 +77,8 @@
                 </td>
                 <td data-label="来源">{{ t.source }}</td>
                 <td data-label="责任层级">{{ tierNames[currentTier(t)] }}</td>
-                <td data-label="当前责任方 / 时限">
-                  {{ ownerLabel(t) }}<small>{{ dueText(t, now) }}</small>
+                <td data-label="当前处置人 / 时限">
+                  {{ currentHandler(t) }}<small>{{ dueText(t, now) }}</small>
                 </td>
                 <td data-label="处理结果">{{ t.resolution?.category || t.stage }}</td>
               </tr>
@@ -88,6 +88,7 @@
         <el-empty v-if="!metricRows.length" description="此范围内暂无工单" :image-size="48" />
       </template>
       <div v-else class="scroll">
+        <router-link class="rules-link" to="/feedback/management?tab=workflow">查看流程与时效 · V{{ session.workflow.version }}</router-link>
         <table class="flow-table" aria-label="固定办理流程">
           <thead>
             <tr>
@@ -122,7 +123,7 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useFeedbackSession } from './session'
 import { staff, dueTime, dueText } from './desk'
 import { currentTier, handoffRoute, tierNames, type Ticket } from './prototype'
-import { ownerLabel } from './queueFacts'
+import { currentHandler } from './queueFacts'
 defineProps<{ page: 'settings' | 'reports' }>()
 const session = useFeedbackSession()
 const reportTeam = ref('')
@@ -162,16 +163,15 @@ watch([channel, metric], () => {
 const metricRows = computed(() =>
   metricCases.value.filter((t) => !reportTeam.value || t.team === reportTeam.value)
 )
-const steps = [
-  ['一级 · 收件初筛', '渠道组', '材料齐全可直接交产品评估；需查证可交业务核实，也可给出处理办法或终止。'],
-  [
-    '二级 · 业务核实与评估',
-    handoffRoute('一线初筛')!.team + '、产品评估组',
-    '可专项协查、提交评估或终止关闭。评估通过后交研发。'
-  ],
-  ['三级 · 修复、测试与发布', '研发组、测试组、发布组', '测试失败回研发；发布生效后回二级验收。'],
-  ['二级 · 交付验收', '原评估及核实团队', '按原处理路径验收；通过后交原渠道，未通过则退回处理。'],
-  ['一级 · 原渠道回访', '该工单的渠道跟进人', '确认解决后结案；仍有问题则回原二级团队。']
-]
+const steps = computed(() => {
+  const policy = session.workflow
+  const enabled = (name: string) => !policy.disabledBranches.includes(name)
+  return [
+    ['一级 · 收件初筛', '渠道组', ['交业务核实', enabled('提交产品评估') && '直送产品评估', enabled('登记处理办法') && '登记处理办法', '终止关闭'].filter(Boolean).join(' / ')],
+    ['二级 · 业务核实与评估', handoffRoute('一线初筛', policy)!.team + '、产品评估组', [enabled('请二级专项协查') && '专项协查', '评估后交研发或退回补证', enabled('转业务处置') && '转业务处置', '终止关闭'].filter(Boolean).join(' / ')],
+    ['三级 · 研发交付', '研发组、测试组、发布组', (enabled('交付已验证修复') ? '可直接交付已验证修复，或提交复验。' : '修复后须复验并登记发布。') + '交付后逐级验收，由原渠道回访结案。']
+  ]
+})
 </script>
-<style scoped src="./module.css"></style>
+<style scoped src="./module.css">.rules-link { display:inline-block; margin:8px 12px; color:var(--el-color-primary); }
+</style>

@@ -1,5 +1,26 @@
 <template>
-  <div class="tabs">
+  <el-popover v-if="compact" v-model:visible="pagesOpen" trigger="click" placement="bottom-end"
+    :width="280" popper-class="opened-pages">
+    <template #reference>
+      <button class="pages-trigger" type="button" aria-label="已打开页面" :aria-expanded="pagesOpen">
+        <el-icon><Files /></el-icon><span>已打开</span><b>{{ opened.length }}</b>
+      </button>
+    </template>
+    <nav aria-label="已打开页面" class="pages-list">
+      <div v-for="(page, index) in opened" :key="page.fullPath" class="opened-row">
+        <button :aria-current="activeType(page) === 'success' ? 'page' : undefined"
+          @click="pagesOpen = false; handleClick(page)">{{ tabTitle(page) }}</button>
+        <button v-if="page.fullPath !== '/index'" :aria-label="'关闭 ' + tabTitle(page)" @click="handleClose(index)">
+          <el-icon><Close /></el-icon>
+        </button>
+      </div>
+    </nav>
+    <div class="pages-actions">
+      <button @click="handleCloseOther(undefined)">关闭其他</button>
+      <button @click="pagesOpen = false; handleCloseAll()">关闭全部</button>
+    </div>
+  </el-popover>
+  <div v-else class="tabs">
     <div class="container better_scroll" id="menutabs">
       <div
         v-for="(element, index) in opened"
@@ -68,7 +89,13 @@ import { useRouter } from 'vue-router';
 import { usePageStore } from "@/stores/page";
 import type { DropdownInstance } from 'element-plus';
 
-import draggable from 'vuedraggable';
+import { Files, Close } from '@element-plus/icons-vue'
+defineProps<{ compact?: boolean }>()
+const pagesOpen = ref(false)
+function tabTitle(page: (typeof opened.value)[number]) {
+    const id = page.path.match(/\/feedback\/tickets\/(FB-[^/]+)$/)?.[1]
+    return id || feedbackPages.find(p => page.path === '/feedback/' + p.key)?.title || page.title || page.meta.title
+}
 
 const pageStore = usePageStore();
 const router = useRouter();
@@ -285,4 +312,16 @@ function scrollRight() {
     border-color: var(--el-border-color-light);
   }
 }
+
+.pages-trigger, .opened-row button, .pages-actions button { font: inherit; border: 0; cursor: pointer; border-radius: 5px; color: var(--el-text-color-regular); background: none; }
+.pages-trigger { display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 4px 7px; font-size: 12px; }
+.pages-trigger b { font-size: 11px; font-variant-numeric: tabular-nums; }
+.pages-list { max-height: min(52vh, 360px); overflow: auto; }
+.opened-row, .pages-actions { display: flex; align-items: center; }
+.opened-row button { padding: 6px; font-size: 13px; text-align: left; }
+.opened-row button:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.opened-row button[aria-current], .pages-trigger:hover, .opened-row button:hover { color: var(--el-color-primary); background: var(--el-color-primary-light-9); }
+.pages-actions { gap: 7px; border-top: 1px solid var(--el-border-color-light); margin-top: 6px; padding-top: 5px; }
+.pages-actions button { font-size: 12px; padding: 4px 6px; }
+@media (max-width: 760px) { .pages-trigger span:not(.el-icon), .pages-trigger b { display: none; } }
 </style>

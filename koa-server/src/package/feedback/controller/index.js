@@ -5,6 +5,7 @@ const Account = require('../../account/model');
 const Role = require('../../role/model');
 const { check } = require('../commands');
 const store = require('../storage');
+const base = require('../feishu-base');
 const multipart = koaBody({
   multipart: true,
   formidable: {
@@ -64,6 +65,9 @@ function endpoint(handler) {
 }
 module.exports = {
   name: '反馈工作台',
+  '飞书导入预览@POST /base-preview': endpoint(async ctx => {
+    ctx.success(await base.preview(ctx.request.body || {}));
+  }),
   '读取工作台@GET /workspace': endpoint(async (ctx, user) => {
     const state = await store.read();
     ctx.success({
@@ -75,6 +79,9 @@ module.exports = {
         admin: user.admin,
       },
     });
+  }),
+  '流程版本记录@GET /workflow-history': endpoint(async ctx => {
+    ctx.success(await store.workflowHistory(ctx.query.before));
   }),
   '工单列表@GET /tickets': endpoint(async (ctx) => {
     ctx.success(await store.list(ctx.query));
@@ -107,7 +114,27 @@ module.exports = {
           typeof command.data === 'object',
         '无效的办理请求',
       );
-      if (['channel', 'contact', 'create', 'importSettings'].includes(command.kind)) user.activeStaff = await activeStaffNames();
+      if (['workflowPolicy', 'channel', 'contact', 'create', 'importSettings', 'baseRecord', 'baseCopy'].includes(command.kind)) user.activeStaff = await activeStaffNames();
+      check(command.kind !== 'importedTicket', '无效的办理请求');
+      if (command.kind === 'baseRecord' || command.kind === 'baseCopy') {
+        const p = command.data;
+        check(!files.length, '飞书导入不接受额外上传');
+        const save = (row, origin, attachments) => store.write('importedTicket', {
+          channelId: p.channelId, contactOwner: p.contactOwner, row: {
+            title: row.title, description: row.description, details: row.details,
+            priority: row.priority, kind: row.kind
+          }, origin
+        }, attachments, command.revision, command.requestId, user);
+        if (command.kind === 'baseRecord') ctx.success(await base.importRecord(p, save));
+        else {
+          const src = base.source(p.url);
+          const table = p.table || src.table;
+          check(/^tbl[a-zA-Z0-9]{1,60}$/.test(table), '复制导入需要包含 table 的数据表链接');
+          check(p.row && typeof p.row === 'object', '请选择要导入的记录');
+          ctx.success(await save(p.row, { base: src.base, table, record: '', url: src.url + '?table=' + table }, []));
+        }
+        return;
+      }
       ctx.success(
         await store.write(
           command.kind,

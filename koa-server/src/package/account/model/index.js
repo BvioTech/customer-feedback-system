@@ -26,6 +26,7 @@ const schema = new Schema({
     index: true,
     default: () => timeRelatedId(),
   },
+  feishuIdentity: { type: String, unique: true, sparse: true, immutable: true },
   openid: {
     type: String,
     default: '',

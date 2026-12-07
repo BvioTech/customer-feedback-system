@@ -2,7 +2,7 @@
   <main class="employee-home" aria-label="反馈办理首页">
     <div class="home-inner">
       <header class="home-head">
-        <div>
+        <div class="home-title">
           <h1>反馈办理首页</h1>
           <p>
             {{
@@ -12,7 +12,7 @@
                 weekday: 'long'
               })
             }}
-            · 当前共 {{ session.tickets.length }} 张工单。
+            · {{ session.tickets.length }} 张工单
           </p>
         </div>
         <div class="home-actions">
@@ -67,9 +67,8 @@
                 :aria-label="t.id + ' ' + t.title + '，查看工单详情'"
               >
                 <span class="ticket-summary">
-                  <small>{{ t.id }} · {{ t.source }}</small>
                   <strong>{{ t.title }}</strong>
-                  <small>{{ ownerLabel(t) }}</small>
+                  <span class="ticket-meta"><small>{{ t.id }} · {{ t.source }}</small><small>当前处置人 · {{ currentHandler(t) }}</small></span>
                 </span>
                 <b class="due" :class="{ late: dueTime(t) < now }">{{ dueText(t, now) }}</b>
                 <el-icon class="row-arrow" aria-hidden="true"><ArrowRight /></el-icon>
@@ -78,7 +77,7 @@
           </ul>
           <el-empty
             v-if="!urgent.length"
-            description="暂无两小时内到期或已超时的工单"
+            :description="`暂无已超时或将在 ${session.workflow.warningMinutes} 分钟内到期的工单`"
             :image-size="45"
           />
         </section>
@@ -96,9 +95,9 @@
                 :aria-label="row.ticket.id + ' ' + row.ticket.title + '，查看流转历史'"
               >
                 <span class="ticket-summary">
-                  <small>{{ row.event.action }} · {{ row.event.actor }}</small>
                   <strong>{{ row.ticket.title }}</strong>
-                  <time>{{ row.event.at }}</time>
+                  <span class="ticket-meta"><small>{{ row.event.action }} · {{ row.event.actor }}</small><time>{{ row.event.at }}</time></span>
+                  <small>当前处置人 · {{ currentHandler(row.ticket) }}</small>
                 </span>
                 <el-icon class="row-arrow" aria-hidden="true"><ArrowRight /></el-icon>
               </RouterLink>
@@ -150,7 +149,7 @@ import LogCard from './components/LogCard.vue'
 import { useFeedbackSession } from '@/views/feedback/session'
 import { useUserStore } from '@/stores/user'
 import { dueText, dueTime } from '@/views/feedback/desk'
-import { ownerLabel } from '@/views/feedback/queueFacts'
+import { currentHandler } from '@/views/feedback/queueFacts'
 const session = useFeedbackSession(),
   user = useUserStore(),
   router = useRouter(),
@@ -197,7 +196,7 @@ const entries = computed(() => [
 ])
 const urgent = computed(() =>
   session.tickets
-    .filter((t) => t.stage !== '已结案' && dueTime(t) <= now.value + 7_200_000)
+    .filter((t) => t.stage !== '已结案' && dueTime(t) <= now.value + session.workflow.warningMinutes * 60000)
     .sort((a, b) => dueTime(a) - dueTime(b))
 )
 const recent = computed(() =>
@@ -254,7 +253,7 @@ function searchTickets() {
 .panel-head h2 {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 5px;
 }
 .home-head,
 .panel-head {
@@ -262,10 +261,10 @@ function searchTickets() {
   flex-wrap: wrap;
 }
 .home-head {
-  margin-bottom: 24px;
+  margin-bottom: 8px;
 }
 h1 {
-  font-size: clamp(24px, 2.3vw, 34px);
+  font-size: var(--workspace-title);
   letter-spacing: -0.04em;
   font-weight: 700;
   line-height: 1.3;
@@ -275,26 +274,27 @@ small,
 time {
   font-size: 12px;
   color: var(--el-text-color-secondary);
-  line-height: 1.6;
+  line-height: var(--workspace-leading);
 }
+.home-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 9px; }
 .home-head p {
-  margin-top: 7px;
+  margin: 0;
 }
 .home-actions form {
-  gap: 5px;
+  gap: 3px;
 }
 .home-actions .el-input {
   width: 205px;
 }
 .home-actions :deep(.el-input__wrapper),
 .home-actions .el-button {
-  min-height: 36px;
+  min-height: 28px;
 }
 .home-queues {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-  margin-bottom: 20px;
+  gap: 8px;
+  margin-bottom: 11px;
 }
 .home-queues button,
 .home-panel,
@@ -307,7 +307,7 @@ time {
 .home-queues button {
   color: inherit;
   cursor: pointer;
-  padding: 16px 18px;
+  padding: 9px 14px;
   text-align: left;
   font: inherit;
   min-width: 0;
@@ -321,11 +321,11 @@ time {
   font-weight: 600;
 }
 .queue-title .el-icon {
-  padding: 8px;
+  padding: 4px;
   border-radius: 9px;
-  width: 34px;
-  height: 34px;
-  font-size: 18px;
+  width: 24px;
+  height: 24px;
+  font-size: var(--workspace-section);
   background: var(--el-color-primary-light-9);
   color: var(--el-color-primary);
 }
@@ -342,11 +342,11 @@ time {
   color: var(--el-color-success);
 }
 .quantity {
-  margin-top: 12px;
+  margin-top: 6px;
   align-items: baseline;
 }
 .quantity b {
-  font-size: 32px;
+  font-size: 19px;
   line-height: 1.1;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
@@ -359,19 +359,19 @@ time {
 .extras-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-  gap: 18px;
+  gap: 10px;
   align-items: start;
 }
 .home-panel {
   min-width: 0;
-  padding: 20px 24px;
+  padding: 11px 18px;
 }
 .panel-head {
-  margin-bottom: 10px;
+  margin-bottom: 5px;
 }
 .panel-head h2,
 .extras-grid h2 {
-  font-size: 17px;
+  font-size: var(--workspace-section);
   font-weight: 650;
 }
 .panel-head h2 .el-icon {
@@ -388,9 +388,9 @@ time {
 .ticket-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 12px 6px;
-  min-height: 44px;
+  gap: 5px;
+  padding: 7px 4px;
+  min-height: 32px;
   border-radius: 7px;
   text-decoration: none;
   color: var(--el-text-color-primary);
@@ -411,9 +411,11 @@ time {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.ticket-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 12px; }
+.ticket-meta time { font-variant-numeric: tabular-nums; }
 .ticket-summary strong {
   font-weight: 600;
-  line-height: 1.55;
+  line-height: var(--workspace-leading);
 }
 .row-arrow {
   flex: none;
@@ -435,7 +437,7 @@ time {
   flex: none;
   font-size: 12px;
   font-weight: 600;
-  padding: 3px 9px;
+  padding: 2px 7px;
   border-radius: 25px;
   color: var(--status-warning);
   background: var(--el-color-warning-light-9);
@@ -451,7 +453,7 @@ time {
   padding: 0;
 }
 .activity .ticket-row {
-  padding: 5px 6px 10px 18px;
+  padding: 3px 4px 6px 14px;
 }
 .activity li:last-child {
   padding-bottom: 0;
@@ -468,8 +470,8 @@ time {
   background: var(--el-color-primary);
 }
 .home-extras {
-  margin-top: 18px;
-  padding: 12px 18px;
+  margin-top: 10px;
+  padding: 7px 14px;
 }
 .home-extras summary {
   cursor: pointer;
@@ -477,7 +479,7 @@ time {
   font-weight: 550;
 }
 .extras-grid {
-  margin-top: 14px;
+  margin-top: 8px;
   grid-template-columns: minmax(250px, 320px) minmax(0, 1fr);
 }
 @media (max-width: 900px) {
@@ -505,34 +507,58 @@ time {
     width: auto;
   }
   .home-queues {
-    gap: 8px;
-  }
-  .home-queues button {
-    padding: 11px;
-  }
-  .quantity {
     gap: 4px;
   }
+  .home-queues button {
+    padding: 6px;
+  }
+  .quantity {
+    gap: 2px;
+  }
   .quantity b {
-    font-size: 25px;
+    font-size: 19px;
   }
   .queue-title {
     font-size: 13px;
-    gap: 6px;
+    gap: 3px;
   }
   .queue-title .el-icon {
     width: 25px;
     height: 25px;
-    padding: 5px;
+    padding: 3px;
   }
   .quantity .el-icon {
     display: none;
   }
   .home-panel {
-    padding: 14px;
+    padding: 8px;
   }
   .extras-grid {
     grid-template-columns: 1fr;
   }
+}
+
+.home-queues { gap: 8px; }
+.home-queues button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 62px;
+  padding: 9px 13px;
+}
+.home-queues button:hover { background: var(--el-color-primary-light-9); border-color: var(--el-color-primary-light-7); }
+.home-queues button:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: -2px; }
+.quantity { margin: 0; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.quantity b { color: var(--heading-color); font-size: 21px; }
+.quantity .el-icon { display: none; }
+.panel-head { padding-bottom: 7px; margin-bottom: 0; border-bottom: 1px solid var(--el-border-color-light); }
+.due-list li:first-child { border-top: 0; }
+.activity ol { margin-top: 6px; }
+@media (max-width: 760px) {
+  .home-queues { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-queues button { align-items: flex-start; flex-direction: column; gap: 4px; }
+  .quantity { padding-left: 3px; }
 }
 </style>

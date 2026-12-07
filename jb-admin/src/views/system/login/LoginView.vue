@@ -7,7 +7,16 @@
         >{{ title }}
       </div>
       <h1>员工登录</h1>
+      <p v-if="loginError" class="login-error" role="alert">{{ loginError }}</p>
+      <p v-if="config?.enabled === false" class="login-hint">飞书登录待配置，开发期间可用账号密码登录。</p>
+      <template v-if="config?.enabled || completing">
+        <el-button type="primary" size="large" class="login-button" :loading="completing || leaving"
+          @click="startFeishu">{{ completing ? '正在验证飞书身份' : '使用飞书登录' }}</el-button>
+        <button v-if="!completing" class="account-switch" @click="showPassword = !showPassword"
+          :aria-expanded="showPassword">开发账号登录</button>
+      </template>
       <el-form
+        v-if="!completing && (showPassword || config?.enabled === false)"
         ref="loginForm"
         :rules="rules"
         :model="formLogin"
@@ -40,11 +49,32 @@
 </template>
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
+import { authorize, completeLogin, loginConfig } from './feishu'
 import { User, Lock, ChatLineSquare } from '@element-plus/icons-vue'
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+import { type FormInstance, type FormRules } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 
+const router = useRouter()
 const userStore = useUserStore()
+const config = ref<Awaited<ReturnType<typeof loginConfig>>>()
+const loginError = ref('')
+const completing = ref(false)
+const leaving = ref(false)
+const showPassword = ref(false)
+
+async function startFeishu() {
+  if (!config.value || leaving.value || completing.value) return
+  loginError.value = ''
+  leaving.value = true
+  try {
+    const redirect = router.currentRoute.value.query.redirect
+    await authorize(config.value, typeof redirect === 'string' ? redirect : '/')
+  } catch (e) {
+    loginError.value = e instanceof Error ? e.message : '无法打开飞书登录'
+    leaving.value = false
+  }
+}
 const loading = ref(false)
 
 const title = import.meta.env.VITE_APP_TITLE
@@ -88,7 +118,27 @@ function submit() {
   })
 }
 
-onMounted(() => {
+onMounted(async () => {
+  const params = new URLSearchParams(location.search)
+  if (params.has('code') || params.has('state') || params.has('error')) {
+    completing.value = true
+    try {
+      await router.replace({ path: '/login' })
+      const { user, returnTo } = await completeLogin(params)
+      await userStore.finishLogin(user, false, returnTo)
+      return
+    } catch (e) {
+      loginError.value = e instanceof Error ? e.message : '飞书登录失败'
+    } finally {
+      completing.value = false
+    }
+  }
+  try {
+    config.value = await loginConfig()
+  } catch {
+    loginError.value ||= '无法加载登录配置，请刷新重试'
+    showPassword.value = true
+  }
   if (mock) {
     formLogin.value.username = 'admin'
     formLogin.value.password = '123456'
@@ -101,12 +151,12 @@ onMounted(() => {
   overflow: auto;
   display: grid;
   place-items: center;
-  padding: 24px;
+  padding: 13px;
   background: linear-gradient(115deg, var(--el-color-primary-light-9), var(--el-bg-color-page) 60%);
 }
 .login-panel {
   width: min(410px, 100%);
-  padding: clamp(24px, 4vw, 40px);
+  padding: clamp(16px, 2vw, 24px);
   border: 1px solid var(--border-color);
   border-radius: 18px;
   background: var(--el-bg-color);
@@ -115,7 +165,7 @@ onMounted(() => {
 .login-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 5px;
   font-weight: 600;
   color: var(--el-color-primary);
 }
@@ -129,13 +179,23 @@ onMounted(() => {
   font-size: 20px;
 }
 h1 {
-  font-size: 27px;
+  font-size: var(--workspace-title);
   font-weight: 650;
-  margin: 24px 0 18px;
+  margin: 13px 0 10px;
 }
 .login-button {
   width: 100%;
-  margin-top: 6px;
+  margin-top: 3px;
   border-radius: 8px;
 }
+.account-switch {
+  display: block;
+  margin: 9px auto;
+  border: 0;
+  background: transparent;
+  color: var(--el-color-primary);
+  cursor: pointer;
+}
+.login-hint { color: var(--el-text-color-secondary); font-size: 14px; }
+.login-error { color: var(--el-color-danger); }
 </style>

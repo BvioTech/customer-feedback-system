@@ -1,14 +1,14 @@
 <template>
-  <el-container class="layout">
+  <el-container class="layout" :class="{ 'workspace-layout': isFeedback, 'rail-compact': collapse }">
     <el-header height="50px" style="padding: 0">
-      <app-menu></app-menu>
+      <app-menu><app-tabs v-if="isFeedback" compact /></app-menu>
     </el-header>
     <el-container>
-      <el-aside v-if="sideMenu.length > 1" :width="collapse ? 'clamp(44px, 8vw, 60px)' : route.path.startsWith('/feedback/') ? 'clamp(165px, 20vw, 213px)' : '160px'">
-        <side-menu></side-menu>
+      <el-aside v-if="isFeedback || sideMenu.length > 1" :width="collapse ? 'clamp(44px, 8vw, 60px)' : route.path.startsWith('/feedback/') ? 'clamp(165px, 20vw, 213px)' : '160px'">
+        <side-menu :workspace="isFeedback" />
       </el-aside>
       <el-main class="work-area" style="padding: 0">
-        <app-tabs></app-tabs>
+        <app-tabs v-if="!isFeedback" />
         <div class="page-host">
           <el-result v-if="isFeedback && !feedback.ready" :title="feedback.error || '正在加载反馈工作台'">
             <template v-if="feedback.error" #extra><el-button @click="feedback.load()">重试</el-button></template>
@@ -126,4 +126,19 @@ const sideMenu: ComputedRef<Array<MenuItem>> = computed(() => layoutStore.sideMe
     }
   }
 }
+
+.workspace-layout {
+  display: grid;
+  grid-template-columns: clamp(166px, 15vw, 205px) minmax(0, 1fr);
+  grid-template-rows: 44px minmax(0, 1fr);
+}
+.workspace-layout.rail-compact { grid-template-columns: 48px minmax(0, 1fr); }
+.workspace-layout > .el-container { display: contents; }
+.workspace-layout > .el-header { grid-area: 1 / 2; height: 44px; min-width: 0; }
+.workspace-layout .el-aside { grid-area: 1 / 1 / 3 / 2; width: 100% !important; min-height: 0; }
+.workspace-layout .work-area { grid-area: 2 / 2; }
+.workspace-layout :deep(.app_menu) { height: 44px; min-height: 0; }
+.workspace-layout :deep(.app_menu .logo) { display: none; }
+.workspace-layout :deep(.app_menu .elmenu) { --el-menu-horizontal-height: 44px; height: 44px; }
+.workspace-layout :deep(.app_menu .user-nickname) { background: transparent; border: 0; }
 </style>

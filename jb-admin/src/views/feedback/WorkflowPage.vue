@@ -86,11 +86,11 @@
               class="task ticket-list-row"
               @click="openTicketRow"
             >
-              <small>{{ t.task?.id }} · {{ t.id }}</small
-              ><TicketLink :id="t.id">{{ t.title }}</TicketLink>
-              <span>验收标准 · {{ t.task?.criteria }}</span>
+              <TicketLink :id="t.id">{{ t.title }}</TicketLink>
+              <small class="task-reference">{{ t.task?.id }} · {{ t.id }}</small>
+              <span><b class="task-label">验收标准</b>{{ t.task?.criteria }}</span>
               <span v-if="latest(t, ['退回研发', '原范围退回研发', '复验通过', '提交复验'])"
-                >最近复验 ·
+                ><b class="task-label">最近复验</b>
                 {{
                   excerpt(
                     reason(latest(t, ['退回研发', '原范围退回研发', '复验通过', '提交复验'])),
@@ -98,7 +98,7 @@
                   )
                 }}</span
               >
-              <small>{{ ownerLabel(t) }} · {{ fileCount(t) }} 份附件</small>
+              <small class="task-owner">当前处置人 · {{ currentHandler(t) }} · {{ fileCount(t) }} 份附件</small>
               <TicketActions
                 v-if="lane !== '已交付'"
                 :ticket="t"
@@ -270,6 +270,7 @@ import {
   latest,
   reason,
   ownerLabel,
+  currentHandler,
   workRole,
   rework,
   returnRoute,
@@ -291,13 +292,13 @@ useIntervalFn(() => {
   now.value = new Date()
 }, 30_000)
 const purpose: Record<Section, string> = {
-  work: '按当前责任人和接收资格查看需要办理的工单。',
-  inbox: '材料齐全，提交产品评估；需要复现或核实，选择「升级到业务组」。',
-  triage: '比对原始案例，核实影响并归并同一问题。',
-  reviews: '对照原始反馈、影响和验收条件决定是否投入研发。',
-  tasks: '按修改、复验和交付阶段查看已批准的研发任务。',
-  releases: '核对待发布任务、已生效版本和适用范围。',
-  deliveries: '按原路径验收，回到原渠道逐单记录结果。'
+  work: '待我接单、办理或补充材料',
+  inbox: '一级 · 判断影响，决定是否送评或核实',
+  triage: '二级 · 核实影响、归并同类问题',
+  reviews: '二级 · 明确验收条件和研发优先级',
+  tasks: '三级 · 按验收标准修复、复验',
+  releases: '三级 · 记录交付版本与生效范围',
+  deliveries: '二级验收后，由一级跟进人回访'
 }
 const pageTitle = computed(() => feedbackPages.find((p) => p.key === props.page)!.title)
 const { workPerson: person } = storeToRefs(session)
@@ -424,10 +425,12 @@ const results = computed(() =>
 )
 type Column = { label: string; value: (t: Ticket) => string }
 const stage: Column = { label: '处理阶段', value: stageLabel }
+const handler: Column = { label: '当前处置人', value: currentHandler }
 const cols: Record<Section, Column[]> = {
   inbox: [
     { label: '渠道原话', value: (t) => excerpt(t.quote, 90) },
     { label: '渠道跟进人', value: (t) => t.contactOwner },
+    handler,
     { label: '登记时间', value: (t) => t.logs[0]?.at || '未登记' },
     stage
   ],
@@ -436,16 +439,12 @@ const cols: Record<Section, Column[]> = {
       label: '我的责任',
       value: (t) => (t.awaitingInfo ? relation(t) + ' · ' + t.awaitingInfo.question : relation(t))
     },
-    {
-      label: '当前责任 / 等待接收',
-      value: (t) =>
-        ownerLabel(t) +
-        (t.target ? ' → ' + t.target.team + ' · ' + (t.target.member || t.target.job) : '')
-    },
+    handler,
     { label: '责任层级 / 阶段', value: (t) => tierNames[currentTier(t)] + ' · ' + stageLabel(t) },
     { label: '处理期限', value: (t) => dueText(t, now.value.getTime()) }
   ],
   triage: [
+    handler,
     { label: '候选问题', value: groupName },
     {
       label: '核实依据',
@@ -464,6 +463,7 @@ const cols: Record<Section, Column[]> = {
   reviews: [],
   tasks: [],
   releases: [
+    handler,
     { label: '研发任务', value: (t) => t.task?.id || '—' },
     {
       label: '版本 / 生效范围',
@@ -476,6 +476,7 @@ const cols: Record<Section, Column[]> = {
     stage
   ],
   deliveries: [
+    handler,
     {
       label: '交付内容',
       value: (t) =>

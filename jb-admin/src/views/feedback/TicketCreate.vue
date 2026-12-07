@@ -7,155 +7,159 @@
             <button class="back" type="button" @click="finish(originPath)">
               <el-icon><ArrowLeft /></el-icon>返回{{ origin.title }}
             </button>
-            <h1 id="create-title">新建工单</h1>
+            <div class="section-head"><h1 id="create-title">新建工单</h1>
+              <BaseImport :channel-id="source" :owner="contactOwner" />
+            </div>
           </header>
 
-          <section class="intake-strip" aria-label="来源与跟进">
-            <div class="channels" role="radiogroup" aria-labelledby="source-heading">
-              <strong id="source-heading">来源渠道</strong>
-              <div class="choices">
-                <label
-                  v-for="channel in session.enabledChannels"
-                  :key="channel.id"
-                  class="choice"
-                  :class="{ chosen: source === channel.id }"
-                >
-                  <input v-model="source" type="radio" name="ticket-channel" :value="channel.id" />
-                  <el-icon aria-hidden="true"
-                    ><component :is="sourceIcons[channel.id] || Message" /></el-icon
-                  >{{ channel.name }}
-                </label>
+          <div class="intake-document">
+            <section class="intake-strip" aria-label="来源与跟进">
+              <div class="channels" role="radiogroup" aria-labelledby="source-heading">
+                <strong id="source-heading">来源渠道</strong>
+                <div class="choices">
+                  <label
+                    v-for="channel in session.enabledChannels"
+                    :key="channel.id"
+                    class="choice"
+                    :class="{ chosen: source === channel.id }"
+                  >
+                    <input v-model="source" type="radio" name="ticket-channel" :value="channel.id" />
+                    <el-icon aria-hidden="true"
+                      ><component :is="sourceIcons[channel.id] || Message" /></el-icon
+                    >{{ channel.name }}
+                  </label>
+                </div>
               </div>
-            </div>
-            <div class="follow-up">
-              <label for="intake-contact">原渠道跟进人</label>
-              <select
-                class="feedback-select"
-                id="intake-contact"
-                v-model="contactOwner"
-                :disabled="!selectedChannel" required
-              >
-                <option v-if="selectedChannel && !selectedChannel.owner" value="" disabled>请选择原渠道跟进人</option>
-                <option v-for="name in selectedChannel?.members" :key="name">{{ name }}</option>
-              </select>
-            </div>
-            <p v-if="!selectedChannel">
-              暂无可用渠道。请在业务管理中启用渠道并指定可登录的跟进人。
-            </p>
-          </section>
-
-          <section class="classify panel" aria-label="产品与反馈类型">
-            <h2>产品与反馈类型</h2>
-            <ProductFields v-model="product" />
-          </section>
-
-          <section class="capture panel" aria-label="反馈内容与附件">
-            <div class="writing">
-              <div class="section-head"><h2>反馈内容</h2></div>
-              <label class="field-label" for="ticket-title">反馈标题 <small>必填</small></label>
-              <input
-                id="ticket-title"
-                ref="titleInput"
-                v-model="title"
-                maxlength="100"
-                required
-                placeholder="例如：设备升级后无法配对，或希望支持批量配置"
-              />
-              <label class="field-label" for="ticket-body">原始反馈</label>
-              <textarea
-                id="ticket-body"
-                ref="bodyInput"
-                v-model="body"
-                rows="6"
-                :placeholder="isFeature(product) ? '谁在什么场景下想完成什么？目前如何操作？' : '记录用户原话、操作步骤、实际现象或报错信息…'"
-                aria-describedby="content-hint"
-                :aria-invalid="missingContent"
-              />
-              <p
-                id="content-hint"
-                :role="missingContent ? 'alert' : undefined"
-                :class="{ invalid: missingContent }"
-              >
-                正文或附件，至少提供一项。
+              <div class="follow-up">
+                <label for="intake-contact">原渠道跟进人</label>
+                <select
+                  class="feedback-select"
+                  id="intake-contact"
+                  v-model="contactOwner"
+                  :disabled="!selectedChannel" required
+                >
+                  <option v-if="selectedChannel && !selectedChannel.owner" value="" disabled>请选择原渠道跟进人</option>
+                  <option v-for="name in selectedChannel?.members" :key="name">{{ name }}</option>
+                </select>
+              </div>
+              <p v-if="!selectedChannel">
+                暂无可用渠道。请在业务管理中启用渠道并指定可登录的跟进人。
               </p>
-            </div>
-            <section class="evidence" aria-labelledby="files-heading">
-              <div class="section-head">
-                <h2 id="files-heading">
-                  <el-icon><Paperclip /></el-icon>附件材料
-                </h2>
-                <span v-if="files.length">{{ files.length }} 份</span>
-              </div>
-              <FilePicker v-model="files">
-                <template #prompt>
-                  <div class="upload-symbol">
-                    <el-icon><UploadFilled /></el-icon>
-                  </div>
-                  <strong>将文件拖到此处</strong>
-                  <span class="upload-hint">可同时添加截图、设备照片、日志或录屏</span>
-                </template>
-              </FilePicker>
             </section>
-          </section>
 
-          <details class="supplement panel">
-            <summary>{{ isFeature(product) ? '补充使用场景、影响与期望结果' : '补充发生环境、影响与期望结果' }}</summary>
-            <div class="context-grid">
-              <div>
-                <label class="field-label" for="ticket-environment">{{ isFeature(product) ? '使用场景与现有做法' : '发生环境与复现经过' }}</label
-                ><textarea id="ticket-environment" v-model.trim="context.environment" rows="3" />
-              </div>
-              <div>
-                <label class="field-label" for="ticket-impact">实际影响</label
-                ><textarea id="ticket-impact" v-model.trim="context.impact" rows="3" />
-              </div>
-              <div>
-                <label class="field-label" for="ticket-expectation">期望结果</label
-                ><textarea id="ticket-expectation" v-model.trim="context.expectation" rows="3" />
-              </div>
-            </div>
-          </details>
-          <section class="classify panel" aria-labelledby="properties-heading">
-            <h2 id="properties-heading">分类与处理</h2>
-            <div class="attribute-grid">
-              <div>
-                <label class="field-label" for="ticket-urgency">紧急程度</label>
-                <select class="feedback-select" id="ticket-urgency" v-model="urgency">
-                  <option v-for="(label, key) in urgencyNames" :key="key" :value="key">
-                    {{ label }}
-                  </option>
-                </select>
-              </div>
-              <div>
-                <label class="field-label" for="ticket-priority">处理优先级</label>
-                <select class="feedback-select" id="ticket-priority" v-model="priority">
-                  <option v-for="p in ['高', '中', '低']" :key="p">{{ p }}</option>
-                </select>
-              </div>
-              <div>
-                <label class="field-label" for="ticket-tags">分类标签</label>
-                <el-select
-                  class="feedback-multiselect"
-                  popper-class="feedback-popup"
-                  size="default"
-                  id="ticket-tags"
-                  v-model="tags"
-                  multiple
-                  filterable
-                  clearable
-                  aria-label="分类标签"
-                  placeholder="选择已有标签（可选）"
+            <section class="classify panel" aria-label="产品与反馈类型">
+              <h2>产品与反馈类型</h2>
+              <ProductFields v-model="product" />
+            </section>
+
+            <section class="capture panel" aria-label="反馈内容与附件">
+              <div class="writing">
+                <div class="section-head"><h2>反馈内容</h2></div>
+                <label class="field-label" for="ticket-title">反馈标题 <small>必填</small></label>
+                <input
+                  id="ticket-title"
+                  ref="titleInput"
+                  v-model="title"
+                  maxlength="100"
+                  required
+                  placeholder="例如：设备升级后无法配对，或希望支持批量配置"
+                />
+                <label class="field-label" for="ticket-body">原始反馈</label>
+                <textarea
+                  id="ticket-body"
+                  ref="bodyInput"
+                  v-model="body"
+                  rows="6"
+                  :placeholder="isFeature(product) ? '谁在什么场景下想完成什么？目前如何操作？' : '记录用户原话、操作步骤、实际现象或报错信息…'"
+                  aria-describedby="content-hint"
+                  :aria-invalid="missingContent"
+                />
+                <p
+                  id="content-hint"
+                  :role="missingContent ? 'alert' : undefined"
+                  :class="{ invalid: missingContent }"
                 >
-                  <el-option
-                    v-for="tag in session.tagOptions"
-                    :key="tag.key"
-                    :label="tag.name"
-                    :value="tag.name"
-                  />
-                </el-select>
+                  正文或附件，至少提供一项。
+                </p>
               </div>
-            </div>
-          </section>
+              <section class="evidence" aria-labelledby="files-heading">
+                <div class="section-head">
+                  <h2 id="files-heading">
+                    <el-icon><Paperclip /></el-icon>附件材料
+                  </h2>
+                  <span v-if="files.length">{{ files.length }} 份</span>
+                </div>
+                <FilePicker v-model="files">
+                  <template #prompt>
+                    <div class="upload-symbol">
+                      <el-icon><UploadFilled /></el-icon>
+                    </div>
+                    <strong>将文件拖到此处</strong>
+                    <span class="upload-hint">可同时添加截图、设备照片、日志或录屏</span>
+                  </template>
+                </FilePicker>
+              </section>
+            </section>
+
+            <details class="supplement panel">
+              <summary>{{ isFeature(product) ? '补充使用场景、影响与期望结果' : '补充发生环境、影响与期望结果' }}</summary>
+              <div class="context-grid">
+                <div>
+                  <label class="field-label" for="ticket-environment">{{ isFeature(product) ? '使用场景与现有做法' : '发生环境与复现经过' }}</label
+                  ><textarea id="ticket-environment" v-model.trim="context.environment" rows="3" />
+                </div>
+                <div>
+                  <label class="field-label" for="ticket-impact">实际影响</label
+                  ><textarea id="ticket-impact" v-model.trim="context.impact" rows="3" />
+                </div>
+                <div>
+                  <label class="field-label" for="ticket-expectation">期望结果</label
+                  ><textarea id="ticket-expectation" v-model.trim="context.expectation" rows="3" />
+                </div>
+              </div>
+            </details>
+            <section class="classify panel" aria-labelledby="properties-heading">
+              <h2 id="properties-heading">分类与处理</h2>
+              <div class="attribute-grid">
+                <div>
+                  <label class="field-label" for="ticket-urgency">紧急程度</label>
+                  <select class="feedback-select" id="ticket-urgency" v-model="urgency">
+                    <option v-for="(label, key) in urgencyNames" :key="key" :value="key">
+                      {{ label }}
+                    </option>
+                  </select>
+                </div>
+                <div>
+                  <label class="field-label" for="ticket-priority">处理优先级</label>
+                  <select class="feedback-select" id="ticket-priority" v-model="priority">
+                    <option v-for="p in ['高', '中', '低']" :key="p">{{ p }}</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="field-label" for="ticket-tags">分类标签</label>
+                  <el-select
+                    class="feedback-multiselect"
+                    popper-class="feedback-popup"
+                    size="default"
+                    id="ticket-tags"
+                    v-model="tags"
+                    multiple
+                    filterable
+                    clearable
+                    aria-label="分类标签"
+                    placeholder="选择已有标签（可选）"
+                  >
+                    <el-option
+                      v-for="tag in session.tagOptions"
+                      :key="tag.key"
+                      :label="tag.name"
+                      :value="tag.name"
+                    />
+                  </el-select>
+                </div>
+              </div>
+            </section>
+          </div>
         </div>
       </div>
       <footer class="submit-bar">
@@ -170,9 +174,9 @@
               type="primary"
               native-type="submit"
               :loading="submitting"
-              :disabled="!selectedChannel" required
+              :disabled="!selectedChannel"
               >
-                <option v-if="selectedChannel && !selectedChannel.owner" value="" disabled>请选择原渠道跟进人</option>创建工单<el-icon class="submit-arrow"><ArrowRight /></el-icon
+                创建工单<el-icon class="submit-arrow"><ArrowRight /></el-icon
             ></el-button>
           </div>
         </div>
@@ -203,6 +207,7 @@ import { blankProduct, isFeature } from './prototype'
 import ProductFields from './ProductFields.vue'
 const product = ref(blankProduct())
 import FilePicker from './FilePicker.vue'
+import BaseImport from './BaseImport.vue'
 
 const route = useRoute(),
   router = useRouter(),
@@ -349,17 +354,17 @@ async function submit() {
   box-sizing: border-box;
   max-width: 1512px;
   margin-inline: auto;
-  padding-inline: clamp(18px, 3cqw, 50px);
+  padding-inline: var(--page-gutter);
 }
 .workspace {
-  padding-block: 22px 24px;
+  padding-block: 12px 13px;
 }
 .page-header {
-  margin-bottom: 17px;
+  margin-bottom: 6px;
 }
 .back {
   display: inline-flex;
-  gap: 6px;
+  gap: 3px;
   align-items: center;
   font: inherit;
   font-size: 12px;
@@ -378,17 +383,17 @@ p {
   margin: 0;
 }
 h1 {
-  font-size: clamp(25px, 2.7cqw, 34px);
+  font-size: var(--workspace-title);
   line-height: 1.3;
-  margin-top: 6px;
+  margin-top: 3px;
   letter-spacing: 0.025em;
 }
 h2 {
-  font-size: 16px;
+  font-size: var(--workspace-section);
   font-weight: 650;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 4px;
 }
 .intake-strip,
 .panel {
@@ -401,9 +406,9 @@ h2 {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 13px 20px;
-  margin-bottom: 14px;
+  gap: 8px;
+  padding: 7px 15px;
+  margin-bottom: 8px;
 }
 .channels,
 .choices,
@@ -417,22 +422,22 @@ h2 {
 }
 .channels,
 .follow-up {
-  gap: 12px;
+  gap: 6px;
 }
 .channels > strong,
 .follow-up {
   font-size: 13px;
 }
 .choices {
-  gap: 6px;
+  gap: 3px;
   flex-wrap: wrap;
 }
 .choice {
   position: relative;
   border: 1px solid var(--el-border-color-light);
   border-radius: 6px;
-  gap: 6px;
-  padding: 7px 11px;
+  gap: 3px;
+  padding: 4px 8px;
   cursor: pointer;
   font-size: 13px;
   color: var(--el-text-color-regular);
@@ -481,7 +486,7 @@ h2 {
 .writing,
 .evidence,
 .classify {
-  padding: 20px 24px;
+  padding: 11px 18px;
   min-width: 0;
 }
 .evidence {
@@ -491,7 +496,7 @@ h2 {
 }
 .section-head {
   justify-content: space-between;
-  margin-bottom: 14px;
+  margin-bottom: 8px;
 }
 .section-head > span,
 .field-label small,
@@ -501,7 +506,7 @@ h2 {
 }
 .field-label {
   display: block;
-  margin: 12px 0 6px;
+  margin: 6px 0 3px;
   font-size: 13px;
   font-weight: 550;
 }
@@ -524,12 +529,12 @@ textarea {
   background: var(--el-bg-color);
   font: inherit;
   font-size: 14px;
-  padding: 9px 11px;
+  padding: 5px 8px;
 }
 textarea {
   display: block;
   resize: vertical;
-  line-height: 1.65;
+  line-height: var(--workspace-leading);
 }
 input:focus-visible,
 textarea:focus-visible,
@@ -542,7 +547,7 @@ textarea::placeholder {
   color: var(--el-text-color-placeholder);
 }
 #content-hint {
-  margin-top: 5px;
+  margin-top: 3px;
   color: var(--el-text-color-secondary);
 }
 #content-hint.invalid {
@@ -553,15 +558,15 @@ textarea::placeholder {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: 156px;
-  padding: 16px;
+  gap: 4px;
+  min-height: 96px;
+  padding: 9px;
   border-radius: 8px;
   background: var(--el-bg-color);
 }
 .evidence :deep(.choose) {
-  margin-top: 4px;
-  padding: 5px 12px;
+  margin-top: 2px;
+  padding: 3px 9px;
   border: 1px solid var(--el-border-color);
   border-radius: 5px;
 }
@@ -569,16 +574,16 @@ textarea::placeholder {
   color: var(--el-color-primary);
   background: var(--el-color-primary-light-9);
   border-radius: 9px;
-  padding: 8px;
+  padding: 4px;
   display: flex;
   font-size: 23px;
 }
 .supplement,
 .classify {
-  margin-top: 12px;
+  margin-top: 6px;
 }
 .supplement {
-  padding: 13px 24px;
+  padding: 7px 18px;
 }
 summary {
   cursor: pointer;
@@ -589,14 +594,14 @@ summary {
 .context-grid,
 .attribute-grid {
   display: grid;
-  gap: 18px;
+  gap: 10px;
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .attribute-grid {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr);
 }
 .classify :deep(.el-select__wrapper) {
-  min-height: 38px;
+  min-height: 28px;
 }
 .classify :deep(.el-select__placeholder) {
   pointer-events: none;
@@ -607,14 +612,14 @@ summary {
 }
 .footer-inner {
   justify-content: space-between;
-  gap: 14px;
-  padding-block: 12px;
+  gap: 8px;
+  padding-block: 7px;
 }
 .submission-info {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 13px;
+  gap: 2px 10px;
   font-size: 13px;
 }
 .submission-info span {
@@ -624,7 +629,7 @@ summary {
   flex-shrink: 0;
 }
 .actions :deep(.el-button) {
-  height: 36px;
+  height: 30px;
   padding-inline: 15px;
 }
 .submit-arrow {
@@ -634,12 +639,12 @@ summary {
   .channels {
     align-items: flex-start;
     flex-direction: column;
-    gap: 6px;
+    gap: 3px;
   }
   .writing,
   .evidence,
   .classify {
-    padding: 16px;
+    padding: 9px;
   }
   .capture {
     grid-template-columns: minmax(0, 1.5fr) minmax(210px, 1fr);
@@ -658,14 +663,14 @@ summary {
   .intake-strip {
     align-items: flex-start;
     flex-direction: column;
-    padding: 12px 16px;
+    padding: 7px 12px;
   }
   .follow-up {
     border: 0;
     padding: 0;
   }
   .choice {
-    padding: 6px 8px;
+    padding: 3px 6px;
   }
   .evidence {
     border-left: 0;
@@ -673,7 +678,7 @@ summary {
     border-radius: 0 0 10px 10px;
   }
   .evidence :deep(.drop) {
-    min-height: 110px;
+    min-height: 88px;
   }
   .submission-info {
     flex-direction: column;
@@ -698,9 +703,12 @@ summary {
   border-radius: var(--panel-radius);
   box-shadow: var(--surface-shadow);
 }
+.page-header { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
+.page-header .section-head { flex: 1 1 auto; margin: 0; }
 .page-header h1 {
+  margin: 0;
   font-weight: 650;
-  font-size: clamp(23px, 2.2vw, 30px);
+  font-size: var(--workspace-title);
 }
 .classify .field-label,
 .capture .field-label {
@@ -709,4 +717,13 @@ summary {
 .submit-bar {
   box-shadow: 0 -3px 14px var(--shadow-color);
 }
+
+.intake-document { border: 1px solid var(--el-border-color-light); border-radius: var(--panel-radius); background: var(--el-bg-color); box-shadow: var(--surface-shadow); }
+.create-page .intake-document > .panel, .create-page .intake-document > .intake-strip {
+  margin: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent;
+}
+.create-page .intake-document > * + * { border-top: 1px solid var(--el-border-color-light); }
+.create-page .intake-document > .intake-strip { background: var(--el-fill-color-lighter); border-radius: var(--panel-radius) var(--panel-radius) 0 0; }
+.intake-document .evidence { border-radius: 0; }
+.intake-document .evidence :deep(.drop) { background: var(--el-bg-color); border-color: var(--el-border-color); }
 </style>

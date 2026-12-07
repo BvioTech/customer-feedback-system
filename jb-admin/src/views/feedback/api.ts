@@ -25,9 +25,9 @@ export async function feedbackJson<T>(path: string, init?: RequestInit): Promise
     throw new FeedbackError(envelope.message || '反馈请求失败', envelope.code || res.status)
   return envelope.data
 }
-export async function readMaterial(file: MaterialFile): Promise<File> {
+export async function readMaterial(file: MaterialFile, signal?: AbortSignal): Promise<File> {
   if (file instanceof File) return file
-  const res = await fetchFeedback('files/' + encodeURIComponent(file.id))
+  const res = await fetchFeedback('files/' + encodeURIComponent(file.id), { signal })
   if (!res.ok || res.headers.get('Content-Type')?.includes('application/json'))
     throw new Error('附件读取失败，请重新登录或重试')
   return new File([await res.blob()], file.name, { type: file.type })

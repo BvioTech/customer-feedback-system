@@ -53,8 +53,8 @@ async function save() {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 12px;
-  margin: 8px 0;
+  gap: 3px 9px;
+  margin: 4px 0;
   font-size: 13px;
 }
 .ticket-product ul {
@@ -63,7 +63,7 @@ async function save() {
   margin: 0;
   list-style: none;
   display: grid;
-  gap: 4px;
+  gap: 2px;
   overflow-wrap: anywhere;
 }
 .ticket-product strong {
@@ -72,7 +72,7 @@ async function save() {
 .buttons {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
-  margin-top: 20px;
+  gap: 4px;
+  margin-top: 11px;
 }
 </style>

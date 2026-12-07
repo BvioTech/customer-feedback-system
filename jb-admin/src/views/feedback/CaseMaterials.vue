@@ -1,54 +1,51 @@
 <template>
-  <section aria-label="反馈正文与附件" class="materials">
-    <header>
-      <h3>反馈正文</h3>
-      <small>{{ ticket.source }} · {{ ticket.id }}</small>
+  <section :aria-labelledby="titleId" class="materials" ref="materials">
+    <header class="materials-head">
+      <div class="title-line">
+        <el-icon aria-hidden="true"><Paperclip /></el-icon>
+        <h2 :id="titleId">材料与附件</h2>
+        <span class="count">{{ fileCount(ticket) }} 份附件</span>
+      </div>
+      <div class="material-actions">
+        <el-input v-if="batches.length" v-model="query"
+          :prefix-icon="Search" clearable size="small" aria-label="检索材料" placeholder="搜索材料" />
+        <el-button v-if="!readOnly && ticket.awaitingInfo && canRespond" size="small" @click="$emit('respond')">提交补充材料</el-button>
+        <el-button v-else-if="!readOnly && !ticket.awaitingInfo" size="small" @click="start">补充材料</el-button>
+      </div>
     </header>
-    <p v-if="ticket.quote" class="body">{{ ticket.quote }}</p>
-    <p v-else class="muted">原始反馈见下方收件附件。</p>
-    <div v-for="field in fields" :key="field.key" class="field">
-      <strong>{{ field.label }}</strong>
-      <p>{{ ticket.context?.[field.key] }}</p>
-    </div>
-    <header>
-      <h3>
-        材料记录 <small>{{ batches.length }} 次提交 · {{ fileCount(ticket) }} 份附件</small>
-      </h3>
-      <el-button v-if="ticket.awaitingInfo" size="small" @click="$emit('respond')"
-        >登记补充结果</el-button
-      >
-      <el-button v-else size="small" @click="start">补充材料</el-button>
-    </header>
-    <el-input
-      v-if="batches.length"
-      v-model="query"
-      clearable
-      aria-label="检索材料"
-      placeholder="搜索文件名、说明或提交人"
-    />
-    <p v-if="!matches.length" class="muted">
-      {{ query ? '没有匹配的材料' : '暂无补充说明或附件' }}
-    </p>
-    <article
-      v-for="batch in matches"
-      :key="batch.id"
-      :id="'batch-' + batch.id"
-      :class="{ focused: focusId === batch.id }"
-    >
-      <header>
-        <strong>{{ batch.action }}</strong
-        ><time>{{ batch.at }}</time>
+    <p v-if="!matches.length" class="empty-materials">{{ query ? '没有匹配的材料' : '暂无附件或材料说明' }}</p>
+    <article v-for="batch in matches" :key="batch.id" :id="'batch-' + batch.id"
+      class="batch" tabindex="-1" :class="{ focused: focusedBatch === batch.id }">
+      <header class="batch-head">
+        <strong>{{ batch.action }}</strong>
+        <time>{{ batch.at }}</time>
       </header>
-      <small>{{ tierNames[batch.tier] }} · {{ batch.stage }} · {{ batch.actor }}</small>
+      <p class="byline">{{ tierNames[batch.tier] }} · {{ batch.stage }} · {{ batch.actor }}</p>
       <p v-if="batch.description" class="body">{{ batch.description }}</p>
-      <ul>
-        <li v-for="(file, i) in batch.files" :key="i">
-          <div>
-            <b>{{ file.name }}</b
-            ><small>{{ fileSize(file.size) }}</small>
+      <ul v-for="group in fileGroups(batch.files)" :key="group.kind"
+        class="files" :class="group.kind" :aria-label="group.kind === 'gallery' ? '图片附件' : '文件附件'">
+        <li v-for="item in group.items" :key="item.key" :aria-label="item.file.name"
+          :class="group.kind === 'gallery' ? 'picture' : 'document'">
+          <ImageAttachment v-if="group.kind === 'gallery'" :file="item.file" />
+          <span v-else class="file-icon" aria-hidden="true">
+            <span v-if="item.extension && item.extension.length <= 5">{{ item.extension.slice(1).toUpperCase() }}</span>
+            <el-icon v-else><Document /></el-icon>
+          </span>
+          <div class="file-caption">
+            <span class="filename" :title="item.file.name">
+              <span class="file-stem">{{ item.stem }}</span><span class="extension">{{ item.extension }}</span>
+            </span>
+            <small class="filesize">{{ fileSize(item.file.size) }}</small>
           </div>
-          <button v-if="previewType(file)" type="button" @click="openPreview(file)">预览</button>
-          <button type="button" @click="download(file)">下载</button>
+          <div class="file-actions">
+            <button v-if="group.kind === 'documents' && previewType(item.file)" type="button"
+              aria-label="预览" :title="'预览 ' + item.file.name" @click="openPreview(item.file)">
+              <el-icon aria-hidden="true"><View /></el-icon>
+            </button>
+            <button type="button" aria-label="下载" :title="'下载 ' + item.file.name" @click="download(item.file)">
+              <el-icon aria-hidden="true"><Download /></el-icon>
+            </button>
+          </div>
         </li>
       </ul>
     </article>
@@ -70,10 +67,11 @@
         </div>
       </form>
     </el-dialog>
-    <el-dialog v-model="previewing" :title="preview?.name" width="min(800px,94vw)" destroy-on-close>
+    <el-dialog v-model="previewing" :title="preview?.name" class="attachment-preview file-preview"
+      width="min(800px, 94vw)" align-center append-to-body destroy-on-close>
       <template v-if="preview"
-        ><img v-if="kind === 'image'" :src="url" :alt="preview.name" /><video
-          v-else-if="kind === 'video'"
+        ><video
+          v-if="kind === 'video'"
           :src="url"
           controls
         ></video
@@ -87,23 +85,23 @@
   </section>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, watch, onBeforeUnmount } from 'vue'
-import { isFeature, tierNames, type Ticket } from './prototype'
-import { fileCount, fileSize, type FeedbackContext } from './materials'
+import { computed, nextTick, ref, shallowRef, useId, watch, onBeforeUnmount } from 'vue'
+import { Document, Download, Paperclip, Search, View } from '@element-plus/icons-vue'
+import { tierNames, type Ticket } from './prototype'
+import { fileCount, fileSize, isImageAttachment } from './materials'
+import ImageAttachment from './ImageAttachment.vue'
 import { useFeedbackSession } from './session'
 import { readMaterial } from './api'
 import type { MaterialFile } from './materials'
 import { ElMessage } from 'element-plus'
 import FilePicker from './FilePicker.vue'
 defineEmits<{ respond: [] }>()
-const props = defineProps<{ ticket: Ticket; focusId?: string }>()
+const props = defineProps<{ ticket: Ticket; readOnly?: boolean }>()
+const titleId = useId()
 const session = useFeedbackSession()
-const fieldLabels = computed<{ key: keyof FeedbackContext; label: string }[]>(() => [
-  { key: 'environment', label: isFeature(props.ticket.product) ? '使用场景与现有做法' : '发生环境与复现经过' },
-  { key: 'impact', label: '实际影响' },
-  { key: 'expectation', label: '期望结果' }
-])
-const fields = computed(() => fieldLabels.value.filter((f) => props.ticket.context?.[f.key]))
+const canRespond = computed(() => session.actionsFor(props.ticket).some(action => action.label === '登记补充结果'))
+const materials = ref<HTMLElement>()
+const focusedBatch = ref('')
 const batches = computed(() => (props.ticket.materials || []).slice().reverse())
 const query = ref(''),
   adding = ref(false),
@@ -118,17 +116,30 @@ const matches = computed(() => {
     return files.length ? [{ ...b, files }] : []
   })
 })
-watch(
-  () => props.focusId,
-  async (id) => {
-    if (id) {
-      query.value = ''
-      await nextTick()
-      document.getElementById('batch-' + id)?.scrollIntoView({ block: 'center' })
+function fileGroups(files: MaterialFile[]) {
+  const items = files.map((file, index) => {
+    const dot = file.name.lastIndexOf('.')
+    const extension = dot > 0 && dot < file.name.length - 1 ? file.name.slice(dot) : ''
+    return {
+      file, key: 'id' in file ? file.id : index,
+      stem: extension ? file.name.slice(0, dot) : file.name,
+      extension, image: isImageAttachment(file)
     }
-  },
-  { immediate: true }
-)
+  })
+  return [
+    { kind: 'gallery', items: items.filter(item => item.image) },
+    { kind: 'documents', items: items.filter(item => !item.image) }
+  ].filter(group => group.items.length)
+}
+async function focusBatch(id: string) {
+  query.value = ''
+  focusedBatch.value = id
+  await nextTick()
+  const batch = materials.value?.querySelector<HTMLElement>('#' + CSS.escape('batch-' + id))
+  batch?.scrollIntoView({ block: 'center' })
+  batch?.focus({ preventScroll: true })
+}
+defineExpose({ focusBatch })
 function start() {
   files.value = []
   description.value = ''
@@ -149,8 +160,6 @@ async function save() {
   description.value = ''
 }
 function previewType(f: MaterialFile) {
-  if (['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif'].includes(f.type))
-    return 'image'
   if (f.type.startsWith('audio/')) return 'audio'
   if (f.type.startsWith('video/')) return 'video'
   if (f.type.startsWith('text/') || /\.(txt|csv|log|json|md)$/i.test(f.name)) return 'text'
@@ -213,85 +222,135 @@ async function download(source: MaterialFile) {
 }
 </script>
 <style scoped>
-.materials {
-  min-width: 0;
+.materials { container-type: inline-size; min-width: 0; }
+.materials-head, .title-line, .batch-head, .file-actions, .controls {
+  display: flex; align-items: center; flex-wrap: wrap;
 }
-.materials header,
-.controls {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
+.materials-head { justify-content: space-between; gap: 6px; }
+.title-line { gap: 7px; }
+.title-line .el-icon { color: var(--el-color-primary); width: 26px; height: 26px; font-size: 15px; border-radius: 9px; background: var(--el-color-primary-light-9); }
+.title-line h2 { margin: 0; font-size: var(--workspace-section); font-weight: 650; }
+.count, .byline, .filesize, time, .empty-materials {
+  color: var(--el-text-color-secondary); font-size: 12px;
 }
-.materials h3 {
-  font-size: 16px;
-  margin: 14px 0 8px;
-}
-.materials small,
-time,
-.muted {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-.body,
-.field p,
-pre {
-  white-space: pre-wrap;
-  line-height: 1.7;
-  overflow-wrap: anywhere;
-}
-.body,
-.field p {
-  margin: 5px 0 12px;
-}
-.field strong {
-  font-size: 13px;
-}
-.materials article {
-  margin: 12px 0;
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 6px;
-  padding: 12px;
-}
-.materials article.focused {
-  border-color: var(--el-color-primary);
-}
-article header {
-  margin-bottom: 5px;
-}
-.materials ul {
+.count { border-radius: 999px; background: var(--el-fill-color-light); padding: 2px 8px; }
+.material-actions { display: flex; align-items: center; gap: 6px; }
+.material-actions .el-input { width: clamp(94px, 18cqw, 132px); }
+.material-actions :deep(.el-input__wrapper) { min-height: 27px; border-radius: var(--control-radius); background: var(--el-fill-color-lighter); }
+.empty-materials { margin: 6px 0 0; }
+.batch { border-top: 1px solid var(--el-border-color-lighter); margin-top: 8px; padding-top: 7px; scroll-margin-block: 30px; }
+.batch.focused { outline: 1px solid var(--el-color-primary); outline-offset: 3px; border-radius: 3px; }
+.batch-head { justify-content: space-between; gap: 3px 8px; }
+.batch-head strong { font-size: 13px; font-weight: 600; }
+time, .filesize { font-variant-numeric: tabular-nums; }
+.byline { margin: 1px 0 0; overflow-wrap: anywhere; }
+.body, pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.body { margin: 4px 0 0; color: var(--el-text-color-regular); }
+.files {
+  display: grid;
   list-style: none;
-  margin: 0;
   padding: 0;
+  margin: 8px 0 0;
 }
-.materials li {
-  display: flex;
-  align-items: center;
+.gallery {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 156px), 1fr));
   gap: 8px;
-  border-top: 1px solid var(--el-border-color-lighter);
-  padding: 8px 0;
 }
-.materials li div {
-  flex: 1;
+.picture, .documents {
   min-width: 0;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 12px;
+  overflow: hidden;
 }
-.materials li b {
-  font-size: 13px;
-  overflow-wrap: anywhere;
+.picture {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  align-content: start;
+  column-gap: 4px;
+  padding: 4px;
 }
-.materials li small {
-  margin-left: 8px;
-}
-.materials li button {
+.picture :deep(.image-attachment) { display: block; grid-column: 1 / -1; }
+.picture :deep(.image-thumb) {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  max-height: 155px;
   border: 0;
-  background: none;
-  color: var(--el-color-primary);
+  border-radius: 8px;
+  background: var(--el-fill-color-light);
+}
+.picture :deep(.image-thumb img) { min-height: 0; min-width: 0; }
+.picture :deep(.image-thumb:focus-visible) { outline-offset: -3px; }
+.file-caption { min-width: 0; }
+.picture .file-caption { padding: 5px 0 2px 4px; }
+.filename {
+  display: flex;
+  align-items: baseline;
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.4;
+  color: var(--el-text-color-primary);
+}
+.file-stem, .extension { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.extension { flex: none; max-width: 45%; }
+.filesize { display: block; font-size: 11px; line-height: 1.4; }
+.file-actions { gap: 2px; flex-wrap: nowrap; }
+.file-actions button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--el-text-color-secondary);
   cursor: pointer;
+  font-size: 15px;
+}
+.file-actions button:hover, .file-actions button:focus-visible {
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+}
+.document {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px;
+}
+.document + .document { border-top: 1px solid var(--el-border-color-lighter); }
+.file-icon {
+  display: grid;
+  place-items: center;
+  min-width: 34px;
+  height: 32px;
+  padding-inline: 4px;
+  border-radius: 8px;
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-regular);
+  font-size: 10px;
+  font-weight: 650;
+}
+.gallery:has(> :only-child) { grid-template-columns: min(100%, 250px); }
+@container (min-width: 560px) {
+  .gallery:has(> :nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 240px)); }
+}
+@container (min-width: 250px) and (max-width: 390px) {
+  .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .material-actions .el-input { width: 90px; }
+}
+@media (pointer: coarse) {
+  .file-actions button { width: 36px; height: 36px; }
 }
 form label {
   display: grid;
-  gap: 6px;
+  gap: 3px;
 }
 textarea {
   font: inherit;
@@ -299,25 +358,26 @@ textarea {
   background: var(--el-bg-color);
   border: 1px solid var(--el-border-color);
   border-radius: 5px;
-  padding: 8px;
+  padding: 4px;
   resize: vertical;
 }
 .controls {
   justify-content: flex-end;
-  margin-top: 12px;
+  margin-top: 6px;
 }
-img,
 video,
 audio {
   display: block;
   max-width: 100%;
   max-height: 65vh;
-  margin: auto auto 12px;
+  margin: auto auto 6px;
 }
 pre {
   max-height: 60vh;
   overflow: auto;
   background: var(--el-fill-color-light);
-  padding: 12px;
+  padding: 7px;
 }
+
+.batch-head time { font-size: 11px; }
 </style>

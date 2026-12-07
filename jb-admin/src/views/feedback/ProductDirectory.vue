@@ -96,7 +96,7 @@ async function save() {
 }
 header,
 article {
-  padding: 16px 22px;
+  padding: 9px 16px;
 }
 h2,
 p,
@@ -104,7 +104,7 @@ dl {
   margin: 0;
 }
 h2 {
-  font-size: 18px;
+  font-size: var(--workspace-section);
 }
 p,
 dt,
@@ -113,7 +113,7 @@ code {
   color: var(--el-text-color-secondary);
 }
 header p {
-  margin-top: 6px;
+  margin-top: 3px;
 }
 article {
   border-top: 1px solid var(--el-border-color-lighter);
@@ -123,7 +123,7 @@ footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 4px;
 }
 code {
   margin-left: 10px;
@@ -131,8 +131,8 @@ code {
 dl {
   display: grid;
   grid-template-columns: 78px 1fr;
-  gap: 6px;
-  margin-top: 8px;
+  gap: 3px;
+  margin-top: 4px;
   font-size: 13px;
 }
 dd {
@@ -142,17 +142,17 @@ dd {
 form,
 label {
   display: grid;
-  gap: 8px;
+  gap: 4px;
 }
 form {
-  gap: 14px;
+  gap: 8px;
 }
 textarea {
   font: inherit;
   color: inherit;
   background: var(--el-bg-color);
   border: 1px solid var(--el-border-color);
-  padding: 8px;
+  padding: 4px;
   border-radius: 5px;
 }
 footer {

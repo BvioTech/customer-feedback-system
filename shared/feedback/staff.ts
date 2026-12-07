@@ -21,6 +21,10 @@ export function members(team: string, job?: string, grade?: string) {
       (!grade || grade === "不限" || s.grade === grade),
   );
 }
+// Preserve the original analysis teams and include the configured business intake team.
+export function canGroupFeedback(name: string | undefined, intakeTeam: string) {
+  return staff.some(s => s.name === name && ['业务运营组', '技术支持组', intakeTeam].includes(s.team))
+}
 export function assignable(ticket: Ticket) {
   const target = ticket.target;
   return target

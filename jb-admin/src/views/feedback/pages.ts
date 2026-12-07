@@ -52,7 +52,7 @@ export const feedbackPages = [
     key: 'deliveries',
     title: '验收与回访',
     group: '反馈处理流程',
-    stage: '回传',
+    stage: '二级 → 一级',
     hint: '二级验收交付结果，再由一级回到原渠道回访结案'
   },
   {
@@ -67,7 +67,7 @@ export const feedbackPages = [
     title: '业务管理',
     group: '管理',
     stage: '',
-    hint: '维护三端版本与系统、渠道跟进人和分类标签'
+    hint: '管理三级流程、办理时效、三端版本和渠道跟进人'
   },
   {
     key: 'settings',

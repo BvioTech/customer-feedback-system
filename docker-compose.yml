@@ -26,6 +26,11 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?请在 .env 中设置初始管理员密码}
       ADMINS: ${ADMINS:-admin}
       FEEDBACK_STAFF_MAP: ${FEEDBACK_STAFF_MAP:-}
+      FEISHU_APP_ID: ${FEISHU_APP_ID:-}
+      FEISHU_APP_SECRET: ${FEISHU_APP_SECRET:-}
+      FEISHU_FEEDBACK_BASES: ${FEISHU_FEEDBACK_BASES:-}
+      FEISHU_TENANT_KEY: ${FEISHU_TENANT_KEY:-}
+      FEISHU_REDIRECT_URI: ${FEISHU_REDIRECT_URI:-}
       SINGLE_SESSION: ${SINGLE_SESSION:-false}
       # 需要 Redis 缓存时，把下面的 redis 服务一起打开
       # REDIS_URL: redis://redis:6379/0

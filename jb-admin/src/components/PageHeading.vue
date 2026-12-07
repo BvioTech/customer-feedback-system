@@ -4,7 +4,7 @@
       <span v-if="icon" class="page-symbol" aria-hidden="true"
         ><el-icon><component :is="icon" /></el-icon
       ></span>
-      <div>
+      <div class="heading-copy">
         <h1>{{ title }}</h1>
         <p v-if="description">{{ description }}</p>
       </div>
@@ -24,15 +24,15 @@ header.page-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 6px;
   flex-wrap: wrap;
-  margin-bottom: 20px;
+  margin-bottom: 6px;
 }
 .page-heading-main,
 .page-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 6px;
   min-width: 0;
 }
 .page-actions {
@@ -41,38 +41,44 @@ header.page-heading {
 .page-symbol {
   display: grid;
   place-items: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
   background: var(--el-color-primary-light-9);
   color: var(--el-color-primary);
-  font-size: 21px;
+  font-size: var(--workspace-section);
   flex: none;
 }
+.heading-copy { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 9px; }
 h1 {
   margin: 0;
-  font-size: clamp(22px, 2vw, 29px);
+  font-size: var(--workspace-title);
   line-height: 1.3;
-  letter-spacing: -0.035em;
+  letter-spacing: -.01em;
   font-weight: 650;
   color: var(--heading-color);
 }
 p {
   font-size: 13px;
-  line-height: 1.55;
-  margin: 4px 0 0;
+  line-height: var(--workspace-leading);
+  margin: 0;
   color: var(--el-text-color-secondary);
 }
 @media (max-width: 650px) {
   .page-symbol {
-    width: 34px;
-    height: 34px;
+    width: 24px;
+    height: 24px;
   }
   .page-heading-main {
-    gap: 8px;
+    gap: 4px;
   }
   header.page-heading {
-    margin-bottom: 14px;
+    margin-bottom: 8px;
   }
 }
+
+.page-symbol { width: 32px; height: 32px; border-radius: 10px; background: var(--el-color-primary-light-9); color: var(--primary-color); }
+.heading-copy { align-items: center; }
+.heading-copy p { padding-inline-start: 3px; }
+@media (max-width: 650px) { .heading-copy p { padding: 0; border: 0; } }
 </style>

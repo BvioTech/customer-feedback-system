@@ -1,19 +1,25 @@
+/* Shared reading rhythm for feedback pages and their portalled forms. */
+:where(.employee-home, .bench, .management, .create-page, .feedback-dialog, .login-panel) {
+  font-size: var(--workspace-text);
+  line-height: var(--workspace-leading);
+}
+
 /* Keep native labels, validation and form values for single-choice fields. */
 select.feedback-select {
   display: inline-flex;
   align-items: center;
-  gap: 14px;
-  min-height: 36px;
+  gap: 8px;
+  min-height: 28px;
   min-width: 0;
   max-width: 100%;
-  padding: 6px 12px;
+  padding: 3px 8px;
   border: 1px solid var(--el-border-color);
   border-radius: 8px;
   background-color: var(--el-bg-color);
   color: var(--el-text-color-primary);
   font: inherit;
   font-size: 13px;
-  line-height: 1.5;
+  line-height: var(--workspace-leading);
   cursor: pointer;
 }
 select.feedback-select:hover:not(:disabled) {
@@ -71,11 +77,11 @@ select.feedback-select:disabled {
     justify-content: space-between;
     align-items: center;
     gap: 12px;
-    min-height: 34px;
-    padding: 6px 10px;
+    min-height: 28px;
+    padding: 4px 8px;
     border-radius: 5px;
     font-size: 13px;
-    line-height: 1.5;
+    line-height: var(--workspace-leading);
     white-space: normal;
     overflow-wrap: anywhere;
     cursor: pointer;
@@ -105,7 +111,7 @@ select.feedback-select:disabled {
 .feedback-multiselect .el-select__wrapper,
 .bench .el-input__wrapper,
 .management .el-input__wrapper {
-  min-height: 36px;
+  min-height: 28px;
   border-radius: 8px;
 }
 .feedback-popup.el-popper {
@@ -120,12 +126,12 @@ select.feedback-select:disabled {
 }
 .feedback-popup .el-dropdown-menu__item,
 .feedback-popup .el-select-dropdown__item {
-  min-height: 34px;
+  min-height: 28px;
   height: auto;
   border-radius: 5px;
   font-size: 13px;
-  line-height: 1.5;
-  padding: 7px 12px;
+  line-height: var(--workspace-leading);
+  padding: 4px 9px;
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -147,38 +153,49 @@ select.feedback-select:disabled {
   overflow: auto;
   border: 1px solid var(--el-border-color-light);
   border-radius: 14px;
-  padding: 24px;
+  padding: 14px;
   box-shadow: var(--el-box-shadow-dark);
 }
 .feedback-dialog .el-dialog__header {
-  padding-bottom: 18px;
+  padding-bottom: 8px;
 }
 .feedback-dialog .el-dialog__title {
-  font-size: 18px;
+  font-size: var(--workspace-title);
   font-weight: 600;
 }
 .feedback-dialog .el-dialog__headerbtn {
   width: 44px;
   height: 44px;
 }
-.management .el-button,
-.bench .el-button {
-  border-radius: 7px;
+.workspace-layout .el-button,
+.ticket-peek .el-button,
+.feedback-dialog .el-button {
+  border-radius: var(--control-radius);
+}
+.workspace-layout .el-button:hover, .ticket-peek .el-button:hover {
+  box-shadow: none;
+}
+.workspace-layout .el-button--primary:not(.is-text, .is-link, .is-plain) {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 16%);
+}
+.workspace-layout :is(button, a, summary):focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: -2px;
 }
 .management .el-button:not(.is-text),
 .feedback-dialog .el-button:not(.is-text) {
-  min-height: 34px;
+  min-height: 28px;
   padding-inline: 14px;
 }
 
 @media (max-width: 650px) {
   .el-dialog.feedback-dialog {
-    padding: 18px;
+    padding: 12px;
     margin-top: 6dvh;
     max-height: 88dvh;
   }
   select.feedback-select {
-    min-height: 40px;
+    min-height: 34px;
   }
 }
 
@@ -189,3 +206,29 @@ tr.ticket-list-row:hover,
 tr.ticket-list-row:focus-within {
   background: var(--el-fill-color-lighter);
 }
+
+/* Attachment viewers are teleported outside the ticket or the queue drawer. */
+.el-dialog.attachment-preview {
+  max-width: min(1100px, 96vw);
+  max-height: 94dvh;
+  overflow: auto;
+  padding: 0;
+  border-radius: var(--panel-radius);
+  box-shadow: var(--el-box-shadow-dark);
+}
+.attachment-preview .el-dialog__header {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0;
+  padding: 7px 42px 7px 14px;
+}
+.attachment-preview .el-dialog__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 550 13px/1.5 var(--ui-font);
+}
+.attachment-preview .el-dialog__headerbtn { top: 0; width: 42px; height: 42px; }
+.image-lightbox { min-width: min(270px, 96vw); }
+.file-preview .el-dialog__body { padding: 0 14px 14px; }

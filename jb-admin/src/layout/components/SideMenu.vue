@@ -1,6 +1,10 @@
 <template>
-  <div class="side_menu">
-    <FeedbackNavigation v-if="currentPage.startsWith('/feedback/')" :items="sideMenu" :collapsed="collapse" />
+  <div class="side_menu" :class="{ 'workspace-rail': workspace }">
+    <RouterLink v-if="workspace" class="rail-brand" to="/index" aria-label="产品反馈工作台首页">
+      <span class="rail-mark"><el-icon><ChatLineSquare /></el-icon></span>
+      <strong v-if="!collapse">产品反馈工作台</strong>
+    </RouterLink>
+    <FeedbackNavigation v-if="workspace" :items="workspaceMenu" :collapsed="collapse" />
     <el-menu
       v-else
       :collapse="collapse"
@@ -74,9 +78,12 @@ import FeedbackNavigation from './FeedbackNavigation.vue'
 import {
   ArrowLeft,
   ArrowRight,
+  ChatLineSquare,
 } from '@element-plus/icons-vue'
 
+defineProps<{ workspace: boolean }>()
 const layoutStore = useLayoutStore()
+const workspaceMenu = computed(() => layoutStore.menu.find(item => item.module === 'feedback')?.child || [])
 const router = useRouter()
 const isDark = computed(() => layoutStore.isDark)
 
@@ -232,4 +239,12 @@ function onCollapse() {
     }
   }
 }
+
+.side_menu.workspace-rail { background: var(--rail-bg); color: var(--rail-text); border: 0; }
+.rail-brand { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 0 12px; color: var(--heading-color); white-space: nowrap; }
+.rail-mark { flex: none; display: grid; width: 30px; height: 30px; place-items: center; border-radius: 10px; color: white; background: linear-gradient(140deg, #8875e9, #5341b8); box-shadow: inset 0 1px 1px #ffffff55; }
+.rail-brand strong { color: inherit; font-size: 14px; font-weight: 650; letter-spacing: .02em; }
+.workspace-rail .footer { background: transparent; border-color: var(--rail-line); }
+.side_menu.workspace-rail .footer .collapse-btn { color: var(--rail-text); background: transparent; border-color: var(--rail-line); }
+.workspace-rail .collapse-btn:hover { background: var(--rail-hover); color: var(--rail-active); }
 </style>

@@ -32,7 +32,7 @@ const session = useFeedbackSession(),
 const rows = computed(() =>
   session.tickets
     .flatMap((ticket) => {
-      const events = ticket.logs.filter((e) => e.action === '登记发布')
+      const events = ticket.logs.filter((e) => e.release || e.action === '登记发布')
       return events.map((e, i) => {
         const release = e.release || (i === events.length - 1 ? ticket.release : undefined)
         return {
@@ -62,7 +62,7 @@ const filtered = computed(() =>
   border-inline-start: 3px solid var(--el-color-primary);
   border-radius: 8px;
   background: var(--el-bg-color);
-  padding: 10px 14px;
+  padding: 6px 10px;
 }
 .journal strong {
   font-weight: 650;
@@ -71,7 +71,7 @@ const filtered = computed(() =>
 </style>
 <style scoped>
 .journal {
-  padding: 16px 22px;
+  padding: 9px 16px;
   border-top: 1px solid var(--el-border-color-light);
 }
 .journal-head,
@@ -79,24 +79,24 @@ const filtered = computed(() =>
 .journal li div {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 .journal-head {
   justify-content: space-between;
 }
 .journal h3 {
-  font-size: 15px;
+  font-size: var(--workspace-section);
 }
 .journal ul {
   padding: 0;
-  margin: 8px 0 0;
+  margin: 4px 0 0;
   list-style: none;
   max-height: 270px;
   overflow: auto;
 }
 .journal li {
-  padding: 9px 0;
+  padding: 5px 0;
   border-top: 1px solid var(--el-border-color-lighter);
   font-size: 13px;
 }
@@ -114,7 +114,7 @@ const filtered = computed(() =>
   border-inline-start: 3px solid var(--el-color-primary);
   border-radius: 8px;
   background: var(--el-bg-color);
-  padding: 10px 14px;
+  padding: 6px 10px;
 }
 .journal strong {
   font-weight: 650;

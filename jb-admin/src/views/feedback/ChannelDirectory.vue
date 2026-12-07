@@ -164,13 +164,13 @@ async function save() {
 <style scoped src="./module.css"></style>
 <style scoped>
 .channel-form {
-  padding: 18px 24px;
+  padding: 10px 18px;
   display: grid;
-  gap: 15px;
+  gap: 8px;
 }
 .channel-form > label {
   display: grid;
-  gap: 5px;
+  gap: 3px;
 }
 .channel-form select {
   width: 100%;
@@ -180,7 +180,7 @@ async function save() {
   box-sizing: border-box;
   max-width: 440px;
   width: 100%;
-  padding: 8px;
+  padding: 4px;
   border: 1px solid var(--el-border-color);
   border-radius: 5px;
   color: inherit;
@@ -190,7 +190,7 @@ async function save() {
 .channel-form fieldset {
   border: 1px solid var(--el-border-color-light);
   border-radius: 6px;
-  padding: 14px 16px 16px;
+  padding: 8px 12px 9px;
   margin: 0;
   max-height: none;
   min-width: 0;
@@ -205,13 +205,13 @@ async function save() {
 }
 .channel-form fieldset .directory-search {
   max-width: 260px;
-  margin: 4px 0 12px;
+  margin: 2px 0 6px;
 }
 .channel-form .people label {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
+  gap: 5px;
+  padding: 5px 9px;
   border: 1px solid var(--el-border-color-light);
   border-radius: 8px;
   cursor: pointer;
@@ -234,20 +234,20 @@ async function save() {
 .channel-form .save-row {
   display: flex;
   justify-content: flex-end;
-  padding-top: 14px;
+  padding-top: 8px;
   border-top: 1px solid var(--el-border-color-light);
 }
 
 .people {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 8px;
+  gap: 4px;
 }
 .people label,
 .channel-form .enabled {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 3px;
 }
 .people small {
   margin: 0;

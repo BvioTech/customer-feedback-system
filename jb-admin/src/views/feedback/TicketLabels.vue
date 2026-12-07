@@ -141,26 +141,26 @@ async function saveUrgency() {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 3px;
 }
 .editor {
   display: grid;
-  gap: 10px;
+  gap: 5px;
 }
 .editor label {
   display: grid;
-  gap: 4px;
+  gap: 2px;
 }
 .editor form {
   display: grid;
-  gap: 8px;
+  gap: 4px;
   justify-items: start;
 }
 .editor form label {
   width: 100%;
 }
 .editor input {
-  padding: 8px;
+  padding: 4px;
   width: 100%;
   box-sizing: border-box;
   font: inherit;
@@ -170,8 +170,8 @@ async function saveUrgency() {
   border-radius: 5px;
 }
 .editor h3 {
-  font-size: 15px;
-  margin: 6px 0 0;
+  font-size: var(--workspace-section);
+  margin: 3px 0 0;
 }
 .editor ul {
   margin: 0;
@@ -182,7 +182,7 @@ async function saveUrgency() {
   align-items: center;
   justify-content: space-between;
   border-bottom: 1px solid var(--el-border-color-lighter);
-  padding: 6px 0;
+  padding: 3px 0;
 }
 .editor small {
   display: block;

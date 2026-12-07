@@ -1,8 +1,8 @@
 // 配置不需要token验证的接口路径
 const accepts = {
-  GET: [],
+  GET: ['/feishu/config'],
   // /register、/file 必须登录。register 只允许 admin，文件上传不能匿名。
-  POST: ['/login'],
+  POST: ['/login', '/feishu/session'],
   PUT: [],
   DELETE: [],
 };

@@ -1,9 +1,10 @@
+import { defaultWorkflow, type WorkflowPolicy } from '../../../../shared/feedback/workflow.ts'
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { FeedbackError, feedbackJson } from './api'
 import { defaultDirectory, type ProductDirectory, availableActions, type Ticket, type Urgency } from './prototype'
-import { operators, members } from './desk'
+import { operators, canGroupFeedback } from './desk'
 import type { DeskView } from './desk'
 
 export interface IntakeChannel {
@@ -16,6 +17,7 @@ export interface IntakeChannel {
 type Tag = { key: string; name: string; enabled: boolean }
 type Group = { id: string; title: string; ids: string[] }
 type Workspace = {
+  workflow?: WorkflowPolicy
   productDirectory: ProductDirectory
   revision: number
   tickets: Ticket[]
@@ -25,6 +27,7 @@ type Workspace = {
 }
 type Viewer = { username: string; staffName: string; admin: boolean }
 export const useFeedbackSession = defineStore('feedback', () => {
+  const workflow = ref(defaultWorkflow())
   const productDirectory = ref(defaultDirectory())
   const activeStaff = ref<string[]>([])
   const tickets = ref<Ticket[]>([]),
@@ -70,6 +73,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
     error.value = ''
     viewer.value = undefined
     activeStaff.value = []
+    workflow.value = defaultWorkflow()
     productDirectory.value = defaultDirectory()
     tickets.value = []
     groups.value = []
@@ -95,6 +99,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
     groups.value = state.groups
     channels.value = state.channels
     catalog.value = state.catalog
+    workflow.value = state.workflow || defaultWorkflow()
     productDirectory.value = state.productDirectory || defaultDirectory()
     revision = state.revision
   }
@@ -172,7 +177,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
   }
   function actionsFor(t: Ticket, person?: string) {
     const who = viewer.value?.admin ? person : viewer.value?.staffName
-    return availableActions(t, who).filter(
+    return availableActions(t, who, workflow.value).filter(
       (a) => !who || operators(t, a.label).some((s) => s.name === who)
     )
   }
@@ -188,14 +193,13 @@ export const useFeedbackSession = defineStore('feedback', () => {
   const canGroup = computed(
     () =>
       viewer.value?.admin ||
-      [...members('业务运营组'), ...members('技术支持组')].some(
-        (s) => s.name === viewer.value?.staffName
-      )
+      canGroupFeedback(viewer.value?.staffName, workflow.value.handoffs['一线初筛'].team)
   )
   function channelFor(t: Ticket) {
     return channels.value.find((c) => (t.channelId ? c.id === t.channelId : c.name === t.source))
   }
   return {
+    workflow,
     productDirectory,
     activeStaff,
     tickets,

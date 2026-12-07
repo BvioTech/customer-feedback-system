@@ -32,9 +32,10 @@ async function initialize(db, defaults) {
   const journal=db.collection('feedback_commits');
   await Promise.all([
     db.collection('feedback_ticket_views').createIndexes([{key:{stage:1,deadline:1}},{key:{owner:1,stage:1}}]),
-    journal.createIndexes([{key:{principal:1,requestId:1},unique:true},{key:{blobIds:1},sparse:true},{key:{'changes.id':1,_id:1}}])
+    journal.createIndexes([{key:{principal:1,requestId:1},unique:true},{key:{blobIds:1},sparse:true},{key:{'changes.id':1,_id:1}},
+      {key:{'settings.workflow.version':-1},name:'workflow_versions',unique:true,partialFilterExpression:{kind:'workflowPolicy'}}])
   ]);
   await journal.updateOne({_id:1},{$setOnInsert:{principal:'system',requestId:'initialize-workspace',kind:'initialize',
-    at:new Date(),settings:{productDirectory:defaults.productDirectory,channels:defaults.channels,catalog:defaults.catalog,groups:[]},changes:[],blobIds:[]}}, {upsert:true});
+    at:new Date(),settings:{workflow:defaults.workflow,productDirectory:defaults.productDirectory,channels:defaults.channels,catalog:defaults.catalog,groups:[]},changes:[],blobIds:[]}}, {upsert:true});
 }
 module.exports = {initialize};

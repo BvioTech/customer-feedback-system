@@ -1,3 +1,4 @@
+import { openTicketAction } from './feedback-action-bar.mjs'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 
@@ -56,10 +57,7 @@ export async function testStaffWorkflow({ browser, ui, api, accounts, title = '�
   }
   async function act(name, label, stage, note, fill) {
     await openAs(name, ticketUrl)
-    await page
-      .getByRole('article', { name: '反馈详情' })
-      .getByRole('button', { name: label, exact: true })
-      .click()
+    await openTicketAction(page, label)
     const form = page.getByRole('dialog')
     assert.deepEqual(
       await form
@@ -93,17 +91,27 @@ export async function testStaffWorkflow({ browser, ui, api, accounts, title = '�
     await result(reply, '林悦', '收件登记')
     await page.getByRole('heading', { name: title }).waitFor()
     ticketUrl = page.url()
+    assert.equal(await page.locator('.current-handler strong').innerText(), '林悦')
     await act('林悦', '请求补充', '一线初筛', '请查收对应订单号', (f) =>
       f.getByLabel('材料跟进人').selectOption('陈禾')
     )
+    assert.equal(await page.locator('.current-handler strong').innerText(), '陈禾 · 待补充材料')
     await act('陈禾', '登记补充结果', '一线初筛', '已核实退款单 R-101')
+    assert.equal(await page.locator('.current-handler strong').innerText(), '林悦')
     await act('林悦', '升级到业务组', '待接单', '业务需核实是否漏行', (f) =>
       f.getByLabel('接收人').selectOption('周扬')
     )
     assert.equal(ticket.target.member, '周扬')
     assert.equal(ticket.owner, '林悦')
 
-    await openAs('宋岚', ticketUrl)
+    await openAs('宋岚', ui + '/index')
+    await page.locator('.ticket-row').filter({hasText:title}).getByText('当前处置人 · 周扬 · 待接单').first().waitFor()
+    await page.goto(ui + '/feedback/workbench')
+    const handlerCell = page.getByRole('row').filter({hasText:title}).locator('[data-label="当前处置人"]')
+    assert.match(await handlerCell.innerText(), /周扬 · 待接单/)
+    assert.match(await handlerCell.innerText(), /当前负责：渠道组 · 林悦/)
+    await page.goto(ticketUrl)
+    assert.equal(await page.locator('.current-handler strong').innerText(), '周扬 · 待接单')
     const pendingSteps = page.getByRole('region', { name: '闭环进度' }).locator('.track li')
     assert.match(await pendingSteps.nth(0).innerText(), /当前负责人\s*林悦/)
     assert.match(await pendingSteps.nth(1).innerText(), /待接单\s*周扬/)
@@ -133,6 +141,7 @@ export async function testStaffWorkflow({ browser, ui, api, accounts, title = '�
     )
     await act('李辰', '接单', '专项核实', '已接收导出日志')
     await act('李辰', '提交评估', '待评估', '两个不同订单均可复现')
+    assert.equal(await page.locator('.current-handler strong').innerText(), '产品评估组 · 待分派')
     await act('何佳', '批准进入研发', '研发修改', '影响月结', (f) =>
       f.getByLabel('可验证的验收标准').fill('报表每行对应一笔退款')
     )
@@ -153,14 +162,14 @@ export async function testStaffWorkflow({ browser, ui, api, accounts, title = '�
     )
     await openAs('陈禾', ticketUrl)
     await page.getByText('关闭依据 · 版本修复').waitFor()
+    assert.equal(await page.locator('.current-handler strong').innerText(), '已结案，无待办')
     const steps = page.getByRole('region', { name: '闭环进度' }).locator('.track li')
     assert.deepEqual((await steps.locator('.handled').allTextContents()).map((s) => s.trim()), [
-      '经手人 林悦、陈禾', '经手人 周扬、李辰、何佳', '经手人 吴桐、罗敏、孙昕',
-      '经手人 何佳、李辰、周扬', '经手人 林悦'
+      '经手人 林悦、陈禾', '经手人 周扬、李辰、何佳', '经手人 吴桐、罗敏、孙昕'
     ])
-    await page.getByRole('button', { name: '流转历史', exact: true }).click()
-    assert.equal(await page.locator('.timeline li').count(), expected.length)
-    await page.getByRole('button', { name: '反馈与材料', exact: true }).click()
+    await page.getByRole('button', { name: '流转历史', exact: true, expanded: true }).waitFor()
+    assert.equal(await page.locator('#record-流转历史 .timeline li').count(), expected.length)
+    await page.getByRole('region', { name: '材料与附件', exact: true }).waitFor()
     await page.getByRole('button', { name: '预览', exact: true }).click()
     await page.getByText('退款单 R-101', { exact: true }).waitFor()
     console.log(

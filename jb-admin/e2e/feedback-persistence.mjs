@@ -53,6 +53,8 @@ async function stop(child) {
 }
 const env = {
   NODE_ENV: 'development',
+  FEISHU_APP_ID: '',
+  FEISHU_FEEDBACK_BASES: 'https://test.feishu.cn/base/sample',
   PORT: String(apiPort),
   MONGO_URL: mongo.href,
   REDIS_URL: '',
@@ -282,21 +284,63 @@ try {
   await environment('mobile').getByLabel('系统及版本').fill('Android 15')
   await page
     .getByLabel('选择附件')
-    .setInputFiles({
+    .setInputFiles([{
       name: '反馈.txt',
       mimeType: 'text/plain',
       buffer: Buffer.from('独立测试材料')
-    })
+    }, {
+      name: '截图.png', mimeType: 'application/octet-stream',
+      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/9ZkAAAAASUVORK5CYII=', 'base64')
+    }])
   await page.getByRole('button', { name: '创建工单' }).click()
   await page.getByRole('heading', { name: '附件持久化验证' }).waitFor()
   const ticketUrl = page.url()
+  const originalViewport = page.viewportSize()
+  await page.setViewportSize({width: 1280, height: 720})
+  for (const selector of ['.current-handler', '.problem .excerpt', '.materials .picture', '.journey .track', '.history-list .timeline li:first-child', '.ticket-bar .el-button--primary']) {
+    const box = await page.locator(selector).first().boundingBox()
+    assert.ok(box && box.y >= 0 && box.y + box.height <= 720, selector + ' should fit in the opening view: ' + JSON.stringify(box))
+  }
+  assert.equal(await page.locator('.history-list .recent').count(), 0, 'the first event is displayed once')
+  const stageBoxes = await page.locator('.journey .track li').evaluateAll(entries =>
+    entries.map(el => ({top: el.getBoundingClientRect().top, left: el.getBoundingClientRect().left})))
+  assert.ok(stageBoxes.every((box, i) => Math.abs(box.top - stageBoxes[0].top) < 1 && (!i || box.left > stageBoxes[i-1].left)))
+  const progressBox = await page.locator('.work-summary').boundingBox()
+  const evidenceBox = await page.locator('.case-primary').boundingBox()
+  assert.ok(evidenceBox.y >= progressBox.y + progressBox.height, 'progress and evidence occupy separate rows')
+  const bar = page.getByRole('region', { name: '工单操作' })
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({width, height: 720})
+    const scroller = page.locator(width === 1280 ? '.case-content' : '.case-scroll')
+    const initial = await bar.boundingBox()
+    await scroller.evaluate(el => { el.scrollTop = el.scrollHeight })
+    const final = await bar.boundingBox()
+    assert.ok(initial && final && Math.abs(initial.y - final.y) < 1)
+    const lastRecord = await page.locator('.case-records').boundingBox()
+    const viewport = await scroller.boundingBox()
+    assert.ok(viewport && final.y + final.height <= viewport.y + 1, 'actions sit above the scrollable content')
+    assert.ok(lastRecord && lastRecord.y + lastRecord.height <= viewport.y + viewport.height + 1)
+    assert.ok(await bar.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+    await scroller.evaluate(el => { el.scrollTop = 0 })
+  }
+  await page.setViewportSize(originalViewport)
+  async function checkImage(region) {
+    const thumb = region.getByRole('button', { name: '查看大图：截图.png' })
+    await thumb.scrollIntoViewIfNeeded()
+    await thumb.click()
+    const dialog = page.getByRole('dialog', { name: '截图.png' })
+    await dialog.getByRole('img', {name:'截图.png'}).evaluate(img => img.decode())
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+  }
+  await checkImage(page.getByRole('region', { name: '材料与附件' }))
   await page.getByRole('button', { name: '编辑产品信息' }).click()
   const productDialog = page.getByRole('dialog', { name: '编辑产品信息' })
   await productDialog.getByLabel('反馈类型', { exact: true }).selectOption('功能改进')
   await productDialog.getByRole('button', { name: '保存产品信息' }).click()
   await productDialog.waitFor({ state: 'hidden' })
   await page.reload()
-  await page.getByRole('button', { name: '反馈与材料', exact: true }).click()
+  await checkImage(page.getByRole('region', { name: '材料与附件' }))
   await page.getByRole('button', { name: '预览', exact: true }).click()
   await page.getByText('独立测试材料', { exact: true }).waitFor()
   await page.goto(ticketUrl)
@@ -312,12 +356,91 @@ try {
   await approval.getByLabel('可验证的验收标准').fill('两种设备均可稳定连接')
   await approval.getByRole('button',{name:'交给研发组'}).click()
   await approval.waitFor({state:'hidden'})
-  await page.getByRole('button',{name:'提交复验',exact:true}).waitFor()
+  await page.getByRole('button',{name:'更多操作',exact:true}).click()
+  await page.getByRole('menuitem',{name:'提交复验',exact:true}).waitFor()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button',{name:'交付已验证修复',exact:true}).click()
+  const delivery = page.getByRole('dialog',{name:'交付已验证修复'})
+  await delivery.locator('textarea').first().fill('已对照两台设备复验并交付')
+  await delivery.getByLabel('发布版本').fill('3.2.1')
+  await delivery.getByLabel('生效范围').fill('两台联调设备')
+  await delivery.locator('button[type=submit]').click()
+  await delivery.waitFor({state:'hidden'})
+  await page.getByText('交付验收中',{exact:true}).waitFor()
+  await page.goto(ui + '/feedback/tickets/new')
+  await page.getByRole('button',{name:'从飞书多维表格导入'}).click()
+  const imp = page.getByRole('dialog',{name:'从飞书多维表格导入'})
+  await imp.getByLabel('多维表格链接').fill('https://test.feishu.cn/base/sample?table=tblTest')
+  await imp.getByRole('button',{name:'从表格复制导入'}).click()
+  await imp.getByLabel('粘贴带表头的记录').fill('需求\tWhy\t优先级\t需求类型\n端侧更新\t更新后无法配对\tP1 优先安排\tBug修复')
+  await imp.getByRole('button',{name:'预览复制的记录'}).click()
+  await imp.getByRole('checkbox',{name:/端侧更新/}).check()
+  await imp.getByRole('button',{name:'导入所选记录'}).click()
+  await imp.getByText('本次已导入 1 条记录').waitFor()
+  await imp.getByRole('button',{name:'预览复制的记录'}).click()
+  await imp.getByText(/^已导入 FB-/).waitFor()
+  assert.ok(await imp.getByRole('checkbox',{name:/端侧更新/}).isDisabled())
+  const duplicateImport = await post('baseCopy', { url:'https://test.feishu.cn/base/sample?table=tblTest',
+    channelId:'chat', contactOwner:'林悦', row:{title:'端侧更新',description:'更新后无法配对', kind:'Bug修复', priority:'P1 优先安排',details:[]} },
+    worker, (await json('/feedback/workspace',worker)).data.state.revision)
+  assert.match(duplicateImport.message, /已导入 FB-/)
+  const copied = (await json('/feedback/workspace', worker)).data.state.tickets.filter(t => t.feishuSource)
+  assert.equal(copied.length, 1)
+  assert.equal(copied[0].priority, '高')
+  assert.equal(copied[0].stage, '一线初筛')
+  assert.equal(copied[0].product.kind, '缺陷（Bug）')
+  console.log('PASS: direct engineering delivery, pasted Base record mapping and duplicate protection')
   await testStaffWorkflow({ browser, ui, api, accounts })
+  state = (await json('/feedback/workspace', admin)).data.state
+  const previous = state.workflow
+  const originalDeadline = state.tickets.find(t => t.id === copied[0].id).deadline
+  await page.goto(ui + '/feedback/management?tab=workflow')
+  await page.getByRole('button', {name:'编辑规则'}).click()
+  await page.getByLabel('一线初筛时限').fill('0.5')
+  await page.getByLabel('待接单时限').fill('2')
+  await page.getByLabel('提前提醒分钟数').fill('45')
+  await page.getByLabel('一线初筛接收部门').selectOption('结算运营组')
+  await page.getByLabel('一线初筛接单职级').selectOption('高级')
+  await page.getByRole('switch', {name:'提交产品评估',exact:true}).click()
+  await page.getByRole('button', {name:'发布规则'}).click()
+  await page.getByText('生效中 · V2').waitFor()
+  await page.getByRole('button', {name:'版本历史'}).click()
+  await page.getByRole('button', {name:'查看规则'}).click()
+  await page.getByText('历史版本 · V1').waitFor()
+  await page.getByRole('button', {name:'返回当前版本'}).click()
+  state = (await json('/feedback/workspace', admin)).data.state
+  assert.equal(state.tickets.find(t => t.id === copied[0].id).deadline, originalDeadline)
+  assert.equal((await post('workflowPolicy', {version:2, rules:previous}, worker)).code,403)
+  assert.equal((await post('workflowPolicy', {version:1, rules:previous})).code,409)
+  assert.equal((await post('workflowPolicy', {version:2, rules:{...previous, warningMinutes:0}})).code,422)
+  const managedId = await run('create', {...create, title:'流程规则验证'})
+  const managed = () => state.tickets.find(t => t.id === managedId)
+  const near = (ts, hours) => assert.ok(Math.abs(ts - Date.now() - hours*3600000) < 15000)
+  near(managed().deadline, 0.5)
+  assert.equal((await json('/feedback/tickets?' + new URLSearchParams({view:'全部工单', time:'临期', q:managedId}),worker)).data.total,1)
+  await page.goto(ui + '/feedback/tickets/' + managedId)
+  await page.getByRole('heading', {name:'流程规则验证'}).waitFor()
+  assert.equal(await page.getByRole('button',{name:'提交产品评估',exact:true}).count(),0)
+  const routeData = {id:managedId, actor:'林悦',note:'核实新规则'}
+  assert.equal((await post('action', {...routeData,label:'提交产品评估'})).code,422)
+  assert.equal((await post('action', {...routeData,label:'升级到业务组',member:'许安'})).code,422)
+  await run('action', {...routeData,label:'升级到业务组',member:'张宁'})
+  assert.equal(managed().target.team,'结算运营组')
+  near(Date.parse(managed().target.due),2)
+  assert.equal(managed().logs.at(-1).timing.version,2)
+  assert.equal((await json('/feedback/tickets?' + new URLSearchParams({view:'全部工单', time:'临期', q:managedId}),worker)).data.total,0)
+  await run('workflowPolicy', {version:2, rules:previous})
+  await run('action', {...routeData, actor:'张宁', label:'接单'})
+  near(managed().deadline, previous.hours['业务分流'])
+  assert.equal(managed().team,'结算运营组')
+  assert.equal(managed().logs.at(-1).timing.version,3)
+  console.log('PASS: policy editor, version history, branch enforcement, receiver eligibility, deadlines and reminder window')
   await stop(server)
   server = launch(serverDir, ['app.js'], env)
   admin = await login()
   const after = (await json('/feedback/workspace', worker)).data.state
+  assert.equal(after.workflow.version,3)
+  assert.deepEqual((await json('/feedback/workflow-history',worker)).data.items.map(x=>x.version),[3,2])
   const uiTicket = after.tickets.find((t) => t.title === '附件持久化验证')
   assert.deepEqual(after.productDirectory.device.hardwareVersions,['E2E-H1'])
   assert.equal(uiTicket.product.kind,'功能改进')
@@ -328,7 +451,9 @@ try {
   ])
   assert.ok(uiTicket.logs.some(e => e.action === '更新产品反馈信息' && e.detail.includes('缺陷（Bug）') && e.detail.includes('功能改进')))
   assert.equal((await json('/feedback/tickets?q=E2E-H1', worker)).data.total, 1)
-  const fileId = uiTicket.materials[0].files[0].id
+  const savedFiles = uiTicket.materials[0].files
+  assert.deepEqual(savedFiles.map(f => f.name).sort(), ['反馈.txt', '截图.png'])
+  const fileId = savedFiles.find(f => f.name === '反馈.txt').id
   assert.equal((await fetch(api + '/feedback/files/' + fileId)).status, 401)
   assert.equal(
     await (

@@ -67,7 +67,7 @@ export const systemRoutes = [
 export const routes = [
   ...homeRoutes,
   { path: '/feedback/channels', redirect: { path: '/feedback/management', query: { tab: 'channels' } } },
-  { path: '/feedback/management', name: 'Feedback_management', meta: {title: '业务管理', auth: true}, component: () => import('@/views/feedback/BusinessManagement.vue') },
+  { path: '/feedback/management', name: 'Feedback_management', meta: {key: 'Feedback_management', title: '业务管理', auth: true}, component: () => import('@/views/feedback/BusinessManagement.vue') },
   ...feedbackPages.filter(p => p.key !== 'workbench' && p.key !== 'management').map(p => ({
     path: '/feedback/' + p.key, name: 'Feedback_' + p.key,
     meta: {title: p.title, auth: true, section: p.key},

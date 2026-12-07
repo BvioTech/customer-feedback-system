@@ -10,6 +10,15 @@ export function reason(e?: LogEntry) {
 export function ownerLabel(t: Ticket) {
   return t.team + ' · ' + (t.owner === t.team + '值班' ? '值班队列' : t.owner)
 }
+export function currentHandler(t: Ticket) {
+  if (t.stage === '已结案') return '已结案，无待办'
+  if (t.awaitingInfo) return t.awaitingInfo.collector + ' · 待补充材料'
+  if (t.target) return t.target.member
+    ? t.target.member + ' · 待接单'
+    : t.target.team + ' · 待接单（未指定个人）'
+  if (!t.owner || t.owner === t.team + '值班') return t.team + ' · 待分派'
+  return t.owner
+}
 export function workRole(t: Ticket, person: string, team: string) {
   if (t.stage === '已结案') return ''
   if (t.awaitingInfo)

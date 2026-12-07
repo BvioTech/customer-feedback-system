@@ -131,7 +131,7 @@ async function write(kind, p, uploads, revision, requestId, user) {
   }));
   const resultId = execute(next, kind, p, files, user);
   const settings = {};
-  for (const k of ['channels', 'catalog', 'groups', 'productDirectory'])
+  for (const k of ['channels', 'catalog', 'groups', 'productDirectory', 'workflow'])
     if (!isDeepStrictEqual(state[k], next[k])) settings[k] = next[k];
   const commit = {
     _id: revision + 1,
@@ -210,6 +210,7 @@ function deskPage(state, query, page, size) {
       || (query.priority && t.priority !== query.priority)) return false;
     const due = dueTime(t);
     if (query.time === '已超时' && (t.stage === '已结案' || due >= now)) return false;
+    if (query.time === '临期' && (t.stage === '已结案' || due < now || due > now + state.workflow.warningMinutes * 60000)) return false;
     if (query.time === '两小时内到期' && (t.stage === '已结案' || due < now || due > now + 7200000)) return false;
     return !search || [t.id, t.title, productSummary(t.product), t.source, t.owner, t.team,
       t.awaitingInfo?.collector, t.target?.member, t.target?.team].join(' ').toLowerCase().includes(search);
@@ -261,4 +262,16 @@ async function list(query) {
   ]);
   return { items, total, revision };
 }
-module.exports = { read, write, file, list };
+async function workflowHistory(before) {
+  await indexes();
+  const filter = { kind: 'workflowPolicy' };
+  if (before !== undefined) {
+    const cursor = Number(before);
+    check(Number.isSafeInteger(cursor) && cursor > 0, '历史版本无效');
+    filter['settings.workflow.version'] = { $lt: cursor };
+  }
+  const records = await journal().find(filter, { projection: { 'settings.workflow': 1 } })
+    .sort({ 'settings.workflow.version': -1 }).limit(11).toArray();
+  return { items: records.slice(0, 10).map(r => r.settings.workflow), more: records.length > 10 };
+}
+module.exports = { read, write, file, list, workflowHistory };

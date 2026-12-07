@@ -94,13 +94,13 @@ const opened = computed(() => summaries.value.find((row) => row.tier === expande
 </script>
 <style scoped>
 .tiers {
-  margin: 14px 0 20px;
+  margin: 8px 0 11px;
   container-type: inline-size;
 }
 .level-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: 4px;
 }
 @container (max-width:560px) {
   .level-grid {
@@ -108,23 +108,23 @@ const opened = computed(() => summaries.value.find((row) => row.tier === expande
   }
 }
 .level-events {
-  padding: 12px;
+  padding: 7px;
   border: 1px solid var(--el-border-color-light);
   border-radius: 7px;
-  margin-top: 8px;
+  margin-top: 4px;
 }
 .level-events h4 {
-  margin-bottom: 12px;
+  margin-bottom: 6px;
 }
 .tiers h3 {
-  font-size: 16px;
-  margin: 0 0 8px;
+  font-size: var(--workspace-section);
+  margin: 0 0 4px;
 }
 .level {
-  padding: 12px 14px;
+  padding: 7px 10px;
   border: 1px solid var(--el-border-color-light);
   border-radius: 7px;
-  margin-top: 7px;
+  margin-top: 4px;
 }
 .level.current {
   border-left: 3px solid var(--el-color-primary);
@@ -134,7 +134,7 @@ const opened = computed(() => summaries.value.find((row) => row.tier === expande
 .decision {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 4px;
   flex-wrap: wrap;
 }
 .level header {
@@ -152,8 +152,8 @@ h4 {
   color: var(--el-color-primary);
 }
 .decision {
-  margin-top: 6px;
-  line-height: 1.5;
+  margin-top: 3px;
+  line-height: var(--workspace-leading);
   font-size: 13px;
 }
 .decision p,
@@ -168,10 +168,10 @@ small {
 small,
 .quiet {
   display: block;
-  margin-top: 5px;
+  margin-top: 3px;
 }
 .level button {
-  margin-top: 8px;
+  margin-top: 4px;
   background: transparent;
   border: 0;
   padding: 0;

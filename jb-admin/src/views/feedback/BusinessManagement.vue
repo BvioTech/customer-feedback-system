@@ -3,7 +3,7 @@
     <PageHeading
       title="业务管理"
       :icon="feedbackIcons.management"
-      description="维护产品版本、原渠道跟进人和工单分类标签。"
+      description="维护产品目录、渠道、分类标签及三级流程的办理规则。"
     />
     <section v-if="legacy" class="legacy-settings">
       <span
@@ -97,6 +97,7 @@
           <el-empty v-if="!visibleTags.length" description="没有匹配的标签" />
         </section>
       </el-tab-pane>
+      <el-tab-pane label="流程与时效" name="workflow" lazy><WorkflowManagement /></el-tab-pane>
     </el-tabs>
     <el-dialog
       class="feedback-dialog"
@@ -131,7 +132,8 @@ import { Connection, PriceTag, Search } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import ChannelDirectory from './ChannelDirectory.vue'
 import ProductDirectory from './ProductDirectory.vue'
-import { useRoute } from 'vue-router'
+import WorkflowManagement from './WorkflowManagement.vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useFeedbackSession, type IntakeChannel } from './session'
 import { tagKey } from './prototype'
 const session = useFeedbackSession()
@@ -169,7 +171,11 @@ async function importSettings() {
     ElMessage.success('旧业务配置已导入')
 }
 
-const active = ref(useRoute().query.tab === 'channels' ? 'channels' : 'products')
+const route = useRoute(), router = useRouter()
+const active = computed({
+  get: () => ['channels', 'tags', 'workflow'].includes(String(route.query.tab)) ? String(route.query.tab) : 'products',
+  set: (tab: string) => { void router.replace({ query: { ...route.query, tab } }) }
+})
 const tagQuery = ref('')
 const visibleTags = computed(() =>
   session.catalog.filter((t) => t.key.includes(tagKey(tagQuery.value)))
@@ -207,12 +213,12 @@ async function toggleTag(tag: { key: string; name: string; enabled: boolean }) {
 }
 </style>
 <style scoped>
-.suggestions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding:8px 22px; font-size:13px; }
+.suggestions { display:flex; gap:5px; align-items:center; flex-wrap:wrap; padding:4px 16px; font-size:13px; }
 .legacy-settings {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px;
+  gap: 6px;
+  padding: 7px;
   flex-wrap: wrap;
 }
 .management {
@@ -229,21 +235,21 @@ async function toggleTag(tag: { key: string; name: string; enabled: boolean }) {
   border: 0;
 }
 h1 {
-  margin: 0 0 16px;
-  font-size: clamp(22px, 2.4vw, 30px);
+  margin: 0 0 9px;
+  font-size: var(--workspace-title);
   font-weight: 650;
   line-height: 1.3;
 }
 .management :deep(.el-tabs__item) {
-  font-size: 15px;
+  font-size: var(--workspace-section);
 }
 .management :deep(.el-tabs__header) {
-  margin-bottom: 20px;
+  margin-bottom: 11px;
 }
 .tab-label {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
 }
 .management :deep(.el-tabs__nav-wrap:after) {
   height: 1px;
@@ -256,8 +262,8 @@ h1 {
   outline-offset: -2px;
 }
 .management :deep(.filters) {
-  gap: 10px;
-  padding: 12px 22px;
+  gap: 5px;
+  padding: 7px 16px;
   border-top: 1px solid var(--el-border-color-lighter);
 }
 .management :deep(.filters .directory-search) {
@@ -268,10 +274,10 @@ h1 {
 .management :deep(th) {
   font-size: 12px;
   font-weight: 600;
-  padding-block: 10px;
+  padding-block: 6px;
 }
 .management :deep(td) {
-  padding-block: 12px;
+  padding-block: 7px;
 }
 .management :deep(td strong) {
   font-weight: 600;
@@ -284,7 +290,7 @@ h1 {
   border: 0;
 }
 .management :deep(.module h2) {
-  font-size: 18px;
+  font-size: var(--workspace-section);
   font-weight: 600;
 }
 .directory {
@@ -295,35 +301,35 @@ h1 {
 }
 .tools {
   display: flex;
-  gap: 12px;
+  gap: 6px;
   align-items: center;
   justify-content: space-between;
-  padding: 20px 24px;
+  padding: 11px 18px;
   flex-wrap: wrap;
 }
 .tools h2 {
-  font-size: 18px;
+  font-size: var(--workspace-section);
   font-weight: 600;
 }
 .tools p,
 .edit p {
-  margin: 5px 0 0;
+  margin: 3px 0 0;
   color: var(--el-text-color-secondary);
   font-size: 13px;
 }
 .edit,
 .edit label {
   display: grid;
-  gap: 8px;
+  gap: 4px;
 }
 .edit {
-  gap: 16px;
+  gap: 9px;
 }
 .edit input {
   box-sizing: border-box;
   width: 100%;
   font: inherit;
-  padding: 9px;
+  padding: 5px;
   border: 1px solid var(--el-border-color);
   border-radius: 5px;
   color: inherit;
@@ -335,7 +341,7 @@ h1 {
 .action-row {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 4px;
 }
 @media (max-width: 560px) {
   .management :deep(table) {
@@ -352,8 +358,8 @@ h1 {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: 6px 10px;
-    padding: 10px 14px;
+    gap: 3px 8px;
+    padding: 6px 10px;
     border-top: 1px solid var(--el-border-color-lighter);
   }
   .management :deep(td) {
@@ -386,15 +392,15 @@ h1 {
     font-size: 13px;
   }
   .tab-label {
-    gap: 4px;
+    gap: 2px;
   }
 }
 @media (max-width: 760px) {
   .management {
-    padding: 14px 10px;
+    padding: 8px 8px;
   }
   .tools {
-    padding: 14px;
+    padding: 8px;
   }
 }
 .management {
@@ -406,4 +412,7 @@ h1 {
   border-radius: var(--panel-radius);
   box-shadow: var(--surface-shadow);
 }
+.management :deep(.el-tabs__header) { margin-bottom: 8px; }
+.management :deep(.el-tabs__item) { height: 33px; font-size: 13px; }
+.management :deep(.el-tabs__active-bar) { height: 2px; }
 </style>
