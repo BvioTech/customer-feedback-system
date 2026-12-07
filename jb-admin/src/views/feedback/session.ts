@@ -41,7 +41,8 @@ export const useFeedbackSession = defineStore('feedback', () => {
     reviewFilter = ref('待决定'),
     reviewId = ref('')
   const urgencyFilter = ref<Urgency | ''>(''),
-    tagFilter = ref('')
+    tagFilter = ref(''),
+    kindFilter = ref('')
   const enabledChannels = computed(() => channels.value.filter((c) => c.enabled))
   const tagOptions = computed(() =>
     catalog.value.filter((t) => t.enabled).sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
@@ -69,6 +70,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
     sort.value = '按处理时限'
     timeScope.value = '全部时限'
     tagFilter.value = ''
+    kindFilter.value = ''
     urgencyFilter.value = ''
     reviewId.value = ''
     reviewFilter.value = '待决定'
@@ -206,6 +208,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
     reviewFilter,
     reviewId,
     urgencyFilter,
+    kindFilter,
     tagFilter
   }
 })

@@ -20,7 +20,7 @@
           clearable
           :prefix-icon="Search"
           aria-label="搜索反馈"
-          placeholder="编号、问题或经办人"
+          placeholder="搜索产品、型号、反馈或经办人"
         />
         <select class="feedback-select" v-model="priority" aria-label="优先级筛选">
           <option>全部优先级</option>
@@ -39,16 +39,20 @@
       </div>
       <details class="label-filter">
         <summary>
-          按标签筛选<span v-if="tagFilter || urgencyFilter">
+          按类型与标签筛选<span v-if="kindFilter || tagFilter || urgencyFilter">
             ·
             {{
-              [activeTagName, urgencyFilter && urgencyNames[urgencyFilter]]
+              [kindFilter, activeTagName, urgencyFilter && urgencyNames[urgencyFilter]]
                 .filter(Boolean)
                 .join(' / ')
             }}</span
           >
         </summary>
         <div class="toolbar">
+          <select class="feedback-select" v-model="kindFilter" aria-label="反馈类型筛选">
+            <option value="">全部反馈类型</option>
+            <option v-for="kind in feedbackKinds" :key="kind">{{ kind }}</option>
+          </select>
           <select class="feedback-select" v-model="tagFilter" aria-label="分类标签筛选">
             <option value="">全部分类标签</option>
             <option v-for="tag in tagOptions" :key="tag.key" :value="tag.key">
@@ -81,6 +85,7 @@
                   <strong>{{ t.title }}</strong
                   ><span>{{ t.id }}　·　{{ t.source }}</span>
                 </TicketLink>
+                <small v-if="productSummary(t.product)">{{ productSummary(t.product) }}</small>
                 <small v-if="t.tags.length"
                   >{{
                     t.tags
@@ -150,6 +155,7 @@
 </template>
 <script setup lang="ts">
 import TicketLink from './TicketLink.vue'
+import { feedbackKinds, productSummary } from './prototype'
 import { openTicketRow } from './ticketRow'
 import TicketActions from './TicketActions.vue'
 
@@ -176,6 +182,7 @@ const {
   sort,
   timeScope,
   tagFilter,
+  kindFilter,
   urgencyFilter,
   catalog: tagOptions
 } = storeToRefs(session)
@@ -194,6 +201,7 @@ const rows = computed(() => {
     .filter(
       (t) =>
         inView(t, view.value) &&
+        (!kindFilter.value || (t.product?.kind || '待判断') === kindFilter.value) &&
         (!urgencyFilter.value || t.urgency === urgencyFilter.value) &&
         (!tagFilter.value || t.tags.some((tag) => tag.key === tagFilter.value)) &&
         (timeScope.value === '全部时限' ||
@@ -205,6 +213,7 @@ const rows = computed(() => {
         [
           t.id,
           t.title,
+          productSummary(t.product),
           t.source,
           t.owner,
           t.team,

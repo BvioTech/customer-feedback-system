@@ -100,7 +100,30 @@ export function responsibility(t: Ticket): Responsibility {
 export function eventTime(timestamp = Date.now()) {
   return new Date(timestamp).toLocaleString('zh-CN', { hour12: false })
 }
+export const productTypes = ['待确认', '软件', '硬件', '软硬件联动'] as const
+export const feedbackKinds = ['待判断', '缺陷（Bug）', '新增功能', '功能改进'] as const
+export interface ProductFeedback {
+  type: (typeof productTypes)[number]
+  kind: (typeof feedbackKinds)[number]
+  name: string
+  softwareVersion: string
+  model: string
+  firmware: string
+}
+export function blankProduct(): ProductFeedback {
+  return { type: '待确认', kind: '待判断', name: '', softwareVersion: '', model: '', firmware: '' }
+}
+export function isFeature(p?: ProductFeedback) {
+  return p?.kind === '新增功能' || p?.kind === '功能改进'
+}
+export function productSummary(p?: ProductFeedback) {
+  if (!p) return ''
+  return [p.name, p.type !== '待确认' && p.type, p.kind !== '待判断' && p.kind,
+    p.softwareVersion && '软件 ' + p.softwareVersion, p.model, p.firmware && '固件 ' + p.firmware]
+    .filter(Boolean).join(' · ')
+}
 export interface Ticket {
+  product?: ProductFeedback
   channelId?: string
   context?: FeedbackContext
   materials?: MaterialBatch[]

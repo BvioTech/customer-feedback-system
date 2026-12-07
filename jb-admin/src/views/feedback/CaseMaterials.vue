@@ -88,7 +88,7 @@
 </template>
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, watch, onBeforeUnmount } from 'vue'
-import { tierNames, type Ticket } from './prototype'
+import { isFeature, tierNames, type Ticket } from './prototype'
 import { fileCount, fileSize, type FeedbackContext } from './materials'
 import { useFeedbackSession } from './session'
 import { readMaterial } from './api'
@@ -98,12 +98,12 @@ import FilePicker from './FilePicker.vue'
 defineEmits<{ respond: [] }>()
 const props = defineProps<{ ticket: Ticket; focusId?: string }>()
 const session = useFeedbackSession()
-const fieldLabels: { key: keyof FeedbackContext; label: string }[] = [
-  { key: 'environment', label: '发生环境与复现经过' },
+const fieldLabels = computed<{ key: keyof FeedbackContext; label: string }[]>(() => [
+  { key: 'environment', label: isFeature(props.ticket.product) ? '使用场景与现有做法' : '发生环境与复现经过' },
   { key: 'impact', label: '实际影响' },
   { key: 'expectation', label: '期望结果' }
-]
-const fields = computed(() => fieldLabels.filter((f) => props.ticket.context?.[f.key]))
+])
+const fields = computed(() => fieldLabels.value.filter((f) => props.ticket.context?.[f.key]))
 const batches = computed(() => (props.ticket.materials || []).slice().reverse())
 const query = ref(''),
   adding = ref(false),

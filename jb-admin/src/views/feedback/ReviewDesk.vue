@@ -39,6 +39,8 @@
               {{ selected.awaitingInfo.due.replace('T', ' ') }} 跟进
             </dd></template
           >
+          <dt>产品反馈</dt>
+          <dd>{{ productSummary(selected.product) || '产品与反馈类型待确认' }}</dd>
           <dt>提交依据</dt>
           <dd>{{ reason(latest(selected, ['提交评估'])) || '尚无提交说明' }}</dd>
           <dt>实际影响</dt>
@@ -83,6 +85,7 @@
 </template>
 <script setup lang="ts">
 import TicketLink from './TicketLink.vue'
+import { productSummary } from './prototype'
 import { openTicketRow } from './ticketRow'
 
 import { computed, ref } from 'vue'

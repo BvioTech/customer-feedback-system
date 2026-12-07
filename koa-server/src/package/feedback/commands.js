@@ -1,5 +1,9 @@
 const {
   intakeChannels,
+  blankProduct,
+  productTypes,
+  feedbackKinds,
+  productSummary,
   urgencyNames,
   tagKey,
   validateTagName,
@@ -37,6 +41,14 @@ function field(value, limit = 1200, optional = false) {
     '缺少必填内容或内容超过长度限制',
   );
   return value.trim();
+}
+function readProduct(p) {
+  check(p && productTypes.includes(p.type) && feedbackKinds.includes(p.kind), '请选择有效的产品和反馈类型');
+  return {
+    type: p.type, kind: p.kind, name: field(p.name, 100, true),
+    softwareVersion: field(p.softwareVersion, 80, true),
+    model: field(p.model, 80, true), firmware: field(p.firmware, 80, true),
+  };
 }
 function names(value, max = 100) {
   check(
@@ -185,6 +197,7 @@ function execute(w, kind, p, files, user) {
         Object.hasOwn(urgencyNames, p.urgency),
       '优先级或紧急程度无效',
     );
+    if (p.product !== undefined) t.product = readProduct(p.product);
     t.priority = p.priority;
     t.urgency = p.urgency;
     t.context = Object.fromEntries(
@@ -328,6 +341,18 @@ function execute(w, kind, p, files, user) {
     t.contactOwner === user.staffName ||
     operators(t).some((s) => s.name === user.staffName);
   switch (kind) {
+    case 'product': {
+      check(accountable && t.stage !== '已结案', '当前账号或工单状态无法修改产品信息', 403);
+      const product = readProduct(p.product);
+      const current = t.product || blankProduct();
+      const original = readProduct(p.original);
+      check(Object.keys(current).every((key) => current[key] === original[key]), '产品信息已更新，请重新打开后核对', 409);
+      if (Object.keys(current).every((key) => current[key] === product[key])) break;
+      const previous = productSummary(t.product) || '待确认';
+      t.product = product;
+      log(t, '更新产品反馈信息', previous + ' → ' + (productSummary(product) || '待确认'));
+      break;
+    }
     case 'action':
       workflow(t, p, files, w, user);
       break;

@@ -206,7 +206,7 @@ async function list(query) {
   if (query.q) {
     const q = String(query.q).slice(0, 200);
     filter.$expr = {
-      $or: ['title', 'id'].map((k) => ({
+      $or: ['title', 'id', 'product.name', 'product.type', 'product.kind', 'product.softwareVersion', 'product.model', 'product.firmware'].map((k) => ({
         $gte: [{ $indexOfCP: ['$' + k, { $literal: q }] }, 0],
       })),
     };

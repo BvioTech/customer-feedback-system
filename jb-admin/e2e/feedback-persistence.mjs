@@ -229,6 +229,12 @@ try {
   await page.getByRole('menuitem', { name: '首页', exact: true }).waitFor()
   await page.goto(ui + '/feedback/tickets/new')
   await page.getByLabel('反馈标题').fill('附件持久化验证')
+  await page.getByLabel('反馈类型', { exact: true }).selectOption('缺陷（Bug）')
+  await page.getByLabel('产品形态').selectOption('软硬件联动')
+  await page.getByLabel('产品名称').fill('联调设备')
+  await page.getByLabel('软件版本').fill('3.2')
+  await page.getByLabel('设备型号').fill('E2E-H1')
+  await page.getByLabel('固件版本').fill('1.8')
   await page
     .getByLabel('选择附件')
     .setInputFiles({
@@ -239,6 +245,11 @@ try {
   await page.getByRole('button', { name: '创建工单' }).click()
   await page.getByRole('heading', { name: '附件持久化验证' }).waitFor()
   const ticketUrl = page.url()
+  await page.getByRole('button', { name: '编辑产品信息' }).click()
+  const productDialog = page.getByRole('dialog', { name: '编辑产品信息' })
+  await productDialog.getByLabel('反馈类型', { exact: true }).selectOption('功能改进')
+  await productDialog.getByRole('button', { name: '保存产品信息' }).click()
+  await productDialog.waitFor({ state: 'hidden' })
   await page.reload()
   await page.getByRole('button', { name: '反馈与材料', exact: true }).click()
   await page.getByRole('button', { name: '预览', exact: true }).click()
@@ -249,6 +260,9 @@ try {
   admin = await login()
   const after = (await json('/feedback/workspace', worker)).data.state
   const uiTicket = after.tickets.find((t) => t.title === '附件持久化验证')
+  assert.deepEqual(uiTicket.product, { type: '软硬件联动', kind: '功能改进', name: '联调设备', softwareVersion: '3.2', model: 'E2E-H1', firmware: '1.8' })
+  assert.ok(uiTicket.logs.some(e => e.action === '更新产品反馈信息' && e.detail.includes('缺陷（Bug）') && e.detail.includes('功能改进')))
+  assert.equal((await json('/feedback/tickets?q=E2E-H1', worker)).data.total, 1)
   const fileId = uiTicket.materials[0].files[0].id
   assert.equal((await fetch(api + '/feedback/files/' + fileId)).status, 401)
   assert.equal(

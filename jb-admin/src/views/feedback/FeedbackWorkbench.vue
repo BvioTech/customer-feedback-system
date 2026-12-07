@@ -38,6 +38,7 @@
           ><el-tag>{{ stageLabel(selected) }}</el-tag>
         </div>
         <h2>{{ selected.title }}</h2>
+        <TicketProduct :key="selected.id" :ticket="selected" />
         <TicketLabels :key="selected.id" :ticket="selected" />
       </div>
       <CaseProgress :ticket="selected" />
@@ -366,6 +367,7 @@ import OperationsPage from './OperationsPage.vue'
 import WorkflowPage from './WorkflowPage.vue'
 import DeskQueue from './DeskQueue.vue'
 import CaseProgress from './CaseProgress.vue'
+import TicketProduct from './TicketProduct.vue'
 import CaseTiers from './CaseTiers.vue'
 import CaseEvents from './CaseEvents.vue'
 import CaseMaterials from './CaseMaterials.vue'

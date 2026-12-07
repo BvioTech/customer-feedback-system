@@ -395,7 +395,7 @@ try {
   await detail.getByRole('button',{name:'流转历史',exact:true}).click();
   await detail.getByText('紧急 → 非常紧急。月结今天截止',{exact:true}).waitFor();
   await detail.getByRole('button',{name:/返回全部工单/}).click();
-  await board.locator('summary').filter({hasText:'按标签筛选'}).click();
+  await board.locator('summary').filter({hasText:'按类型与标签筛选'}).click();
   await board.getByLabel('分类标签筛选').selectOption('月结阻塞');
   await board.getByLabel('紧急程度筛选').selectOption('critical');
   assert.equal(await board.locator('tbody tr').count(),1);

@@ -1,9 +1,12 @@
 const {isDeepStrictEqual} = require('node:util');
+const {productTypes, feedbackKinds} = require('../../../../shared/feedback/prototype.ts');
 const string = {bsonType:'string'};
 const array = {bsonType:'array'};
 const snapshot = {
   bsonType:'object', required:['id','title','stage','team','owner','contactOwner','priority','urgency'],
   properties:{id:string,title:string,stage:string,team:string,owner:string,contactOwner:string,
+    product:{bsonType:'object',required:['type','kind','name','softwareVersion','model','firmware'],
+      properties:{type:{enum:[...productTypes]},kind:{enum:[...feedbackKinds]},name:string,softwareVersion:string,model:string,firmware:string}},
     priority:{enum:['高','中','低']},urgency:{enum:['unassessed','routine','urgent','critical']}}
 };
 const schemas = {

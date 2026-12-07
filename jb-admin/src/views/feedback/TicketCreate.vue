@@ -43,6 +43,11 @@
             </p>
           </section>
 
+          <section class="classify panel" aria-label="产品与反馈类型">
+            <h2>产品与反馈类型</h2>
+            <ProductFields v-model="product" />
+          </section>
+
           <section class="capture panel" aria-label="反馈内容与附件">
             <div class="writing">
               <div class="section-head"><h2>反馈内容</h2></div>
@@ -53,7 +58,7 @@
                 v-model="title"
                 maxlength="100"
                 required
-                placeholder="简要描述客户遇到的问题"
+                placeholder="例如：设备升级后无法配对，或希望支持批量配置"
               />
               <label class="field-label" for="ticket-body">原始反馈</label>
               <textarea
@@ -61,7 +66,7 @@
                 ref="bodyInput"
                 v-model="body"
                 rows="6"
-                placeholder="粘贴客户原话、沟通记录，或描述事情经过…"
+                :placeholder="isFeature(product) ? '谁在什么场景下想完成什么？目前如何操作？' : '记录用户原话、操作步骤、实际现象或报错信息…'"
                 aria-describedby="content-hint"
                 :aria-invalid="missingContent"
               />
@@ -86,17 +91,17 @@
                     <el-icon><UploadFilled /></el-icon>
                   </div>
                   <strong>将文件拖到此处</strong>
-                  <span class="upload-hint">可同时添加截图、录音或文档</span>
+                  <span class="upload-hint">可同时添加截图、设备照片、日志或录屏</span>
                 </template>
               </FilePicker>
             </section>
           </section>
 
           <details class="supplement panel">
-            <summary>补充发生环境、影响与期望结果</summary>
+            <summary>{{ isFeature(product) ? '补充使用场景、影响与期望结果' : '补充发生环境、影响与期望结果' }}</summary>
             <div class="context-grid">
               <div>
-                <label class="field-label" for="ticket-environment">发生环境与复现经过</label
+                <label class="field-label" for="ticket-environment">{{ isFeature(product) ? '使用场景与现有做法' : '发生环境与复现经过' }}</label
                 ><textarea id="ticket-environment" v-model.trim="context.environment" rows="3" />
               </div>
               <div>
@@ -192,6 +197,9 @@ import { useFeedbackSession } from './session'
 import { feedbackPage } from './pages'
 import { urgencyNames, type Ticket, type Urgency } from './prototype'
 import { blankContext } from './materials'
+import { blankProduct, isFeature } from './prototype'
+import ProductFields from './ProductFields.vue'
+const product = ref(blankProduct())
 import FilePicker from './FilePicker.vue'
 
 const route = useRoute(),
@@ -296,6 +304,7 @@ async function submit() {
         priority: priority.value,
         urgency: urgency.value,
         context: { ...context.value },
+        product: { ...product.value },
         tags: tags.value
       },
       files.value
