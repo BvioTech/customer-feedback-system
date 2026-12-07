@@ -4,7 +4,7 @@
       <header>
         <div>
           <h2>工单列表</h2>
-          <p>{{ rows.length }} 条工单</p>
+          <p v-if="total !== null">共 {{ total }} 条工单</p>
         </div>
         <el-button type="primary" :icon="Plus" @click="$emit('intake')">新建工单</el-button>
       </header>
@@ -65,7 +65,7 @@
           </select>
         </div>
       </details>
-      <div class="scroll">
+      <div class="scroll" :aria-busy="loading">
         <table>
           <thead>
             <tr>
@@ -149,7 +149,18 @@
           </tbody>
         </table>
       </div>
-      <el-empty v-if="!rows.length" description="没有匹配的反馈" :image-size="60" />
+      <div v-if="error" class="pagination" role="alert">{{ error }} <el-button @click="retry++">重试</el-button></div>
+      <p v-else-if="loading" class="pagination" role="status">正在加载工单…</p>
+      <el-empty v-else-if="total === 0" description="没有匹配的反馈" :image-size="60" />
+      <nav v-if="total !== null && total > 0" class="pagination" aria-label="工单分页">
+        <label>每页条数
+          <select v-model.number="listSize" class="feedback-select" aria-label="每页条数">
+            <option v-for="n in [10, 20, 50, 100]" :key="n" :value="n">{{ n }} 条</option>
+          </select>
+        </label>
+        <el-pagination v-model:current-page="listPage" :page-size="listSize" :total="total"
+          :pager-count="5" layout="prev, pager, next" prev-text="上一页" next-text="下一页" />
+      </nav>
     </section>
   </div>
 </template>
@@ -159,7 +170,8 @@ import { feedbackKinds, productSummary } from './prototype'
 import { openTicketRow } from './ticketRow'
 import TicketActions from './TicketActions.vue'
 
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { feedbackJson } from './api'
 import { ArrowDown, Plus, Search } from '@element-plus/icons-vue'
 import { stageLabel, currentTier, urgencyNames, tierNames, type Ticket } from './prototype'
 import { latest } from './queueFacts'
@@ -177,6 +189,8 @@ defineEmits<{
 const session = useFeedbackSession()
 const {
   view,
+  listPage,
+  listSize,
   search,
   priority,
   sort,
@@ -195,44 +209,44 @@ onMounted(() => {
   timer = setInterval(() => (now.value = Date.now()), 30000)
 })
 onUnmounted(() => clearInterval(timer))
-const rows = computed(() => {
-  const rank = { 高: 0, 中: 1, 低: 2 }
-  return props.tickets
-    .filter(
-      (t) =>
-        inView(t, view.value) &&
-        (!kindFilter.value || (t.product?.kind || '待判断') === kindFilter.value) &&
-        (!urgencyFilter.value || t.urgency === urgencyFilter.value) &&
-        (!tagFilter.value || t.tags.some((tag) => tag.key === tagFilter.value)) &&
-        (timeScope.value === '全部时限' ||
-          (t.stage !== '已结案' &&
-            (timeScope.value === '已超时'
-              ? dueTime(t) < now.value
-              : dueTime(t) >= now.value && dueTime(t) <= now.value + 7_200_000))) &&
-        (priority.value === '全部优先级' || priority.value === t.priority) &&
-        [
-          t.id,
-          t.title,
-          productSummary(t.product),
-          t.source,
-          t.owner,
-          t.team,
-          t.awaitingInfo?.collector,
-          t.target?.member,
-          t.target?.team
-        ]
-          .join(' ')
-          .toLowerCase()
-          .includes(search.value.trim().toLowerCase())
+const rows = shallowRef<Ticket[]>([])
+const total = ref<number | null>(null)
+const loading = ref(false), error = ref(''), retry = ref(0)
+const pageQuery = computed(() => new URLSearchParams({
+  view: view.value, page: String(listPage.value), size: String(listSize.value),
+  q: search.value.trim(), priority: priority.value === '全部优先级' ? '' : priority.value,
+  time: timeScope.value, sort: sort.value, kind: kindFilter.value,
+  urgency: urgencyFilter.value, tag: tagFilter.value
+}).toString())
+
+watch([pageQuery, () => props.tickets, now, retry], async ([query], previous, onCleanup) => {
+  const request = new AbortController()
+  onCleanup(() => request.abort())
+  if (query !== previous?.[0]) rows.value = []
+  loading.value = true
+  error.value = ''
+  try {
+    const reply = await feedbackJson<{ items: Ticket[]; total: number; page: number; revision: number }>(
+      'tickets?' + query, { signal: request.signal }
     )
-    .sort((a, b) =>
-      sort.value === '按编号'
-        ? a.id.localeCompare(b.id)
-        : sort.value === '按优先级'
-          ? rank[a.priority] - rank[b.priority] || dueTime(a) - dueTime(b)
-          : dueTime(a) - dueTime(b)
-    )
-})
+    if (request.signal.aborted) return
+    if (reply.revision > session.getRevision()) {
+      await session.load()
+      if (request.signal.aborted) return
+      if (session.error) throw new Error(session.error)
+    }
+    rows.value = reply.items
+    total.value = reply.total
+    listPage.value = reply.page
+  } catch (cause) {
+    if (request.signal.aborted) return
+    error.value = cause instanceof Error ? cause.message : '加载列表失败'
+    rows.value = []
+    total.value = null
+  } finally {
+    if (!request.signal.aborted) loading.value = false
+  }
+}, { immediate: true })
 </script>
 <style scoped>
 .label-filter {
@@ -324,6 +338,18 @@ const rows = computed(() => {
   min-width: 180px;
   flex: 1;
 }
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 20px;
+  border-top: 1px solid var(--el-border-color-lighter);
+  font-size: 13px;
+}
+.pagination label { display: flex; align-items: center; gap: 6px; }
+.pagination :deep(.el-pagination) { flex-wrap: wrap; }
 .scroll {
   overflow: auto;
 }

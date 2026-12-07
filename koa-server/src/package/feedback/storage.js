@@ -195,12 +195,43 @@ async function file(id) {
   check(item, '附件不存在', 404);
   return { item, stream: fs.openDownloadStream(oid) };
 }
+// The desk uses the same revision as workflow actions, including pending handoffs.
+function deskPage(state, query, page, size) {
+  const { inView, dueTime, views } = require('../../../../shared/feedback/queue.ts');
+  const { productSummary } = require('../../../../shared/feedback/prototype.ts');
+  const rank = { 高: 0, 中: 1, 低: 2 };
+  const now = Date.now();
+  const search = String(query.q || '').trim().toLowerCase();
+  check(views.includes(query.view), '工单视图无效');
+  const matching = state.tickets.filter((t) => {
+    if (!inView(t, query.view) || (query.kind && (t.product?.kind || '待判断') !== query.kind)
+      || (query.urgency && t.urgency !== query.urgency)
+      || (query.tag && !t.tags.some((tag) => tag.key === query.tag))
+      || (query.priority && t.priority !== query.priority)) return false;
+    const due = dueTime(t);
+    if (query.time === '已超时' && (t.stage === '已结案' || due >= now)) return false;
+    if (query.time === '两小时内到期' && (t.stage === '已结案' || due < now || due > now + 7200000)) return false;
+    return !search || [t.id, t.title, productSummary(t.product), t.source, t.owner, t.team,
+      t.awaitingInfo?.collector, t.target?.member, t.target?.team].join(' ').toLowerCase().includes(search);
+  });
+  matching.sort((a,b) => {
+    const byId = Number(a.id.slice(3)) - Number(b.id.slice(3));
+    if (query.sort === '按编号') return byId;
+    const byDue = dueTime(a) - dueTime(b) || byId;
+    return query.sort === '按优先级' ? rank[a.priority] - rank[b.priority] || byDue : byDue;
+  });
+  const total = matching.length;
+  const current = Math.min(page, Math.max(1, Math.ceil(total / size)));
+  return { items: matching.slice((current - 1) * size, current * size), total, page: current, revision: state.revision };
+}
 async function list(query) {
-  const { revision } = await read();
+  const state = await read();
+  const { revision } = state;
   const number = (s, d) =>
     Number.isSafeInteger(Number(s)) && Number(s) > 0 ? Number(s) : d;
   const page = Math.min(1000000, number(query.page, 1)),
     size = Math.min(100, number(query.size, 50));
+  if (query.view) return deskPage(state, query, page, size);
   const filter = {};
   if (query.stage) filter.stage = String(query.stage);
   if (query.q) {

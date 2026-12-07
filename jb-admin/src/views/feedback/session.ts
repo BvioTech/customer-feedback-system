@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { FeedbackError, feedbackJson } from './api'
 import { availableActions, type Ticket, type Urgency } from './prototype'
@@ -43,6 +43,9 @@ export const useFeedbackSession = defineStore('feedback', () => {
   const urgencyFilter = ref<Urgency | ''>(''),
     tagFilter = ref(''),
     kindFilter = ref('')
+  const listPage = ref(1), listSize = ref(20)
+  watch([view, search, priority, sort, timeScope, tagFilter, kindFilter, urgencyFilter, listSize],
+    () => { listPage.value = 1 }, { flush: 'sync' })
   const enabledChannels = computed(() => channels.value.filter((c) => c.enabled))
   const tagOptions = computed(() =>
     catalog.value.filter((t) => t.enabled).sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
@@ -65,6 +68,8 @@ export const useFeedbackSession = defineStore('feedback', () => {
     channels.value = []
     catalog.value = []
     view.value = '全部工单'
+    listPage.value = 1
+    listSize.value = 20
     search.value = ''
     priority.value = '全部优先级'
     sort.value = '按处理时限'
@@ -188,6 +193,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
     error,
     busy,
     viewer,
+    getRevision: () => revision,
     load,
     reset,
     perform,
@@ -200,6 +206,8 @@ export const useFeedbackSession = defineStore('feedback', () => {
     canAssign,
     canGroup,
     view,
+    listPage,
+    listSize,
     search,
     priority,
     sort,
