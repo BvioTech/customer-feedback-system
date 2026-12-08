@@ -342,7 +342,8 @@ function execute(w, kind, p, files, user) {
     check(rules && rules.hours && rules.handoffs, '请填写完整的流程与时效规则');
     const hours = {};
     for (const stage of Object.keys(stageHours)) {
-      const h = rules.hours[stage];
+      const h = stage === '待确认发布结果' && !Object.hasOwn(rules.hours, stage)
+        ? w.workflow.hours[stage] : rules.hours[stage];
       check(Number.isInteger(h * 4) && typeof h === 'number' && h >= 0.25 && h <= 720, stage + '时限须为 0.25 至 720 小时，按刻钟设置');
       hours[stage] = h;
     }

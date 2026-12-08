@@ -50,10 +50,10 @@ export const feedbackPages = [
   },
   {
     key: 'deliveries',
-    title: '验收与回访',
+    title: '发布结果确认',
     group: '反馈处理流程',
-    stage: '二级 → 一级',
-    hint: '二级验收交付结果，再由一级回到原渠道回访结案'
+    stage: '三级',
+    hint: '确认发布后的实际效果，已解决即可关闭，有问题直接退回研发'
   },
   {
     key: 'reports',
@@ -74,7 +74,7 @@ export const feedbackPages = [
     title: '办理流程',
     group: '统计与流程',
     stage: '',
-    hint: '查看各环节的责任团队、交接去向和回访路径'
+    hint: '查看各环节的责任团队、办理时限和关闭条件'
   }
 ] as const
 export type FeedbackPage = (typeof feedbackPages)[number]['key']

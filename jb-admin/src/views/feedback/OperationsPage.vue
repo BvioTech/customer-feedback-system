@@ -6,7 +6,7 @@
       :description="
         page === 'reports'
           ? '选择指标或责任部门，查看对应的原始工单。'
-          : '查看每一步的责任团队、交接去向和回访路径。'
+          : '查看每一步的责任团队、交接去向和关闭条件。'
       "
     />
     <div class="work-surface">
@@ -142,7 +142,8 @@ const metrics: { name: string; test: (t: Ticket) => boolean }[] = [
   { name: '全部反馈', test: () => true },
   { name: '未结超时', test: (t) => t.stage !== '已结案' && dueTime(t) < now.value },
   { name: '已批准研发', test: (t) => !!t.task },
-  { name: '待验收回访', test: (t) => ['结果回传', '渠道回访'].includes(t.stage) },
+  { name: '待确认发布结果', test: (t) => t.stage === '待确认发布结果' },
+  { name: '待业务回访', test: (t) => ['结果回传', '渠道回访'].includes(t.stage) },
   { name: '已关闭', test: (t) => t.stage === '已结案' }
 ]
 const channelRows = computed(() =>
@@ -169,7 +170,7 @@ const steps = computed(() => {
   return [
     ['一级 · 收件初筛', '渠道组', ['交业务核实', enabled('提交产品评估') && '直送产品评估', enabled('登记处理办法') && '登记处理办法', '终止关闭'].filter(Boolean).join(' / ')],
     ['二级 · 业务核实与评估', handoffRoute('一线初筛', policy)!.team + '、产品评估组', [enabled('请二级专项协查') && '专项协查', '评估后交研发或退回补证', enabled('转业务处置') && '转业务处置', '终止关闭'].filter(Boolean).join(' / ')],
-    ['三级 · 研发交付', '研发组、测试组、发布组', (enabled('交付已验证修复') ? '可直接交付已验证修复，或提交复验。' : '修复后须复验并登记发布。') + '交付后逐级验收，由原渠道回访结案。']
+    ['三级 · 研发交付', '研发组、测试组、发布组', (enabled('交付已验证修复') ? '可直接交付已验证修复，或提交复验。' : '修复后须复验并登记发布。') + '发布人确认实际效果后关闭；有问题直接退回研发。']
   ]
 })
 </script>

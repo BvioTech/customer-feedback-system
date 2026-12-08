@@ -192,11 +192,10 @@ try {
   await action('提交复验', '吴桐')
   await action('复验通过', '罗敏')
   await action('登记发布', '孙昕', '已发布', { version: '3.1', scope: '试点' })
-  while (state.tickets[0].stage === '结果回传') {
-    const actor = { 产品评估组: '何佳', 业务运营组: '周扬' }[state.tickets[0].team]
-    await action('回传下一节点', actor)
-  }
-  await action('确认解决', '林悦', '原渠道复测通过', { category: '版本修复' }, worker)
+  assert.equal(state.tickets[0].stage, '待确认发布结果')
+  assert.equal(state.tickets[0].owner,'孙昕')
+  assert.equal((await post('action',{id,label:'回传下一节点',actor:'孙昕',note:'旧操作'})).code,422)
+  await action('确认并关闭', '孙昕', '发布后复测通过')
   assert.equal(state.tickets[0].stage, '已结案')
   assert.ok(state.tickets[0].logs.every((e) => e.recordedBy))
   // A well-evidenced report needs one intake decision and one product decision.
@@ -368,7 +367,7 @@ try {
   await delivery.getByLabel('生效范围').fill('两台联调设备')
   await delivery.locator('button[type=submit]').click()
   await delivery.waitFor({state:'hidden'})
-  await page.getByText('交付验收中',{exact:true}).waitFor()
+  await page.getByRole('button',{name:'确认并关闭',exact:true}).waitFor()
   await page.goto(ui + '/feedback/tickets/new')
   await page.getByRole('button',{name:'从飞书导入'}).click()
   const imp = page.getByRole('dialog',{name:'从飞书导入'})
@@ -503,6 +502,14 @@ try {
     assert.match(db.databaseName, /^feedback_e2e_[a-f0-9]{32}$/)
     await db.collection('feedback_commits').deleteMany({})
     await db.collection('feedback_ticket_views').deleteMany({})
+    // A release already waiting for a business reviewer keeps its owner and SLA.
+    const oldRelease = tickets.find(t => t.id === 'FB-111')
+    Object.assign(oldRelease,{stage:'结果回传',team:'产品评估组',owner:'何佳'})
+    const oldEvent = oldRelease.logs.findLast(e => e.action === '登记发布')
+    Object.assign(oldEvent.flow.to,{stage:'结果回传',tier:2,team:oldRelease.team,owner:oldRelease.owner})
+    oldEvent.timing.stage = '结果回传'
+    const oldPolicy = require('../shared/feedback/workflow.ts').defaultWorkflow()
+    delete oldPolicy.hours.待确认发布结果
     const changes = tickets.map(({ logs, materials = [], ...fields }) => ({
       id: fields.id,
       fields,
@@ -514,13 +521,20 @@ try {
       .insertOne({
         _id: 1,
         changes,
-        settings: { groups: [{ id: 'P-01', title: '跨账期退款核对', ids: ['FB-101', 'FB-102'] }] },
+        settings: { workflow:oldPolicy, groups: [{ id: 'P-01', title: '跨账期退款核对', ids: ['FB-101', 'FB-102'] }] },
         blobIds,
         kind:'fixture',at:new Date(),principal: 'fixture',
         requestId: randomUUID()
       })
     server = launch(serverDir, ['app.js'], env)
     await login()
+    const migrated = (await json('/feedback/tickets/FB-111', worker)).data.ticket
+    assert.deepEqual([migrated.stage,migrated.team,migrated.owner,migrated.deadline],
+      ['待确认发布结果',oldRelease.team,oldRelease.owner,oldRelease.deadline])
+    assert.equal(migrated.logs.findLast(e => e.action === '登记发布').flow.to.stage,'结果回传')
+    const pending = (await json('/feedback/tickets?' + new URLSearchParams({view:'待确认发布结果'}), worker)).data
+    assert.ok(pending.items.some(t => t.id === oldRelease.id))
+    assert.equal((await json('/feedback/workspace',worker)).data.state.workflow.hours.待确认发布结果,oldPolicy.hours.结果回传)
     const legacy = spawn(process.execPath, ['e2e/feedback-prototype.mjs'], {
       cwd: adminDir,
       env: {

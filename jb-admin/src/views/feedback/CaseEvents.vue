@@ -169,6 +169,7 @@ function headline(entry: LogEntry) {
     case '提交复验':
       return from.team + '提交修改，由' + to.team + '复验'
     case '退回研发':
+      if (from.stage === '待确认发布结果') return assignee(from) + '确认发布结果时发现问题，退回研发修改'
       return from.team + '复验未通过，退回' + to.team + '修改'
     case '原范围退回研发':
       return from.team + '按原批准范围退回' + to.team + '修改'
@@ -178,6 +179,7 @@ function headline(entry: LogEntry) {
       return from.team + '复验通过，交' + to.team + '安排发布'
     case '登记发布':
     case '交付已验证修复':
+      if (to.stage === '待确认发布结果') return from.team + '交付' + (entry.release?.version || '修复版本') + '，由' + assignee(to) + '确认发布结果'
       return (
         from.team +
         '发布' +
@@ -198,6 +200,8 @@ function headline(entry: LogEntry) {
       return '材料已收到，交回' + assignee(to) + '继续' + to.stage
     case '请求补充':
       return from.team + '请求补充材料'
+    case '确认并关闭':
+      return assignee(from) + '确认发布结果，关闭工单'
     case '确认解决':
       return '原渠道回访确认解决，工单关闭'
     case '转业务处置':

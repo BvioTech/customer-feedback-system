@@ -117,15 +117,15 @@ try {
   await board.getByLabel('时限筛选').selectOption('全部时限');
   const deskRow = board.locator('tr').filter({has:page.getByRole('link',{name:/导出的门店编码/})});
   await deskRow.getByRole('button',{name:'更多办理操作'}).click();
-  await page.getByRole('menuitem',{name:'原范围退回研发',exact:true}).click();
-  const quickReturn = page.getByRole('dialog',{name:'原范围退回研发'});
+  await page.getByRole('menuitem',{name:'退回研发',exact:true}).click();
+  const quickReturn = page.getByRole('dialog',{name:'退回研发'});
   await quickReturn.waitFor();
   assert.equal(new URL(page.url()).pathname, '/admin/feedback/workbench');
   await quickReturn.getByRole('button',{name:'取消'}).click();
   await deskRow.locator('[data-label="最近处置"]').click();
   const progress = detail.getByRole('region',{name:'闭环进度'});
-  await progress.locator('.track [aria-current="step"]').getByText('交付验收中').waitFor();
-  assert.equal(await progress.locator('.return-route li').count(),3);
+  await progress.locator('.track [aria-current="step"]').getByText('待确认发布结果').waitFor();
+  assert.equal(await progress.locator('.return-route li').count(),0);
   const levels = detail.getByRole('region',{name:'分级处置'});
   assert.equal(await levels.count(),0);
   if(process.env.DETAIL_IMAGE) await page.screenshot({path:process.env.DETAIL_IMAGE});
@@ -179,7 +179,7 @@ try {
   await navigation.getByRole('button',{name:'反馈处理流程',expanded:true}).click();
   assert.deepEqual(await navigation.getByRole('link').allTextContents(),['我的待办','全部工单','业务管理']);
   await navigation.getByRole('button',{name:'反馈处理流程'}).click();
-  assert.deepEqual((await navigation.getByRole('region',{name:'反馈处理流程'}).getByRole('link').allTextContents()).map(s=>s.replace(/\s+/g,'')),['登记与初筛一级','核实与分流二级','评估是否交研发二级','修复与测试三级','登记发布三级','验收与回访二级→一级']);
+  assert.deepEqual((await navigation.getByRole('region',{name:'反馈处理流程'}).getByRole('link').allTextContents()).map(s=>s.replace(/\s+/g,'')),['登记与初筛一级','核实与分流二级','评估是否交研发二级','修复与测试三级','登记发布三级','发布结果确认三级']);
   await side.getByRole('button',{name:'收起导航'}).click();
   await navigation.getByRole('link',{name:'评估是否交研发',exact:true}).click();
   await page.getByRole('heading',{name:'评估是否交研发',exact:true}).waitFor();
@@ -193,7 +193,7 @@ try {
     await side.getByRole('link', {name, exact:true}).click();
     await page.locator('.module').getByRole('heading', {name, exact:true}).waitFor();
   }
-  for (const name of ['我的待办','登记与初筛','核实与分流','评估是否交研发','修复与测试','登记发布','验收与回访','工单统计','办理流程']) {
+  for (const name of ['我的待办','登记与初筛','核实与分流','评估是否交研发','修复与测试','登记发布','发布结果确认','工单统计','办理流程']) {
     await goToModule(name);
     assert.ok(await page.locator('.module tbody tr, .module .task, .module .review-item').count(), name);
     await page.setViewportSize({width:650,height:800});
@@ -238,9 +238,9 @@ try {
   await page.locator('.module tbody').getByRole('button',{name:'登记发布',exact:true}).click();
   await page.getByRole('dialog').getByLabel('发布版本').waitFor();
   await page.getByRole('button',{name:'取消',exact:true}).click();
-  await goToModule('验收与回访');
-  await page.getByRole('button',{name:/^退回跟进/}).click();
-  await page.locator('.module tbody tr').filter({hasText:'FB-114'}).waitFor();
+  await goToModule('发布结果确认');
+  await page.getByRole('region',{name:'发布结果确认',exact:true}).getByRole('button',{name:/^待确认发布结果/}).click();
+  await page.locator('.module tbody tr').filter({hasText:'FB-111'}).waitFor();
   await goToModule('工单统计');
   await page.getByRole('region',{name:'工单统计',exact:true}).getByRole('combobox',{name:/来源渠道/}).selectOption({label:'电话'});
   await page.locator('.bars button').filter({hasText:'渠道组'}).click();
@@ -400,8 +400,8 @@ try {
   await act('提交复验', '修正跨年边界');
   await act('复验通过', '三笔样本均符合验收标准');
   await act('登记发布', '2.4.1 对试点环境生效');
-  await detail.locator('.case-heading').getByText(/二级分析评估/).waitFor();
-  await act('原范围退回研发', '二级验收发现一个已批准场景仍失败');
+  await detail.getByRole('button',{name:'确认并关闭',exact:true}).waitFor();
+  await act('退回研发', '发布后发现一个已批准场景仍失败');
   await progress.locator('.track li').nth(1).getByText('已办理').waitFor();
   await detail.locator('.case-heading').getByText(/三级研发/).waitFor();
   await act('提交复验', '已修复原验收场景');
@@ -414,17 +414,11 @@ try {
     await page.getByLabel('选择发布版本').selectOption(v);
     await page.locator('.journal li').filter({hasText:'对账验证样本'}).getByText(v,{exact:true}).waitFor();
   }
-  await goToModule('验收与回访');
+  await goToModule('发布结果确认');
   await page.locator('.module tbody tr').filter({hasText:'对账验证样本'}).locator('td[data-label="交付内容"]').click();
-  for (const department of ['产品评估组', '技术支持组', '业务运营组']) {
-    assert.ok((await progress.locator('.handoff b').first().innerText()).includes(department));
-    await act('回传下一节点', '已验证本节点负责的场景');
-  }
-  await detail.locator('.case-heading').getByText(/一级初筛/).waitFor();
-  assert.ok((await progress.locator('.handoff b').first().innerText()).endsWith(await detail.locator('dd').first().innerText()));
-  await act('仍有问题', '第三笔仍失败');
-  await detail.getByRole('button', { name: '提交评估' }).waitFor();
-  assert.ok((await progress.locator('.handoff b').first().innerText()).startsWith('业务运营组'));
+  assert.ok((await progress.locator('.handoff b').first().innerText()).includes('发布组'));
+  await act('确认并关闭', '对照 2.4.2 复测，三个样本均通过');
+  await detail.getByText('关闭依据 · 版本修复').waitFor();
   await side.getByRole('link',{name:'全部工单',exact:true}).click();
   await page.getByRole('group',{name:'工单状态筛选'}).getByRole('button', { name: /^全部工单/ }).click();
   await board.getByRole('link', { name: /批量导出后/ }).click();

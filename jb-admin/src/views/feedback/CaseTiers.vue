@@ -55,7 +55,7 @@ const expanded = ref<Tier>()
 const names: Record<Tier, string> = {
   1: '一级 · 渠道初筛与回访',
   2: '二级 · 分析、评估与验收',
-  3: '三级 · 研发、测试与发布'
+  3: '三级 · 研发交付与结果确认'
 }
 const summaries = computed(() =>
   tiers.map((tier) => {
@@ -68,7 +68,7 @@ const summaries = computed(() =>
     const current = currentTier(t) === tier && t.stage !== '已结案'
     const reached = events.length > 0 || t.logs.some((e) => e.flow?.to.tier === tier)
     const pending = t.stage === '待接单' && tier === 2
-    const pastReturn = t.stage === '渠道回访' || t.stage === '结果回传' || t.stage === '已结案'
+    const pastReturn = t.stage === '待确认发布结果' || t.stage === '渠道回访' || t.stage === '结果回传' || t.stage === '已结案'
     const status = current
       ? stageLabel(t)
       : t.stage === '已结案' && tier === currentTier(t)

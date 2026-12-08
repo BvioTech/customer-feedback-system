@@ -385,7 +385,7 @@ import ProblemDescription from './ProblemDescription.vue'
 import { useIntersectionObserver } from '@vueuse/core'
 import { currentHandler, latest, reason, reviewSubmissions } from './queueFacts'
 const decisionButtons: Record<string, string> = {
-  提交产品评估: '交给产品评估组', 提交评估: '交给产品评估组', 批准进入研发: '交给研发组',
+  确认并关闭: '确认并关闭', 提交产品评估: '交给产品评估组', 提交评估: '交给产品评估组', 批准进入研发: '交给研发组',
   升级到业务组: '交给业务组核实'
 }
 import TicketLink from './TicketLink.vue'
@@ -511,8 +511,7 @@ const originalId = ref(''),
 const terminating = computed(
   () =>
     mode.value === 'action' &&
-    activeAction.value?.next === '已结案' &&
-    activeAction.value.label !== '确认解决'
+    ['终止并关闭', '标记重复登记'].includes(activeAction.value?.label || '')
 )
 const actionTicketId = ref('')
 const actionTicket = computed(() => tickets.value.find((t) => t.id === actionTicketId.value))

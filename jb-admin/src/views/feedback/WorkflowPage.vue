@@ -159,33 +159,8 @@
                   </button>
                 </td>
                 <td v-for="c in columns" :key="c.label" :data-label="c.label">
-                  <ol
-                    v-if="
-                      page === 'deliveries' &&
-                      c.label === '回传路径 / 回访人' &&
-                      t.stage === '结果回传'
-                    "
-                    class="relay"
-                  >
-                    <li
-                      v-for="(team, i) in [...t.returnPath].reverse()"
-                      :key="i"
-                      :class="{ here: t.returnPath.length - 1 - i === t.returnStep }"
-                    >
-                      {{ team
-                      }}<small>{{
-                        t.returnPath.length - 1 - i > t.returnStep
-                          ? '已验收'
-                          : t.returnPath.length - 1 - i === t.returnStep
-                            ? '当前验收'
-                            : i === t.returnPath.length - 1
-                              ? '待回访'
-                              : '待验收'
-                      }}</small>
-                    </li>
-                  </ol>
                   <span
-                    v-else-if="c.label === '处理阶段' || c.label === '我的责任'"
+                    v-if="c.label === '处理阶段' || c.label === '我的责任'"
                     class="stage-label"
                     >{{ c.value(t) }}</span
                   >
@@ -273,7 +248,6 @@ import {
   currentHandler,
   workRole,
   rework,
-  returnRoute,
   returnedDelivery
 } from './queueFacts'
 import ReviewDesk from './ReviewDesk.vue'
@@ -298,7 +272,7 @@ const purpose: Record<Section, string> = {
   reviews: '二级 · 明确验收条件和研发优先级',
   tasks: '三级 · 按验收标准修复、复验',
   releases: '三级 · 记录交付版本与生效范围',
-  deliveries: '二级验收后，由一级跟进人回访'
+  deliveries: '按发布版本核对实际效果，确认后关闭，有问题直接退回研发'
 }
 const pageTitle = computed(() => feedbackPages.find((p) => p.key === props.page)!.title)
 const { workPerson: person } = storeToRefs(session)
@@ -386,7 +360,7 @@ function searchMatches(t: Ticket) {
 function bucket(t: Ticket) {
   if (props.page === 'inbox') return t.source
   if (props.page === 'work') return relation(t)
-  if (props.page === 'deliveries' && returnedDelivery(t)) return '退回跟进'
+  if (props.page === 'deliveries' && returnedDelivery(t)) return '已退回研发'
   return stageLabel(t)
 }
 const rows = computed(() =>
@@ -405,10 +379,7 @@ const rows = computed(() =>
       case 'releases':
         return t.stage === '待发布' || !!t.release
       case 'deliveries':
-        return (
-          !t.resolution?.stoppedAt &&
-          (['结果回传', '渠道回访', '已结案'].includes(t.stage) || returnedDelivery(t))
-        )
+        return t.stage === '待确认发布结果' || !!t.release
       default:
         return false
     }
@@ -487,15 +458,11 @@ const cols: Record<Section, Column[]> = {
               .slice(-1)[0]
               ?.detail.split(' ｜ ')[0] || '待登记'
     },
-    { label: '回传路径 / 回访人', value: returnRoute },
     {
-      label: '回访结果',
-      value: (t) =>
-        t.resolution
-          ? t.resolution.category + ' · ' + t.resolution.evidence
-          : returnedDelivery(t)
-            ? '退回跟进 · ' + reason(latest(t, ['仍有问题', '原范围退回研发']))
-            : t.stage
+      label: '确认结果',
+      value: (t) => t.resolution?.evidence || (returnedDelivery(t)
+        ? '已退回研发 · ' + reason(latest(t, ['退回研发', '原范围退回研发']))
+        : stageLabel(t))
     }
   ]
 }
@@ -510,7 +477,7 @@ function canActInQueue(t: Ticket) {
     case 'releases':
       return t.stage === '待发布'
     case 'deliveries':
-      return ['结果回传', '渠道回访'].includes(t.stage) || returnedDelivery(t)
+      return t.stage === '待确认发布结果'
     case 'triage':
       return true
     default:

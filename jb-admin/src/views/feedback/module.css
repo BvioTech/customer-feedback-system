@@ -258,25 +258,6 @@ td:last-child {
   display: block;
   margin-top: 3px;
 }
-.relay {
-  display: flex;
-  align-items: start;
-  gap: 4px;
-  flex-wrap: wrap;
-  padding: 0;
-  list-style: none;
-}
-.relay li {
-  border-inline-start: 2px solid var(--el-border-color);
-  padding-left: 6px;
-}
-.relay .here {
-  color: var(--el-color-primary);
-  border-color: currentColor;
-}
-.relay small {
-  margin: 0;
-}
 @media (max-width: 800px) {
   .module header,
   .filters {
@@ -443,9 +424,6 @@ td:last-child {
 .flow-table tbody tr:not(:last-child) td:first-child {
   background: linear-gradient(var(--el-border-color), var(--el-border-color)) 18px calc(50% + 7px) /
     2px 100% no-repeat;
-}
-.relay li.here {
-  background: var(--el-color-primary-light-9);
 }
 @media (max-width: 1020px) {
   [data-page='tasks'] .lanes {

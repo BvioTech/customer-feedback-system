@@ -9,6 +9,7 @@ export type Stage =
   | '研发修改'
   | '测试复验'
   | '待发布'
+  | '待确认发布结果'
   | '结果回传'
   | '渠道回访'
   | '已结案'
@@ -54,12 +55,13 @@ const stageTier: Record<Exclude<Stage, '待接单'>, Tier> = {
   结果回传: 2,
   研发修改: 3,
   测试复验: 3,
+  待确认发布结果: 3,
   待发布: 3
 }
 export function currentTier(t: Ticket): Tier {
   // Pending assignments still belong to their sender until accepted.
   if (t.stage === '待接单') return t.target?.stage === '专项核实' ? 2 : 1
-  return stageTier[t.resolution?.stoppedAt || t.stage]
+  return stageTier[t.resolution?.closedFrom || t.resolution?.stoppedAt || t.stage]
 }
 export interface LogEntry {
   timing?: { version: number; stage: TimedStage; dueAt: number }
@@ -168,6 +170,7 @@ export interface Ticket {
     category: string
     evidence: string
     actor: string
+    closedFrom?: '待确认发布结果'
     stoppedAt?: DecisionStage
     duplicateOf?: string
   }
@@ -291,14 +294,18 @@ const actions: Record<Stage, Action[]> = {
     { label: '转业务处置', next: '结果回传', prompt: '决定依据与业务处理建议' }
   ],
   研发修改: [
-    { label: '交付已验证修复', next: '结果回传', prompt: '修复内容、验证结果与交付说明' },
+    { label: '交付已验证修复', next: '待确认发布结果', prompt: '修复内容、验证结果与交付说明' },
     { label: '提交复验', next: '测试复验', prompt: '修改内容与复验方法', assignee: '测试组' }
   ],
   测试复验: [
     { label: '复验通过', next: '待发布', prompt: '环境、步骤与测试结果', assignee: '发布组' },
     { label: '退回研发', next: '研发修改', prompt: '仍然失败的场景', assignee: '研发组' }
   ],
-  待发布: [{ label: '登记发布', next: '结果回传', prompt: '实际版本、适用范围与验证步骤' }],
+  待发布: [{ label: '登记发布', next: '待确认发布结果', prompt: '实际版本、适用范围与验证步骤' }],
+  待确认发布结果: [
+    { label: '确认并关闭', next: '已结案', prompt: '发布结果与确认依据' },
+    { label: '退回研发', next: '研发修改', prompt: '发布后仍存在的问题', assignee: '研发组' }
+  ],
   结果回传: [{ label: '回传下一节点', next: '结果回传', prompt: '本节点的验收结论与交接说明' }],
   渠道回访: [
     { label: '确认解决', next: '已结案', prompt: '原渠道回访情况与确认依据' },
@@ -509,6 +516,8 @@ export function applyAction(
       duplicateOf: original?.id
     }
   }
+  if (action.label === '确认并关闭' && ticket.stage === '待确认发布结果')
+    ticket.resolution = { category: '版本修复', evidence: note.trim(), actor: actor.trim(), closedFrom: '待确认发布结果' }
   const event: LogEntry = {
     at: eventTime(),
     action: action.label,
@@ -524,7 +533,7 @@ export function applyAction(
       tierNames[fromTier] +
       ' → ' +
       tierNames[
-        ticket.resolution?.stoppedAt
+        (ticket.resolution?.stoppedAt || ticket.resolution?.closedFrom)
           ? fromTier
           : destination === '待接单'
             ? 2

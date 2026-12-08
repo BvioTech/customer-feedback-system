@@ -190,8 +190,8 @@ const entries = computed(() => [
     name: feedbackPage('deliveries').title,
     path: 'deliveries',
     icon: Finished,
-    count: session.tickets.filter((t) => ['结果回传', '渠道回访'].includes(t.stage)).length,
-    unit: '条待验收或回访'
+    count: session.tickets.filter((t) => t.stage === '待确认发布结果').length,
+    unit: '条待确认发布结果'
   }
 ])
 const urgent = computed(() =>
