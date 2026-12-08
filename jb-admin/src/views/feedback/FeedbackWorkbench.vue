@@ -1,5 +1,5 @@
 <template>
-  <main class="bench" :class="{ 'ticket-view': selected }">
+  <main class="bench" :class="{ 'ticket-view': selected, 'list-view': !isTicket && (section === 'workbench' || workflowSection) }">
     <DeskQueue
       v-if="!isTicket && section === 'workbench'"
       :tickets="tickets"
@@ -472,6 +472,7 @@ async function submit() {
   background: var(--el-bg-color-page);
   color: var(--el-text-color-primary);
 }
+.bench.list-view { overflow: hidden; }
 .bench.ticket-view { overflow: hidden; padding: 0; }
 .case { height: 100%; display: flex; flex-direction: column; --case-edge: var(--panel-radius); }
 .case-scroll {

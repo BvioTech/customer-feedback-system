@@ -1,5 +1,5 @@
 <template>
-  <section class="module process-page" :data-page="page" :aria-label="info.title">
+  <section class="module process-page list-page" :data-page="page" :aria-label="info.title">
     <PageHeading :title="info.title" :description="info.hint" :icon="feedbackIcons[page]">
       <el-button v-if="page === 'inbox'" type="primary" @click="$emit('intake')">新建工单</el-button>
       <label v-if="page === 'work' && session.viewer?.admin">查看员工
@@ -8,15 +8,17 @@
         </select>
       </label>
     </PageHeading>
-    <div class="work-surface">
-      <div class="filters">
-        <button v-for="label in workflowBuckets[page]" :key="label" :aria-pressed="state.bucket === label" @click="state.bucket = label">
-          {{ label }} <small>{{ counts[label] ?? '…' }}</small>
-        </button>
+    <div class="work-surface list-card">
+      <div class="list-tools">
+        <div class="filters">
+          <button v-for="label in workflowBuckets[page]" :key="label" :aria-pressed="state.bucket === label" @click="state.bucket = label">
+            {{ label }} <small>{{ counts[label] ?? '…' }}</small>
+          </button>
+        </div>
+        <TicketListFilters :filters="state" search-label="搜索工单" />
       </div>
-      <TicketListFilters :filters="state" search-label="搜索工单" />
-      <div v-if="rows.length" class="scroll">
-        <table class="case-table">
+      <div :key="pageQuery" class="scroll list-content" :aria-busy="loading" role="region" aria-label="可滚动的工单内容" tabindex="0">
+        <table v-if="rows.length" class="case-table">
           <thead><tr><th>反馈事项</th><th>{{ page === 'tasks' ? '研发处理要求' : '问题描述' }}</th><th>当前状态</th><th>当前处置人</th><th>操作</th></tr></thead>
           <tbody>
             <tr v-for="t in rows" :key="t.id" class="ticket-list-row" @click="openTicketRow">
@@ -33,10 +35,10 @@
             </tr>
           </tbody>
         </table>
+        <p v-if="error" role="alert">{{ error }} <el-button @click="retry++">重试</el-button></p>
+        <p v-else-if="loading" role="status">正在加载工单…</p>
+        <el-empty v-else-if="total === 0" description="没有匹配的工单" :image-size="44" />
       </div>
-      <p v-if="error" role="alert">{{ error }} <el-button @click="retry++">重试</el-button></p>
-      <p v-else-if="loading" role="status">正在加载工单…</p>
-      <el-empty v-else-if="total === 0" description="没有匹配的工单" :image-size="44" />
       <TicketPagination v-if="total !== null && total > 0" v-model:page="state.listPage" v-model:size="state.listSize" :total="total" />
     </div>
   </section>
@@ -89,3 +91,4 @@ function canAct(t: Ticket) {
 }
 </script>
 <style scoped src="./module.css"></style>
+<style scoped src="./ticketListLayout.css"></style>

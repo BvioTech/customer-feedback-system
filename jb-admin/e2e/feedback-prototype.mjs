@@ -79,6 +79,28 @@ try {
   const detail = page.getByRole('article', { name: '反馈详情' });
   const board = page.getByRole('region', { name: '工单列表' });
   await board.waitFor();
+  async function checkListScroll(list, compactWidth) {
+    const viewport = page.viewportSize();
+    await page.setViewportSize({width:compactWidth, height:580});
+    try {
+      const body = list.getByRole('region', {name:'可滚动的工单内容'});
+      const footer = list.getByRole('navigation', {name:'工单分页'});
+      const tools = list.locator('.list-tools');
+      await body.locator('tbody tr').first().waitFor();
+      const bounds = async () => Promise.all([tools.boundingBox(), footer.boundingBox()]);
+      const before = await bounds();
+      const scroll = await body.evaluate(el => {
+        el.scrollTop = el.scrollHeight;
+        return {top:el.scrollTop, outer:el.closest('.bench').scrollHeight - el.closest('.bench').clientHeight};
+      });
+      assert.ok(scroll.top > 0 && scroll.outer <= 1);
+      const after = await bounds();
+      assert.ok(after.every((box,i) => Math.abs(box.y-before[i].y) <= 1 && box.y+box.height <= 581));
+      await body.evaluate(el => { el.scrollTop = 0 });
+    } finally {
+      await page.setViewportSize(viewport);
+    }
+  }
   const pages = board.getByRole('navigation', {name:'工单分页'});
   const rowLinks = board.locator('tbody tr a.issue');
   const firstRow = (id) => board.locator('tbody tr:first-child').getByRole('link', {name:new RegExp(id)});
@@ -86,6 +108,7 @@ try {
   await board.getByLabel('排序').selectOption('按编号');
   await firstRow('FB-101').waitFor();
   assert.equal(await rowLinks.count(), 10);
+  await checkListScroll(board, 1000);
   const peekSource = page.url();
   await firstRow('FB-101').focus();
   await page.keyboard.press('Space');
@@ -137,6 +160,7 @@ try {
   await reviewQueue.getByLabel('排序').selectOption('按编号');
   await reviewQueue.locator('tbody tr:first-child').filter({hasText:'FB-101'}).waitFor();
   assert.equal(await reviewQueue.locator('tbody tr').count(), 10);
+  await checkListScroll(reviewQueue, 390);
   await reviewPages.getByText('下一页', {exact:true}).click();
   const secondPageRow = reviewQueue.locator('tbody tr:first-child').filter({hasText:'FB-112'});
   await secondPageRow.getByRole('link').first().click();

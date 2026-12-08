@@ -1,21 +1,23 @@
 <template>
-  <div class="desk">
-    <section class="board" aria-label="工单列表">
-      <header>
-        <div class="board-title">
-          <span class="queue-symbol" aria-hidden="true"><el-icon><Tickets /></el-icon></span>
-          <h1>全部工单</h1>
-          <p v-if="total !== null">共 {{ total }} 条工单</p>
+  <div class="desk list-page">
+    <section class="board list-card" aria-label="工单列表">
+      <div class="list-tools">
+        <header>
+          <div class="board-title">
+            <span class="queue-symbol" aria-hidden="true"><el-icon><Tickets /></el-icon></span>
+            <h1>全部工单</h1>
+            <p v-if="total !== null">共 {{ total }} 条工单</p>
+          </div>
+          <el-button type="primary" :icon="Plus" @click="$emit('intake')">新建工单</el-button>
+        </header>
+        <div class="state-filter" role="group" aria-label="工单状态筛选">
+          <button v-for="v in views" :key="v" :aria-pressed="view === v" @click="view = v">
+            {{ v }} <b>{{ counts[v] ?? '…' }}</b>
+          </button>
         </div>
-        <el-button type="primary" :icon="Plus" @click="$emit('intake')">新建工单</el-button>
-      </header>
-      <div class="state-filter" role="group" aria-label="工单状态筛选">
-        <button v-for="v in views" :key="v" :aria-pressed="view === v" @click="view = v">
-          {{ v }} <b>{{ counts[v] ?? '…' }}</b>
-        </button>
+        <TicketListFilters :filters="session" />
       </div>
-      <TicketListFilters :filters="session" />
-      <div class="scroll" :aria-busy="loading">
+      <div :key="pageQuery" class="scroll list-content" :aria-busy="loading" role="region" aria-label="可滚动的工单内容" tabindex="0">
         <table>
           <thead>
             <tr>
@@ -91,10 +93,10 @@
             </tr>
           </tbody>
         </table>
+        <div v-if="error" class="pagination" role="alert">{{ error }} <el-button @click="retry++">重试</el-button></div>
+        <p v-else-if="loading" class="pagination" role="status">正在加载工单…</p>
+        <el-empty v-else-if="total === 0" description="没有匹配的反馈" :image-size="60" />
       </div>
-      <div v-if="error" class="pagination" role="alert">{{ error }} <el-button @click="retry++">重试</el-button></div>
-      <p v-else-if="loading" class="pagination" role="status">正在加载工单…</p>
-      <el-empty v-else-if="total === 0" description="没有匹配的反馈" :image-size="60" />
       <TicketPagination v-if="total !== null && total > 0" v-model:page="listPage" v-model:size="listSize" :total="total" />
     </section>
     <TicketPeek v-model="peekOpen" :ticket="peekTicket" :index="peekIndex" :count="rows.length"
@@ -479,3 +481,4 @@ small {
 }
 
 </style>
+<style scoped src="./ticketListLayout.css"></style>
