@@ -34,6 +34,30 @@ try {
   await overdueLink.locator('.due').click();
   await page.waitForURL('**/feedback/tickets/FB-108?origin=home');
   await page.getByRole('heading',{name:'下载明细时提示超时'}).waitFor();
+  const firstDetailUrl = page.url();
+  const secondTitle = '批量导出后，退款日期错位';
+  await page.goto(base + '/admin/feedback/tickets/FB-101');
+  await page.getByRole('heading',{name:secondTitle}).waitFor();
+  // Simulate an existing browser profile with the old route-template title.
+  await page.evaluate(() => {
+    const db = JSON.parse(localStorage.getItem('db'));
+    for (const user of Object.values(db.sys.user)) {
+      for (const record of user.page?.opened || []) {
+        if (record.name === 'FeedbackTicket') record.title = '反馈详情';
+      }
+    }
+    localStorage.setItem('db',JSON.stringify(db));
+  });
+  await page.reload();
+  await page.getByRole('button',{name:'已打开页面'}).click();
+  const openedPages = page.getByRole('navigation',{name:'已打开页面'});
+  await openedPages.getByRole('button',{name:secondTitle,exact:true}).waitFor();
+  await openedPages.getByRole('button',{name:'下载明细时提示超时',exact:true}).click();
+  await page.waitForURL(firstDetailUrl);
+  await page.goto(base + '/admin/system/users');
+  await page.locator('#menutabs').getByText(secondTitle,{exact:true}).waitFor();
+  await page.locator('#menutabs').getByText('下载明细时提示超时',{exact:true}).click();
+  await page.waitForURL(firstDetailUrl);
   await page.getByRole('button',{name:/返回办理首页/}).click();
   const recentLink = home.getByRole('link',{name:/查看流转历史/}).first();
   const historyPath = await recentLink.getAttribute('href');

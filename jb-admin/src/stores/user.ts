@@ -5,6 +5,7 @@ import { ElMessage } from 'element-plus';
 import request from '@/plugin/request';
 import router from '@/router';
 import { useDictStore } from './dict';
+import { usePageStore } from './page';
 
 export interface User {
     token: string;
@@ -73,6 +74,7 @@ export const useUserStore = defineStore("user", () => {
         util.cookies.set('roles', roles.value);
         util.cookies.set('permissions', permissions.value);
         util.cookies.set('userInfo', JSON.stringify(userInfo.value));
+        usePageStore().openedLoad();
 
         // 只有真的走了 mock 分支才提示；走真实接口就必须初始化字典，
         // 否则 dictByType() 全空、「创建人」下拉也是空的

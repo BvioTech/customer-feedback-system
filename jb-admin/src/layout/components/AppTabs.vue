@@ -8,7 +8,7 @@
     </template>
     <nav aria-label="已打开页面" class="pages-list">
       <div v-for="(page, index) in opened" :key="page.fullPath" class="opened-row">
-        <button :aria-current="activeType(page) === 'success' ? 'page' : undefined"
+        <button :title="tabTitle(page)" :aria-current="activeType(page) === 'success' ? 'page' : undefined"
           @click="pagesOpen = false; handleClick(page)">{{ tabTitle(page) }}</button>
         <button v-if="page.fullPath !== '/index'" :aria-label="'关闭 ' + tabTitle(page)" @click="handleClose(index)">
           <el-icon><Close /></el-icon>
@@ -37,7 +37,7 @@
           @visible-change="(e: any) => handleVisible(e, index)"
         >
           <div class="tabs-item-label" :class="activeType(element)" size="large">
-            <span>{{ feedbackPages.find(p => element.path === '/feedback/' + p.key)?.title || element.title || element.meta.title }}</span>
+            <span class="tab-title" :title="tabTitle(element)">{{ tabTitle(element) }}</span>
             <el-icon
               v-if="element.fullPath !== '/index'"
               class="icon"
@@ -93,8 +93,7 @@ import { Files, Close } from '@element-plus/icons-vue'
 defineProps<{ compact?: boolean }>()
 const pagesOpen = ref(false)
 function tabTitle(page: (typeof opened.value)[number]) {
-    const id = page.path.match(/\/feedback\/tickets\/(FB-[^/]+)$/)?.[1]
-    return id || feedbackPages.find(p => page.path === '/feedback/' + p.key)?.title || page.title || page.meta.title
+    return feedbackPages.find(p => page.path === '/feedback/' + p.key)?.title || page.title || page.meta.title
 }
 
 const pageStore = usePageStore();
@@ -267,6 +266,8 @@ function scrollRight() {
         flex-direction: row;
         align-items: center;
 
+        .tab-title { max-width: 24ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
         .icon {
           margin-left: 6px;
 
@@ -319,7 +320,7 @@ function scrollRight() {
 .pages-list { max-height: min(52vh, 360px); overflow: auto; }
 .opened-row, .pages-actions { display: flex; align-items: center; }
 .opened-row button { padding: 6px; font-size: 13px; text-align: left; }
-.opened-row button:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.opened-row button:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .opened-row button[aria-current], .pages-trigger:hover, .opened-row button:hover { color: var(--el-color-primary); background: var(--el-color-primary-light-9); }
 .pages-actions { gap: 7px; border-top: 1px solid var(--el-border-color-light); margin-top: 6px; padding-top: 5px; }
 .pages-actions button { font-size: 12px; padding: 4px 6px; }
