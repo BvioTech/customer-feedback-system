@@ -66,6 +66,9 @@ export const systemRoutes = [
 // 汇总所有路由
 export const routes = [
   ...homeRoutes,
+  { path: '/feedback/triage', redirect: '/feedback/reviews' },
+  { path: '/feedback/releases', redirect: '/feedback/tasks' },
+  { path: '/feedback/deliveries', redirect: '/feedback/tasks' },
   { path: '/feedback/channels', redirect: { path: '/feedback/management', query: { tab: 'channels' } } },
   { path: '/feedback/management', name: 'Feedback_management', meta: {key: 'Feedback_management', title: '业务管理', auth: true}, component: () => import('@/views/feedback/BusinessManagement.vue') },
   ...feedbackPages.filter(p => p.key !== 'workbench' && p.key !== 'management').map(p => ({

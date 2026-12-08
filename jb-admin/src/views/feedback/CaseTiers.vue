@@ -53,9 +53,9 @@ defineEmits<{ material: [id: string] }>()
 const tiers: Tier[] = [1, 2, 3]
 const expanded = ref<Tier>()
 const names: Record<Tier, string> = {
-  1: '一级 · 渠道初筛与回访',
-  2: '二级 · 分析、评估与验收',
-  3: '三级 · 研发交付与结果确认'
+  1: '客服建单',
+  2: '产品评审',
+  3: '研发处理'
 }
 const summaries = computed(() =>
   tiers.map((tier) => {

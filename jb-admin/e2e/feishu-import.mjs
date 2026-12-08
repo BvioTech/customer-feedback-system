@@ -66,7 +66,7 @@ export async function testFeishuImport({ page, ui, admin, json, db }) {
   const doc = (await json('/feedback/tickets/' + id, admin)).data.ticket
   assert.deepEqual(
     [doc.feishuSource.document, doc.feishuSource.revision, doc.stage],
-    ['docTest', 5, '一线初筛']
+    ['docTest', 5, '待评估']
   )
   assert.equal(doc.materials[0].files.length, 2)
   assert.equal(doc.materials[0].files[0].type, 'image/png')

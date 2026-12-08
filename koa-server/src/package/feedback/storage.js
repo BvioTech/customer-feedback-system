@@ -64,7 +64,11 @@ function ticketChange(old, ticket, user) {
     return null;
   return { ...change, patch, unset };
 }
+// Journal patches are relative to their historical fields. Keep that baseline when
+// projecting an old open ticket or writing its first change under the new workflow.
+const legacyBaseline = new WeakMap();
 function restored(old, change, revision) {
+  old = legacyBaseline.get(old) || old;
   const fields = change.fields || { ...old, ...change.patch };
   for (const key of change.unset || []) delete fields[key];
   const ticket = {
@@ -73,13 +77,25 @@ function restored(old, change, revision) {
     logs: [...(old?.logs || []), ...change.entries],
     materials: [...(old?.materials || []), ...change.materials],
   };
-  // Old releases may already be partway through acceptance. Preserve the assigned
-  // person, deadline and original events, including any later non-R&D disposition.
+  if (ticket.stage === '已结案') return ticket;
+  let engineering = ['研发修改', '测试复验', '待发布', '待确认发布结果'].includes(ticket.stage);
   if (ticket.stage === '结果回传' || ticket.stage === '渠道回访') {
     const disposition = ticket.logs.findLast(e =>
       ['登记发布', '交付已验证修复', '转业务处置', '登记处理办法'].includes(e.action));
-    if (disposition ? ['登记发布', '交付已验证修复'].includes(disposition.action) : ticket.release)
-      ticket.stage = '待确认发布结果';
+    engineering = disposition ? ['登记发布', '交付已验证修复'].includes(disposition.action) : !!ticket.release;
+  }
+  const stage = engineering ? '研发修改' : '待评估';
+  const team = engineering ? '研发组' : '产品评估组';
+  if (ticket.stage !== stage || ticket.team !== team || ticket.target || ticket.awaitingInfo) {
+    const normalized = { ...ticket, stage, team };
+    if (ticket.team !== team) {
+      normalized.owner = team + '值班';
+      normalized.ownerStaffId = null;
+    }
+    delete normalized.target;
+    delete normalized.awaitingInfo;
+    legacyBaseline.set(normalized, ticket);
+    return normalized;
   }
   return ticket;
 }
@@ -231,7 +247,7 @@ function prepare(state, kind, p, files, user, revision) {
     tickets: state.tickets.map((t) => {
       if (!touched.has(t.id)) return t;
       check(t.revision <= revision, '工单已更新，请核对最新记录', 409);
-      originals.set(t.id, t);
+      originals.set(t.id, legacyBaseline.get(t) || t);
       return structuredClone(t);
     }),
   };
@@ -375,6 +391,8 @@ async function list(query) {
   const stages = {
     待分流: ['一线初筛', '业务分流', '专项核实'],
     待接单: ['待接单'],
+    待产品评审: ['待评估'],
+    研发处理中: ['研发修改'],
     待评估: ['待评估'],
     待确认发布结果: ['待确认发布结果'],
     待回访: ['渠道回访'],

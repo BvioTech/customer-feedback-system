@@ -44,7 +44,7 @@ export interface TicketTag {
 export function tagKey(name: string) {
   return name.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLowerCase()
 }
-export const tierNames: Record<Tier, string> = { 1: '一级初筛', 2: '二级分析评估', 3: '三级研发' }
+export const tierNames: Record<Tier, string> = { 1: '客服建单', 2: '产品评审', 3: '研发处理' }
 const stageTier: Record<Exclude<Stage, '待接单'>, Tier> = {
   一线初筛: 1,
   渠道回访: 1,
@@ -170,7 +170,7 @@ export interface Ticket {
     category: string
     evidence: string
     actor: string
-    closedFrom?: '待确认发布结果'
+    closedFrom?: '待确认发布结果' | '研发修改'
     stoppedAt?: DecisionStage
     duplicateOf?: string
   }
@@ -254,83 +254,21 @@ export function changeUrgency(ticket: Ticket, next: Urgency, actor: string, reas
     detail: urgencyNames[previous] + ' → ' + urgencyNames[next] + '。' + reason.trim()
   })
 }
-const askInfo: Action = { label: '请求补充', prompt: '需要补充什么材料' }
-const receiveInfo: Action = { label: '登记补充结果', prompt: '收到的材料或答复' }
-const duplicate: Action = {
-  label: '标记重复登记',
-  next: '已结案',
-  prompt: '判定为同一次反馈的依据'
-}
-export function duplicateCandidates(ticket: Ticket, tickets: Ticket[]) {
-  if (tickets.some((t) => t.resolution?.duplicateOf === ticket.id)) return []
-  return tickets.filter((t) => t.id !== ticket.id && !t.resolution?.duplicateOf)
-}
-const stopAction: Action = { label: '终止并关闭', next: '已结案', prompt: '终止原因' }
-function isDecisionStage(stage: Stage): stage is DecisionStage {
-  return stage === '一线初筛' || stage === '业务分流' || stage === '专项核实' || stage === '待评估'
-}
 export function stageLabel(t: Ticket) {
-  if (t.awaitingInfo) return '待补充'
+  if (t.stage === '待评估') return '待产品评审'
+  if (t.stage === '研发修改') return '研发处理中'
   if (t.resolution?.duplicateOf) return '重复登记'
+  if (t.resolution?.category === '评审不通过') return '不进入研发'
   return t.resolution?.stoppedAt ? '已终止' : t.stage
 }
-const actions: Record<Stage, Action[]> = {
-  一线初筛: [
-    { label: '提交产品评估', next: '待评估', assignee: '产品评估组', prompt: '初筛结论：已确认的问题或需求、影响和依据' },
-    { label: '升级到业务组', next: '待接单', prompt: '分析依据与升级原因' },
-    { label: '登记处理办法', next: '渠道回访', prompt: '给客户的操作办法' }
-  ],
-  待接单: [{ label: '接单', next: '业务分流', prompt: '接单后的排查计划' }],
-  业务分流: [
-    { label: '提交评估', next: '待评估', prompt: '影响范围与待评事项', assignee: '产品评估组' },
-    { label: '请二级专项协查', next: '待接单', prompt: '需要同级协查的证据及原因' }
-  ],
-  专项核实: [
-    { label: '提交评估', next: '待评估', prompt: '复现条件与核实结论', assignee: '产品评估组' }
-  ],
-  待评估: [
-    { label: '批准进入研发', next: '研发修改', prompt: '批准理由与验收标准', assignee: '研发组' },
-    { label: '退回补证', next: '业务分流', prompt: '缺少什么证据，需要谁补充' },
-    { label: '转业务处置', next: '结果回传', prompt: '决定依据与业务处理建议' }
-  ],
-  研发修改: [
-    { label: '交付已验证修复', next: '待确认发布结果', prompt: '修复内容、验证结果与交付说明' },
-    { label: '提交复验', next: '测试复验', prompt: '修改内容与复验方法', assignee: '测试组' }
-  ],
-  测试复验: [
-    { label: '复验通过', next: '待发布', prompt: '环境、步骤与测试结果', assignee: '发布组' },
-    { label: '退回研发', next: '研发修改', prompt: '仍然失败的场景', assignee: '研发组' }
-  ],
-  待发布: [{ label: '登记发布', next: '待确认发布结果', prompt: '实际版本、适用范围与验证步骤' }],
-  待确认发布结果: [
-    { label: '确认并关闭', next: '已结案', prompt: '发布结果与确认依据' },
-    { label: '退回研发', next: '研发修改', prompt: '发布后仍存在的问题', assignee: '研发组' }
-  ],
-  结果回传: [{ label: '回传下一节点', next: '结果回传', prompt: '本节点的验收结论与交接说明' }],
-  渠道回访: [
-    { label: '确认解决', next: '已结案', prompt: '原渠道回访情况与确认依据' },
-    { label: '仍有问题', next: '业务分流', prompt: '复测环境、失败现象与下一步' }
-  ],
-  已结案: []
-}
-const returnToEngineering: Action = {
-  label: '原范围退回研发',
-  next: '研发修改',
-  prompt: '对照已批准的验收标准，哪些场景仍然失败？',
-  assignee: '研发组'
-}
-export function availableActions(ticket: Ticket, person?: string, policy = defaultWorkflow()) {
-  if (ticket.awaitingInfo) {
-    const options: Action[] = []
-    if (!person || ticket.awaitingInfo.collector === person) options.push(receiveInfo)
-    if (!person || ticket.owner === person) options.push(duplicate, stopAction)
-    return options
-  }
-  const options = [...actions[ticket.stage]]
-  if (ticket.task && (ticket.stage === '结果回传' || ticket.stage === '业务分流'))
-    options.push(returnToEngineering)
-  if (isDecisionStage(ticket.stage)) options.push(askInfo, duplicate, stopAction)
-  return options.filter(option => !policy.disabledBranches.includes(option.label))
+const approve: Action = { label: '批准进入研发', next: '研发修改', assignee: '研发组', prompt: '处理需求与预期结果' }
+const decline: Action = { label: '不进入研发', next: '已结案', prompt: '不进入研发的原因' }
+const finish: Action = { label: '完成并关闭', next: '已结案', prompt: '处理结果' }
+
+export function availableActions(ticket: Ticket): Action[] {
+  if (ticket.stage === '待评估') return [approve, decline]
+  if (ticket.stage === '研发修改') return [finish]
+  return []
 }
 
 export function makeTicket(
@@ -342,7 +280,7 @@ export function makeTicket(
   policy = defaultWorkflow()
 ): Ticket {
   const owner = channel?.owner || '林悦'
-  const deadline = deadlineFor(policy, '一线初筛')
+  const deadline = deadlineFor(policy, '待评估')
   return {
     id,
     priority: '中',
@@ -354,9 +292,9 @@ export function makeTicket(
     title,
     source,
     quote,
-    stage: '一线初筛',
-    owner,
-    team: '渠道组',
+    stage: '待评估',
+    owner: '产品评估组值班',
+    team: '产品评估组',
     returnPath: ['渠道组'],
     returnStep: 0,
     logs: [
@@ -364,211 +302,34 @@ export function makeTicket(
         at: eventTime(),
         tier: 1,
         action: '收件登记',
-        timing: { version: policy.version, stage: '一线初筛', dueAt: deadline },
+        timing: { version: policy.version, stage: '待评估', dueAt: deadline },
         actor: owner + ' · 渠道组',
-        detail: source + ' · 已登记原始反馈'
+        detail: source + ' · 建单后进入产品评审',
+        flow: { from: { stage: '一线初筛', tier: 1, team: '渠道组', owner },
+          to: { stage: '待评估', tier: 2, team: '产品评估组', owner: '产品评估组值班' }, reason: '客服建单，交产品评审' }
       }
     ]
   }
 }
 
-export function applyAction(
-  ticket: Ticket,
-  action: Action,
-  actor: string,
-  note: string,
-  input?: HandoffInput & { admin?: boolean; collector?: string; originalId?: string; tickets?: Ticket[]; activeStaff?: string[] },
-  policy = defaultWorkflow()
-) {
-  if (!availableActions(ticket, input?.admin ? undefined : actor.trim(), policy).includes(action) || !actor.trim() || !note.trim()) return false
-  const previousTeam = ticket.team
+export function applyAction(ticket: Ticket, action: Action, actor: string, note: string, policy = defaultWorkflow()) {
+  if (!availableActions(ticket).includes(action) || !action.next || !actor.trim() || !note.trim()) return false
   const from = responsibility(ticket)
-  if (action === askInfo || action === receiveInfo) {
-    const waiting = ticket.awaitingInfo
-    let detail: string
-    if (action === askInfo) {
-      if (!input?.collector?.trim() || !(Date.parse(input.due) > Date.now())) return false
-      ticket.owner = actor.trim()
-      ticket.awaitingInfo = {
-        question: note.trim(),
-        collector: input.collector.trim(),
-        due: input.due
-      }
-      detail =
-        '待补材料：' +
-        note.trim() +
-        '。跟进人：' +
-        input.collector +
-        '。下次跟进：' +
-        eventTime(Date.parse(input.due))
-    } else {
-      if (!waiting) return false
-      detail =
-        '针对「' +
-        waiting.question +
-        '」收到：' +
-        note.trim() +
-        '。交回' +
-        ticket.owner +
-        '继续' +
-        ticket.stage
-      delete ticket.awaitingInfo
-    }
-    ticket.logs.push({
-      action: action.label,
-      actor: actor.trim(),
-      tier: from.tier,
-      at: eventTime(),
-      detail,
-      ...(action === askInfo && ticket.awaitingInfo && { timing: { version: policy.version, stage: '待补充' as const, dueAt: Date.parse(ticket.awaitingInfo.due) } }),
-      flow: { from, to: responsibility(ticket), reason: detail }
-    })
-    return true
+  ticket.stage = action.next
+  if (action === approve) {
+    ticket.team = '研发组'
+    ticket.owner = '研发组值班'
+    ticket.deadline = deadlineFor(policy, '研发修改')
+  } else {
+    ticket.owner = actor
+    ticket.resolution = action === decline
+      ? { category: '评审不通过', evidence: note, actor, stoppedAt: '待评估' }
+      : { category: '研发完成', evidence: note, actor, closedFrom: '研发修改' }
   }
-  let original: Ticket | undefined
-  if (action === duplicate) {
-    original = duplicateCandidates(ticket, input?.tickets || []).find(
-      (t) => t.id === input?.originalId
-    )
-    if (!original) return false
-  }
-  let request = ticket.stage === '待接单' ? ticket.target : undefined
-  const fromTier = currentTier(ticket)
-  if (!action.next) return false
-  let destination = action.next
-  let nextTeam = action.assignee || previousTeam
-  let detail = note.trim()
-  if (destination === '待接单') {
-    const route = handoffRoute(ticket.stage, policy)
-    if (!route || !input?.due) return false
-    const target = {
-      ...route,
-      member: input.member,
-      due: input.due,
-      expectedOutcome: input.expectedOutcome?.trim() || route.expectedOutcome
-    }
-    ticket.target = target
-    request = target
-    detail +=
-      ' ｜ ' +
-      previousTeam +
-      ' → ' +
-      target.team +
-      ' · ' +
-      target.job +
-      ' · ' +
-      target.grade +
-      ' ｜ 接单期限 ' +
-      eventTime(Date.parse(target.due)) +
-      ' ｜ 期望产出 ' +
-      target.expectedOutcome
-  } else if (ticket.stage === '待接单') {
-    if (!ticket.target || (!input?.admin && ticket.target.member && ticket.target.member !== actor.trim()))
-      return false
-    destination = ticket.target.stage
-    nextTeam = ticket.target.team
-    detail +=
-      ' ｜ 实际接单 ' +
-      actor +
-      ' · ' +
-      nextTeam +
-      ' ｜ 目标岗位 ' +
-      ticket.target.job +
-      ' / ' +
-      ticket.target.grade
-    ticket.returnPath.push(nextTeam)
-    ticket.target = undefined
-  } else if (destination === '待评估') {
-    ticket.returnPath.push(nextTeam)
-  } else if (destination === '业务分流' && ticket.returnPath[1] === '产品评估组') {
-    // On the direct route the original channel supplies evidence and product handles reevaluation.
-    if (ticket.stage === '待评估') {
-      ticket.returnPath.pop()
-      destination = '一线初筛'
-      nextTeam = ticket.returnPath[0]
-    } else {
-      destination = '待评估'
-      nextTeam = '产品评估组'
-    }
-  } else if (destination === '业务分流') {
-    if (ticket.stage === '待评估') ticket.returnPath.pop()
-    if (ticket.stage === '渠道回访')
-      ticket.returnPath = [ticket.returnPath[0], ticket.returnPath[1] || policy.handoffs['一线初筛'].team]
-    nextTeam = ticket.returnPath[ticket.returnPath.length - 1] || policy.handoffs['一线初筛'].team
-    if (ticket.returnPath.length > 2) destination = '专项核实'
-  } else if (destination === '结果回传') {
-    ticket.returnStep =
-      action.label === '转业务处置'
-        ? Math.max(ticket.returnPath.length - 2, 0)
-        : ticket.stage === '结果回传'
-          ? Math.max(ticket.returnStep - 1, 0)
-          : ticket.returnPath.length - 1
-    nextTeam = ticket.returnPath[ticket.returnStep]
-    if (ticket.returnStep === 0) destination = '渠道回访'
-  }
-  if ((action === stopAction || original) && isDecisionStage(ticket.stage)) {
-    delete ticket.awaitingInfo
-    ticket.resolution = {
-      category: original ? '重复登记' : '终止关闭',
-      evidence: note.trim(),
-      actor: actor.trim(),
-      stoppedAt: ticket.stage,
-      duplicateOf: original?.id
-    }
-  }
-  if (action.label === '确认并关闭' && ticket.stage === '待确认发布结果')
-    ticket.resolution = { category: '版本修复', evidence: note.trim(), actor: actor.trim(), closedFrom: '待确认发布结果' }
-  const event: LogEntry = {
-    at: eventTime(),
-    action: action.label,
-    actor: actor.trim() + ' · ' + (ticket.stage === '待接单' ? nextTeam : previousTeam),
-    detail:
-      detail +
-      ' ｜ ' +
-      ticket.stage +
-      ' → ' +
-      destination +
-      (nextTeam !== previousTeam ? ' · ' + nextTeam : '') +
-      ' ｜ ' +
-      tierNames[fromTier] +
-      ' → ' +
-      tierNames[
-        (ticket.resolution?.stoppedAt || ticket.resolution?.closedFrom)
-          ? fromTier
-          : destination === '待接单'
-            ? 2
-            : stageTier[destination]
-      ]
-  }
-  if (destination !== '待接单')
-    ticket.owner =
-      nextTeam === previousTeam || ticket.stage === '待接单' ? actor.trim() : nextTeam + '值班'
-  if (action.label === '转业务处置' && destination === '结果回传') {
-    const submission = [...ticket.logs].reverse().find(e => e.flow?.from.team === nextTeam && e.flow.to.stage === '待评估')
-    const handler = submission?.actor.split(' · ')[0]
-    if (handler && (!input?.activeStaff || input.activeStaff.includes(handler))) ticket.owner = handler
-  }
-  if (destination === '渠道回访' || destination === '一线初筛') ticket.owner = ticket.contactOwner
-  ticket.team = nextTeam
-  ticket.stage = destination
-  const to = responsibility(ticket)
-  event.tier = from.stage === '待接单' ? to.tier : from.tier
-  event.flow = { from, to, reason: note.trim(), request: request ? { ...request } : undefined }
-  if (original) {
-    event.flow.reason = note.trim() + '。原单 ' + original.id
-    original.logs.push({
-      action: '关联重复登记',
-      actor: event.actor,
-      tier: currentTier(original),
-      at: event.at,
-      detail: ticket.id + ' · ' + note.trim()
-    })
-  }
-  if (destination !== '已结案') {
-    ticket.deadline = destination === '待接单' && ticket.target
-      ? Date.parse(ticket.target.due) : deadlineFor(policy, destination)
-    event.timing = { version: policy.version, stage: destination, dueAt: ticket.deadline }
-  }
-  ticket.logs.push(event)
+  ticket.logs.push({
+    at: eventTime(), tier: from.tier, actor, action: action.label, detail: note,
+    flow: { from, to: responsibility(ticket), reason: note },
+    ...(ticket.stage === '研发修改' && { timing: { version: policy.version, stage: ticket.stage, dueAt: ticket.deadline } })
+  })
   return true
 }

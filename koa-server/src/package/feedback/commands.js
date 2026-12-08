@@ -1,4 +1,4 @@
-const { defaultWorkflow, stageHours, handoffStages, branches, deadlineFor } = require('../../../../shared/feedback/workflow.ts');
+const { defaultWorkflow } = require('../../../../shared/feedback/workflow.ts');
 const { isDeepStrictEqual } = require('node:util');
 const {
   intakeChannels,
@@ -19,7 +19,6 @@ const {
   applyAction,
   currentTier,
   eventTime,
-  handoffRoute,
 } = require('../../../../shared/feedback/prototype.ts');
 const {
   attachMaterials,
@@ -27,7 +26,6 @@ const {
 } = require('../../../../shared/feedback/materials.ts');
 const {
   assign,
-  members,
   operators,
   canGroupFeedback,
 } = require('../../../../shared/feedback/staff.ts');
@@ -102,80 +100,20 @@ function workflow(t, p, files, workspace, user) {
     '当前账号不能办理此节点',
     403,
   );
-  const a = availableActions(t, user.admin ? undefined : actor, workspace.workflow).find(
-    (option) => option.label === p.label,
-  );
-  check(a, '该工单当前不能执行此操作');
+  const action = availableActions(t).find(option => option.label === p.label);
+  check(action, '该工单当前不能执行此操作');
   const note = field(p.note);
-  let evidence = note;
-  if (a.label === '批准进入研发')
-    evidence += ' ｜ 验收标准 ' + field(p.criteria, 320);
-  if (a.label === '确认解决') {
-    check(
-      ['版本修复', '配置调整', '操作指导'].includes(p.category),
-      '请选择解决类别',
-    );
-    evidence += ' ｜ 解决类别 ' + p.category;
-  }
-  const delivering = a.label === '登记发布' || a.label === '交付已验证修复';
-  if (delivering)
-    evidence +=
-      ' ｜ 版本 ' +
-      field(p.version, 80) +
-      ' ｜ 生效范围 ' +
-      field(p.scope, 200);
-  if (a.label === '请求补充') check(user.activeStaff.includes(p.collector), '请选择材料跟进人');
-  let due;
-  if (a.next === '待接单' || a.label === '请求补充') {
-    const timer = a.next === '待接单' ? '待接单' : '待补充';
-    check(p.due === undefined || typeof p.due === 'string', '截止时间格式无效');
-    const end = p.due === undefined ? deadlineFor(workspace.workflow, timer) : Date.parse(p.due);
-    check(Number.isFinite(end) && end > Date.now(), '请选择未来的截止时间');
-    due = new Date(end).toISOString();
-  }
-  if (a.next === '待接单') {
-    const route = handoffRoute(t.stage, workspace.workflow);
-    check(route && members(route.team, route.job, route.grade).some(s => user.activeStaff.includes(s.name)), '目标队列暂无启用的接单人员');
-    check(
-      !p.member ||
-        members(route.team, route.job, route.grade).some(
-          (s) => s.name === p.member && user.activeStaff.includes(s.name),
-        ),
-      '接收人不符合接单条件',
-    );
-  }
-  check(
-    applyAction(t, a, actor, evidence, {
-      admin: user.admin,
-      due,
-      member: p.member || undefined,
-      expectedOutcome: field(p.expectedOutcome, 200, true),
-      collector: p.collector,
-      originalId: p.originalId,
-      tickets: workspace.tickets,
-      activeStaff: user.activeStaff,
-    }, workspace.workflow),
-    '请核对当前节点、原单和跟进时间',
-  );
+  const version = field(p.version, 80, true);
+  check(applyAction(t, action, actor, note, workspace.workflow), '请核对当前节点和处理说明');
   const log = t.logs.at(-1);
-  attachMaterials(
-    t,
-    log,
-    files.length || a.label === '登记补充结果' ? note : '',
-    files,
-  );
-  if (delivering) {
-    t.release = { version: p.version.trim(), scope: p.scope.trim() };
+  attachMaterials(t, log, files.length ? note : '', files);
+  if (action.label === '批准进入研发') {
+    t.task = { id: t.task?.id || 'DEV-' + t.id.slice(3), criteria: field(p.criteria, 320, true) || note, approvedBy: actor };
+  }
+  if (action.label === '完成并关闭' && version) {
+    t.release = { version, scope: field(p.scope, 200, true) };
     log.release = { ...t.release };
   }
-  if (a.label === '批准进入研发')
-    t.task = {
-      id: t.task?.id || 'DEV-' + t.id.slice(3),
-      criteria: p.criteria.trim(),
-      approvedBy: actor,
-    };
-  if (a.label === '确认解决')
-    t.resolution = { category: p.category, evidence: note, actor };
 }
 
 function execute(w, kind, p, files, user) {
@@ -267,7 +205,8 @@ function execute(w, kind, p, files, user) {
         field(p.context?.[k], 10000, true),
       ]),
     );
-    t.logs[0].actor = operator;
+    t.logs[0].actor = user.staffName;
+    t.logs[0].flow.from.owner = user.staffName;
     t.logs[0].detail += ' · 原渠道跟进人：' + t.contactOwner;
     attachMaterials(t, t.logs[0], '', files);
     for (const name of names(p.tags || [])) {
@@ -328,30 +267,16 @@ function execute(w, kind, p, files, user) {
     check(user.admin, '需要管理员权限', 403);
     check(p.version === w.workflow.version, '流程规则已更新，请重新载入后再编辑', 409);
     const rules = p.rules;
-    check(rules && rules.hours && rules.handoffs, '请填写完整的流程与时效规则');
-    const hours = {};
-    for (const stage of Object.keys(stageHours)) {
-      const h = stage === '待确认发布结果' && !Object.hasOwn(rules.hours, stage)
-        ? w.workflow.hours[stage] : rules.hours[stage];
-      check(Number.isInteger(h * 4) && typeof h === 'number' && h >= 0.25 && h <= 720, stage + '时限须为 0.25 至 720 小时，按刻钟设置');
+    check(rules?.hours, '请填写办理时限');
+    const hours = { ...w.workflow.hours };
+    for (const stage of ['待评估', '研发修改']) {
+      const h = rules.hours[stage];
+      check(typeof h === 'number' && Number.isInteger(h * 4) && h >= 0.25 && h <= 720, '办理时限须为 0.25 至 720 小时，按刻钟设置');
       hours[stage] = h;
     }
     const warningMinutes = rules.warningMinutes;
     check(Number.isInteger(warningMinutes) && warningMinutes >= 1 && warningMinutes <= 10080, '临期提醒须为 1 至 10080 分钟');
-    const disabled = names(rules.disabledBranches, branches.length);
-    check(disabled.every(label => branches.includes(label)), '包含无法关闭的流程分支');
-    const disabledBranches = branches.filter(label => disabled.includes(label));
-    const handoffs = {};
-    for (const stage of handoffStages) {
-      const rule = rules.handoffs[stage];
-      const job = handoffRoute(stage).job;
-      check(rule && ['不限', '中级', '高级'].includes(rule.grade) && members(rule.team, job, rule.grade).length, stage + '没有符合条件的接单人');
-      const current = w.workflow.handoffs[stage];
-      if (rule.team !== current.team || rule.grade !== current.grade)
-        check(members(rule.team, job, rule.grade).some(s => user.activeStaff.includes(s.name)), stage + '没有已启用的接单人员');
-      handoffs[stage] = { team: rule.team, grade: rule.grade, expectedOutcome: field(rule.expectedOutcome, 200) };
-    }
-    const next = { ...w.workflow, hours, warningMinutes, disabledBranches, handoffs };
+    const next = { ...w.workflow, hours, warningMinutes };
     check(!isDeepStrictEqual(next, w.workflow), '流程规则没有变化');
     w.workflow = { ...next, version: next.version + 1, updatedAt: new Date().toISOString(), updatedBy: operator };
     return;
@@ -461,7 +386,7 @@ function execute(w, kind, p, files, user) {
       workflow(t, p, files, w, user);
       break;
     case 'assign':
-      check(accountable, '无权指派此工单', 403);
+      check(user.admin || operators(t).some(s => s.name === user.staffName), '无权指派此工单', 403);
       if (t.awaitingInfo) {
         check(!user.activeStaff.includes(t.awaitingInfo.collector) && user.activeStaff.includes(p.member),
           '请选择启用的成员接替已停用的材料跟进人');

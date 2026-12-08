@@ -140,7 +140,6 @@ import {
   MessageBox,
   Stamp,
   SetUp,
-  Finished,
   Clock,
   List
 } from '@element-plus/icons-vue'
@@ -168,31 +167,25 @@ const entries = computed(() => [
     name: feedbackPage('inbox').title,
     path: 'inbox',
     icon: MessageBox,
-    count: session.tickets.filter((t) => !t.awaitingInfo && t.stage === '一线初筛').length,
-    unit: '条待初筛'
+    count: session.tickets.length,
+    unit: '条已登记'
   },
   {
     name: feedbackPage('reviews').title,
     path: 'reviews',
     icon: Stamp,
     count: session.tickets.filter((t) => !t.awaitingInfo && t.stage === '待评估').length,
-    unit: '条待评估'
+    unit: '条待评审'
   },
   {
     name: feedbackPage('tasks').title,
     path: 'tasks',
     icon: SetUp,
-    count: session.tickets.filter((t) => ['研发修改', '测试复验', '待发布'].includes(t.stage))
+    count: session.tickets.filter((t) => t.stage === '研发修改')
       .length,
     unit: '项处理中'
   },
-  {
-    name: feedbackPage('deliveries').title,
-    path: 'deliveries',
-    icon: Finished,
-    count: session.tickets.filter((t) => t.stage === '待确认发布结果').length,
-    unit: '条待确认发布结果'
-  }
+
 ])
 const urgent = computed(() =>
   session.tickets
@@ -212,7 +205,6 @@ const calendar = computed(() => [
   { key: 'today', highlight: { fillMode: 'outline' }, dates: new Date(now.value) }
 ])
 function go(path: string) {
-  if (path === 'reviews') session.reviewFilter = '待评估'
   router.push('/feedback/' + path)
 }
 function ticketLocation(id: string, tab?: 'history') {
@@ -292,7 +284,7 @@ time {
 }
 .home-queues {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   margin-bottom: 11px;
 }

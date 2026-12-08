@@ -58,7 +58,7 @@ import {
 } from './prototype'
 import { dueTime, operators } from './desk'
 const props = defineProps<{ ticket: Ticket }>()
-const steps = ['一级 · 渠道初筛', '二级 · 分析评估', '三级 · 研发交付']
+const steps = ['客服建单', '产品评审', '研发处理']
 const active = computed(() => currentTier(props.ticket) - 1)
 const handled = computed(() => {
   const people = steps.map(() => new Set<string>())
@@ -120,7 +120,7 @@ const next = computed(() => {
   if (t.target) return t.target.team + ' · ' + (t.target.member || '部门队列')
   if (t.resolution && t.stage === '已结案')
     return t.resolution.category + ' · ' + t.resolution.evidence
-  return t.stage
+  return stageLabel(t)
 })
 </script>
 <style scoped>

@@ -176,74 +176,24 @@ try {
   assert.deepEqual(state.tickets[0].tags[0].authors, ['林悦', 'admin'])
   await run('removeTag', { id, key: state.tickets[0].tags[0].key, actor: '林悦' }, admin)
   assert.deepEqual(state.tickets[0].tags[0].authors, ['林悦'])
-  const action = (label, note = label, extra = {}, user = admin) =>
-    run('action', { id, label, note, ...extra }, user)
-  const due = new Date(Date.now() + 3600000).toISOString()
-  await action('请求补充', '补订单截图', { collector: '陈禾', due }, worker)
-  assert.equal(
-    (await post('action', { id, label: '登记补充结果', actor: '陈禾', note: '冒名' }, worker)).code,
-    403
-  )
-  await action('登记补充结果', '提供了订单截图', {actor: '陈禾'})
-  assert.equal(state.tickets[0].logs.at(-1).actor, 'admin')
-  await action('升级到业务组', '重复复现', { due, member: '周扬' }, worker)
-  assert.equal(
-    (await post('action', { id, label: '接单', actor: '周扬', note: '冒名' }, worker)).code,
-    403
-  )
-  await action('接单', '领取定向工单', {actor: '周扬'})
-  assert.equal(state.tickets[0].owner, 'admin')
-  assert.equal(state.tickets[0].logs.at(-1).actor, 'admin · 业务运营组')
-  await action('提交评估')
-  await action('批准进入研发', '同意', { criteria: '正确导出' })
-  await action('提交复验')
-  await action('复验通过')
-  await action('登记发布', '已发布', { version: '3.1', scope: '试点' })
-  assert.equal(state.tickets[0].stage, '待确认发布结果')
-  assert.equal(state.tickets[0].owner,'admin')
-  const publisher = accounts.find(a => a.username === '孙昕')
-  const publisherToken = (await json('/login', null, {username:publisher.username, password:publisher.password})).data.token
-  assert.equal((await post('action',{id, label:'确认并关闭', actor:'admin', note:'尝试操作他人工单'}, publisherToken)).code,403)
-  assert.equal((await post('action',{id,label:'回传下一节点',actor:'孙昕',note:'旧操作'})).code,422)
-  await action('确认并关闭', '发布后复测通过')
-  assert.equal(state.tickets[0].stage, '已结案')
-  assert.ok(state.tickets[0].logs.every((e) => e.recordedBy))
-  // A well-evidenced report needs one intake decision and one product decision.
-  const direct = await run('create', { ...create, title: '已复现的移动端问题' }, worker)
-  const reviewerAccount = accounts.find(a => a.username === '何佳')
-  const reviewer = (await json('/login', null, {username:reviewerAccount.username,password:reviewerAccount.password})).data.token
-  const send = (label, token, note, extra = {}) => run('action', {id:direct, label, note, ...extra}, token)
-  const directTicket = () => state.tickets.find(t => t.id === direct)
-  await send('提交产品评估',worker,'两台设备在相同版本可复现，已附原始反馈')
-  assert.equal(directTicket().stage, '待评估')
-  assert.deepEqual(directTicket().returnPath, ['渠道组','产品评估组'])
-  assert.equal((await post('action',{id:direct,label:'批准进入研发',note:'尝试越权',criteria:'能连接'},worker)).code,403)
-  await send('批准进入研发',reviewer,'影响配对', {criteria:'两个样本都能配对'})
-  assert.equal(directTicket().stage, '研发修改')
-  assert.deepEqual(directTicket().logs.map(e => e.action), ['收件登记','提交产品评估','批准进入研发'])
-  assert.equal(directTicket().task.approvedBy,'何佳')
-  const returned = await run('create',{...create,title:'待核实的配对场景'},worker)
-  const step = (label, token, note) => run('action',{id:returned,label,note},token)
-  await step('提交产品评估',worker,'两次相同报错')
-  await step('退回补证',reviewer,'缺少版本记录')
-  let back = state.tickets.find(t => t.id === returned)
-  assert.deepEqual([back.stage,back.owner,...back.returnPath],['一线初筛','林悦','渠道组'])
-  await step('提交产品评估',worker,'已补齐版本')
-  await step('转业务处置',reviewer,'按已有配对流程回访')
-  assert.equal(state.tickets.find(t => t.id === returned).stage,'渠道回访')
-  await step('仍有问题',worker,'仍无法配对')
-  back = state.tickets.find(t => t.id === returned)
-  assert.deepEqual([back.stage,back.team,...back.returnPath],['待评估','产品评估组','渠道组','产品评估组'])
-  const other = await run('create', { ...create, title: '重复来件' })
-  await run('action', {
-    id: other,
-    label: '标记重复登记',
-    actor: '林悦',
-    note: '同一封邮件',
-    originalId: id
-  })
-  const list = await json('/feedback/tickets?q=' + encodeURIComponent('重复'), worker)
-  assert.equal(list.data.total, 1)
+  const tokenFor = async name => {
+    const account = accounts.find(a => a.username === name)
+    return (await json('/login', null, {username:name,password:account.password})).data.token
+  }
+  const reviewer = await tokenFor('何佳'), engineer = await tokenFor('吴桐')
+  const approved = {id,label:'批准进入研发',note:'在两台设备上可以稳定配对'}
+  assert.equal(state.tickets[0].stage,'待评估')
+  assert.equal((await post('action',approved,worker)).code,403)
+  assert.equal((await post('action',{id,label:'接单',note:'旧流程'})).code,422)
+  await run('action',approved,reviewer)
+  assert.equal(state.tickets[0].task.approvedBy,'何佳')
+  assert.equal(state.tickets[0].stage,'研发修改')
+  assert.equal((await post('action',{id,label:'完成并关闭',note:'越权'},reviewer)).code,403)
+  await run('action',{id,label:'完成并关闭',note:'已验证连接恢复',version:'3.2.1'},engineer)
+  assert.equal(state.tickets[0].resolution.actor,'吴桐')
+  const other = await run('create',{...create,title:'产品评审未通过'},worker)
+  await run('action',{id:other,label:'不进入研发',note:'当前版本已有相同功能'},reviewer)
+  assert.equal(state.tickets[0].task,undefined)
   // Real browser upload and reload. Start Vite on an isolated origin pointing to this API.
   launch(
     adminDir,
@@ -355,29 +305,18 @@ try {
   await page.getByRole('button', { name: '预览', exact: true }).click()
   await page.getByText('独立测试材料', { exact: true }).waitFor()
   await page.goto(ticketUrl)
-  await page.getByRole('button', {name:'提交产品评估',exact:true}).click()
-  const intake = page.getByRole('dialog',{name:'提交产品评估'})
-  await intake.locator('textarea').fill('已复现配对断连，影响两种设备')
-  await intake.getByRole('button',{name:'交给产品评估组'}).click()
-  await intake.waitFor({state:'hidden'})
   await page.getByRole('button',{name:'批准进入研发',exact:true}).click()
   const approval = page.getByRole('dialog',{name:'批准进入研发'})
-  await approval.getByText(/已复现配对断连/).waitFor()
-  await approval.locator('textarea').fill('影响正常连接')
-  await approval.getByLabel('可验证的验收标准').fill('两种设备均可稳定连接')
-  await approval.getByRole('button',{name:'交给研发组'}).click()
+  await approval.locator('textarea').fill('两种设备均可稳定连接')
+  await approval.locator('button[type=submit]').click()
   await approval.waitFor({state:'hidden'})
-  await page.getByRole('button',{name:'更多操作',exact:true}).click()
-  await page.getByRole('menuitem',{name:'提交复验',exact:true}).waitFor()
-  await page.keyboard.press('Escape')
-  await page.getByRole('button',{name:'交付已验证修复',exact:true}).click()
-  const delivery = page.getByRole('dialog',{name:'交付已验证修复'})
-  await delivery.locator('textarea').first().fill('已对照两台设备复验并交付')
-  await delivery.getByLabel('发布版本').fill('3.2.1')
-  await delivery.getByLabel('生效范围').fill('两台联调设备')
+  await page.getByRole('button',{name:'完成并关闭',exact:true}).click()
+  const delivery = page.getByRole('dialog',{name:'完成并关闭'})
+  await delivery.locator('textarea').fill('已对照两台设备复验并交付')
+  await delivery.getByLabel('交付版本（选填）').fill('3.2.1')
   await delivery.locator('button[type=submit]').click()
   await delivery.waitFor({state:'hidden'})
-  await page.getByRole('button',{name:'确认并关闭',exact:true}).waitFor()
+  await page.getByText('关闭依据 · 研发完成').waitFor()
   await page.goto(ui + '/feedback/tickets/new')
   await page.getByRole('button',{name:'从飞书导入'}).click()
   const imp = page.getByRole('dialog',{name:'从飞书导入'})
@@ -398,21 +337,18 @@ try {
   const copied = (await json('/feedback/workspace', worker)).data.state.tickets.filter(t => t.feishuSource)
   assert.equal(copied.length, 1)
   assert.equal(copied[0].priority, '高')
-  assert.equal(copied[0].stage, '一线初筛')
+  assert.equal(copied[0].stage, '待评估')
   assert.equal(copied[0].product.kind, '缺陷（Bug）')
-  console.log('PASS: direct engineering delivery, pasted Base record mapping and duplicate protection')
+  console.log('PASS: engineering closure, pasted Base record mapping and duplicate protection')
   await testStaffWorkflow({ browser, ui, api, accounts })
   state = (await json('/feedback/workspace', admin)).data.state
   const previous = state.workflow
   const originalDeadline = state.tickets.find(t => t.id === copied[0].id).deadline
   await page.goto(ui + '/feedback/management?tab=workflow')
   await page.getByRole('button', {name:'编辑规则'}).click()
-  await page.getByLabel('一线初筛时限').fill('0.5')
-  await page.getByLabel('待接单时限').fill('2')
+  await page.getByLabel('待评估时限').fill('0.5')
+  await page.getByLabel('研发修改时限').fill('2')
   await page.getByLabel('提前提醒分钟数').fill('45')
-  await page.getByLabel('一线初筛接收部门').selectOption('结算运营组')
-  await page.getByLabel('一线初筛接单职级').selectOption('高级')
-  await page.getByRole('switch', {name:'提交产品评估',exact:true}).click()
   await page.getByRole('button', {name:'发布规则'}).click()
   await page.getByText('生效中 · V2').waitFor()
   await page.getByRole('button', {name:'版本历史'}).click()
@@ -432,20 +368,11 @@ try {
   await page.goto(ui + '/feedback/tickets/' + managedId)
   await page.getByRole('heading', {name:'流程规则验证'}).waitFor()
   assert.equal(await page.getByRole('button',{name:'提交产品评估',exact:true}).count(),0)
-  const routeData = {id:managedId, actor:'林悦',note:'核实新规则'}
-  assert.equal((await post('action', {...routeData,label:'提交产品评估'})).code,422)
-  assert.equal((await post('action', {...routeData,label:'升级到业务组',member:'许安'})).code,422)
-  await run('action', {...routeData,label:'升级到业务组',member:'张宁'})
-  assert.equal(managed().target.team,'结算运营组')
-  near(Date.parse(managed().target.due),2)
+  await run('action',{id:managedId,label:'批准进入研发',note:'交研发定位'})
+  near(managed().deadline,2)
   assert.equal(managed().logs.at(-1).timing.version,2)
-  assert.equal((await json('/feedback/tickets?' + new URLSearchParams({view:'全部工单', time:'临期', q:managedId}),worker)).data.total,0)
-  await run('workflowPolicy', {version:2, rules:previous})
-  await run('action', {...routeData, actor:'张宁', label:'接单'})
-  near(managed().deadline, previous.hours['业务分流'])
-  assert.equal(managed().team,'结算运营组')
-  assert.equal(managed().logs.at(-1).timing.version,3)
-  console.log('PASS: policy editor, version history, branch enforcement, receiver eligibility, deadlines and reminder window')
+  await run('workflowPolicy', {version:2,rules:previous})
+  console.log('PASS: review and engineering deadlines, revision history and reminder window')
   await stop(server)
   server = launch(serverDir, ['--require', fileURLToPath(new URL('./feishu-import-provider.cjs',import.meta.url)), 'app.js'], {
     ...env, FEISHU_APP_ID:'fixture', FEISHU_APP_SECRET:'fixture', FEISHU_FEEDBACK_DOCS:
@@ -480,10 +407,7 @@ try {
   assert.ok(after.catalog.some((t) => t.name === '账单异常'))
   assert.ok(after.channels.some((c) => c.id === 'ops'))
   assert.equal(after.tickets.find((t) => t.id === id).stage, '已结案')
-  assert.equal(
-    (await json('/feedback/tickets/' + other, worker)).data.ticket.resolution.duplicateOf,
-    id
-  )
+  assert.equal((await json('/feedback/tickets/'+other,worker)).data.ticket.resolution.category,'评审不通过')
   assert.ok(ticketUrl.includes(uiTicket.id))
   await testFeishuImport({page,ui,admin,json,db})
   await testReviewFixes({json, admin, worker, accounts, db, mongo, require, create, fileId})
@@ -540,11 +464,22 @@ try {
     await login()
     const migrated = (await json('/feedback/tickets/FB-111', worker)).data.ticket
     assert.deepEqual([migrated.stage,migrated.team,migrated.owner,migrated.deadline],
-      ['待确认发布结果',oldRelease.team,oldRelease.owner,oldRelease.deadline])
+      ['研发修改','研发组','研发组值班',oldRelease.deadline])
     assert.equal(migrated.logs.findLast(e => e.action === '登记发布').flow.to.stage,'结果回传')
-    const pending = (await json('/feedback/tickets?' + new URLSearchParams({view:'待确认发布结果'}), worker)).data
+    const pending = (await json('/feedback/tickets?' + new URLSearchParams({view:'研发处理中'}), worker)).data
     assert.ok(pending.items.some(t => t.id === oldRelease.id))
     assert.equal((await json('/feedback/workspace',worker)).data.state.workflow.hours.待确认发布结果,oldPolicy.hours.结果回传)
+    const oldAccount = (await json('/feedback/tickets/FB-102',worker)).data.ticket
+    assert.equal(oldAccount.stage,'待评估')
+    assert.equal(oldAccount.target,undefined)
+    const decision = await post('action',{id:'FB-111',label:'完成并关闭',note:'旧单按新流程关闭'},engineer,1)
+    assert.equal(decision.code,200,decision.message)
+    await stop(server)
+    server = launch(serverDir,['app.js'],env)
+    await login()
+    const closed = (await json('/feedback/tickets/FB-111',worker)).data.ticket
+    assert.deepEqual([closed.stage,closed.team,closed.resolution.actor],['已结案','研发组','吴桐'])
+    assert.ok(closed.logs.some(e => e.action === '登记发布'))
     const legacy = spawn(process.execPath, ['e2e/feedback-prototype.mjs'], {
       cwd: adminDir,
       env: {
