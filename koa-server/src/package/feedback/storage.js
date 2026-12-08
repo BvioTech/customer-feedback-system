@@ -201,6 +201,7 @@ async function read() {
   return cache;
 }
 const settingsFor = {
+  feishuSource: ['feishuSources'],
   channel: ['channels'],
   catalog: ['catalog'],
   importSettings: ['channels', 'catalog'],
@@ -339,8 +340,10 @@ async function workspace(state, since) {
   const start = Number(since);
   const all = !Number.isSafeInteger(start) || start < 0 || start > state.revision;
   const settings = { revision: state.revision };
-  for (const key of ['workflow', 'groups', 'channels', 'catalog', 'productDirectory']) {
-    if (all || (state[settingsClock]?.[key] || 0) > start) settings[key] = state[key];
+  for (const key of ['workflow', 'groups', 'channels', 'catalog', 'productDirectory', 'feishuSources']) {
+    if (all || (state[settingsClock]?.[key] || 0) > start) {
+      settings[key] = key === 'feishuSources' ? require('./feishu-client').sourceCatalog(state[key]) : state[key];
+    }
   }
   // Use this exact journal revision even if a concurrent request projects newer rows.
   const items = state.tickets

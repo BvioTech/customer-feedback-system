@@ -173,7 +173,7 @@ try {
     await goToModule(name);
     assert.ok(await page.locator('.module tbody tr, .module .task, .module .review-item').count(), name);
     await page.setViewportSize({width:650,height:800});
-    assert.ok(await page.locator('.bench').evaluate(el=>el.scrollWidth<=el.clientWidth+1),name+' at 650px');
+    assert.ok(await page.locator('.bench').filter({has:page.getByRole('heading',{name,exact:true})}).evaluate(el=>el.scrollWidth<=el.clientWidth+1),name+' at 650px');
     await page.setViewportSize({width:1400,height:940});
   }
   const fixedFlow = page.getByRole('table',{name:'固定办理流程'});

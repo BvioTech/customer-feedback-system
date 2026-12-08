@@ -149,7 +149,8 @@ export interface Ticket {
   revision?: number
   summary?: boolean
   attachmentCount?: number
-  feishuSource?: { url: string; base: string; table: string; record: string; fingerprint: string }
+  feishuSource?: { kind?: 'base'; url: string; base: string; table: string; record: string; fingerprint: string }
+    | { kind: 'docx'; url: string; document: string; revision: number; fingerprint: string }
   product?: ProductFeedback
   channelId?: string
   context?: FeedbackContext

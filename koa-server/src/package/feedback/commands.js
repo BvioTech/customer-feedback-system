@@ -84,6 +84,7 @@ function emptyWorkspace() {
     revision: 0,
     workflow: defaultWorkflow(),
     productDirectory: defaultDirectory(),
+    feishuSources: [],
     tickets: [],
     groups: [],
     channels: intakeChannels.map((c) => ({
@@ -206,19 +207,37 @@ function execute(w, kind, p, files, user) {
     !files.length || ['create', 'action', 'materials', 'importedTicket'].includes(kind),
     '此操作不接受附件',
   );
+  if (kind === 'feishuSource') {
+    check(user.admin, '需要管理员权限', 403);
+    const { parseLink,sourceCatalog } = require('./feishu-client');
+    const link = parseLink(p.url);
+    const type = field(p.type, 10);
+    check(['base','docx'].includes(type) && (link.type === 'wiki' || link.type === type), '来源类型与链接不符');
+    const name = field(p.name,80);
+    check(typeof p.enabled === 'boolean','请选择来源状态');
+    const current = sourceCatalog(w.feishuSources).find(item => item.url === link.url);
+    check(isDeepStrictEqual(current || null,p.original), '来源已存在或已经更新，请重新打开',409);
+    const item = {type,name,url:link.url,enabled:p.enabled};
+    w.feishuSources = [...w.feishuSources.filter(s => s.url !== item.url),item];
+    return;
+  }
   if (kind === 'importedTicket') {
     const { row, origin } = p;
     const title = field(row?.title, 30000);
-    const description = field(row.description, 60000, true);
+    const isDocument = origin.kind === 'docx';
+    const {parseLink,allowedTypes} = require('./feishu-client');
+    check(allowedTypes(parseLink(origin.url),w.feishuSources).includes(isDocument ? 'docx' : 'base'), '飞书来源已停用',403);
+    const description = field(row.description, isDocument ? 100000 : 60000, true);
     const fingerprint = require('node:crypto').createHash('sha256').update(JSON.stringify([title, description])).digest('hex');
     const already = w.tickets.find(t => {
       const src = t.feishuSource;
-      return src && src.base === origin.base && src.table === origin.table &&
+      if (isDocument) return src?.kind === 'docx' && src.document === origin.document;
+      return src && src.kind !== 'docx' && src.base === origin.base && src.table === origin.table &&
         (src.record && origin.record ? src.record === origin.record : src.fingerprint === fingerprint);
     });
     check(!already, '这条反馈已导入 ' + (already?.id || ''), 409);
     check(Array.isArray(row.details) && row.details.length <= 30, '来源字段无效');
-    const quote = [title, description, ...row.details.map(d => field(d, 4000, true))].filter(Boolean).join('\n\n');
+    const quote = isDocument ? (description || title) : [title, description, ...row.details.map(d => field(d, 4000, true))].filter(Boolean).join('\n\n');
     const priority = field(row.priority, 80, true), kindName = field(row.kind, 80, true);
     const product = { ...blankProduct(), kind: /bug|缺陷/i.test(kindName) ? '缺陷（Bug）' : /新功能|新增/.test(kindName) ? '新增功能' : /优化|改进/.test(kindName) ? '功能改进' : '待判断' };
     const id = execute(w, 'create', { title: title.slice(0, 100), quote, product,
@@ -226,7 +245,7 @@ function execute(w, kind, p, files, user) {
       urgency: 'unassessed', channelId: p.channelId, contactOwner: p.contactOwner }, files, user);
     const ticket = find(id);
     ticket.feishuSource = { ...origin, fingerprint };
-    ticket.logs[0].detail += ' · 从飞书多维表格' + (origin.record ? '导入' : '复制导入');
+    ticket.logs[0].detail += isDocument ? ' · 从飞书文档导入（版本 ' + origin.revision + '）' : ' · 从飞书多维表格' + (origin.record ? '导入' : '复制导入');
     return id;
   }
   if (kind === 'create') {

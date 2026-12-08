@@ -14,9 +14,11 @@ export interface IntakeChannel {
   members: string[]
   enabled: boolean
 }
+export type FeishuSource = {name:string; url:string; type:'docx'|'base'; enabled:boolean}
 type Tag = { key: string; name: string; enabled: boolean }
 type Group = { id: string; title: string; ids: string[] }
 type Workspace = {
+  feishuSources?: FeishuSource[]
   partial?: boolean
   workflow?: WorkflowPolicy
   productDirectory: ProductDirectory
@@ -30,6 +32,7 @@ type Viewer = { username: string; staffName: string; admin: boolean }
 export const useFeedbackSession = defineStore('feedback', () => {
   const workflow = ref(defaultWorkflow())
   const productDirectory = ref(defaultDirectory())
+  const feishuSources = ref<FeishuSource[]>([])
   const activeStaff = ref<string[]>([])
   const tickets = ref<Ticket[]>([]),
     groups = ref<Group[]>([]),
@@ -93,6 +96,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
     error.value = ''
     viewer.value = undefined
     activeStaff.value = []
+    feishuSources.value = []
     workflow.value = defaultWorkflow()
     productDirectory.value = defaultDirectory()
     tickets.value = []
@@ -120,6 +124,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
       for (const t of state.tickets) if (!merged.has(t.id) || (merged.get(t.id)?.revision || 0) < (t.revision || 0)) merged.set(t.id,t)
       tickets.value = [...merged.values()].sort((a,b) => Number(b.id.slice(3)) - Number(a.id.slice(3)))
     } else tickets.value = state.tickets
+    if (state.feishuSources) feishuSources.value = state.feishuSources
     if (state.groups) groups.value = state.groups
     if (state.channels) channels.value = state.channels
     if (state.catalog) catalog.value = state.catalog
@@ -150,7 +155,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
       })
     return opening
   }
-  async function perform(kind: string, data: Record<string, unknown>, files: File[] = []) {
+  async function perform(kind: string, data: Record<string, unknown>, files: File[] = [], onError?: (message: string) => void) {
     if (!ready.value || busy.value) return
     const generation = epoch,
       key = JSON.stringify([kind, data])
@@ -183,7 +188,9 @@ export const useFeedbackSession = defineStore('feedback', () => {
         retry = undefined
         if (e.status === 409) await load()
       }
-      ElMessage.error(e instanceof Error ? e.message : '保存失败，请重试')
+      const message = e instanceof Error ? e.message : '保存失败，请重试'
+      if (onError) onError(message)
+      else ElMessage.error(message)
     } finally {
       if (epoch === generation) busy.value = false
     }
@@ -226,6 +233,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
     workflow,
     productDirectory,
     activeStaff,
+    feishuSources,
     tickets,
     groups,
     channels,

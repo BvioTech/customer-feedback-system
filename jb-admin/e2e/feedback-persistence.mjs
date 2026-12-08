@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { setTimeout as wait } from 'node:timers/promises'
 import { chromium } from 'playwright-core'
 import { makeCredentials, provisionStaff } from '../../koa-server/design/provision-staff.mjs'
+import { testFeishuImport } from './feishu-import.mjs'
 import { testReviewFixes } from './feedback-review.mjs'
 import { testStaffWorkflow } from './feedback-staff.mjs'
 
@@ -369,9 +370,9 @@ try {
   await delivery.waitFor({state:'hidden'})
   await page.getByText('交付验收中',{exact:true}).waitFor()
   await page.goto(ui + '/feedback/tickets/new')
-  await page.getByRole('button',{name:'从飞书多维表格导入'}).click()
-  const imp = page.getByRole('dialog',{name:'从飞书多维表格导入'})
-  await imp.getByLabel('多维表格链接').fill('https://test.feishu.cn/base/sample?table=tblTest')
+  await page.getByRole('button',{name:'从飞书导入'}).click()
+  const imp = page.getByRole('dialog',{name:'从飞书导入'})
+  await imp.getByLabel('飞书来源链接').fill('https://test.feishu.cn/base/sample?table=tblTest')
   await imp.getByRole('button',{name:'从表格复制导入'}).click()
   await imp.getByLabel('粘贴带表头的记录').fill('需求\tWhy\t优先级\t需求类型\n端侧更新\t更新后无法配对\tP1 优先安排\tBug修复')
   await imp.getByRole('button',{name:'预览复制的记录'}).click()
@@ -437,7 +438,10 @@ try {
   assert.equal(managed().logs.at(-1).timing.version,3)
   console.log('PASS: policy editor, version history, branch enforcement, receiver eligibility, deadlines and reminder window')
   await stop(server)
-  server = launch(serverDir, ['app.js'], env)
+  server = launch(serverDir, ['--require', fileURLToPath(new URL('./feishu-import-provider.cjs',import.meta.url)), 'app.js'], {
+    ...env, FEISHU_APP_ID:'fixture', FEISHU_APP_SECRET:'fixture', FEISHU_FEEDBACK_DOCS:
+      ['docx/docTest','docx/broken','wiki/wikiTest'].map(path => 'https://test.feishu.cn/' + path).join(',')
+  })
   admin = await login()
   const after = (await json('/feedback/workspace', worker)).data.state
   assert.equal(after.workflow.version,3)
@@ -472,6 +476,7 @@ try {
     id
   )
   assert.ok(ticketUrl.includes(uiTicket.id))
+  await testFeishuImport({page,ui,admin,json,db})
   await testReviewFixes({json, admin, worker, db, mongo, require, create, fileId})
   if (process.argv.includes('--full')) {
     await browser.close()

@@ -94,7 +94,7 @@
                 <section class="detail panel problem" aria-label="问题详情">
                   <header class="section-title">
                     <h2 class="subheading"><el-icon aria-hidden="true"><Document /></el-icon>问题描述</h2>
-                    <a v-if="selected.feishuSource" :href="selected.feishuSource.url" target="_blank" rel="noopener noreferrer">查看飞书来源</a>
+                    <a v-if="selected.feishuSource" :href="selected.feishuSource.url" target="_blank" rel="noopener noreferrer">{{ selected.feishuSource.kind === 'docx' ? '查看飞书文档 · V' + selected.feishuSource.revision : '查看飞书表格记录' }}</a>
                   </header>
                   <ProblemDescription class="excerpt" :text="selected.quote" />
                   <dl v-if="selected.context?.impact || selected.context?.environment || selected.context?.expectation" class="facts">
