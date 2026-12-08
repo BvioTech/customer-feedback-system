@@ -1,17 +1,11 @@
+import { defaultWorkflow, type WorkflowPolicy } from '../../../../shared/feedback/workflow.ts'
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
-import { useEventListener } from '@vueuse/core'
-import {
-  currentTier,
-  eventTime,
-  intakeChannels,
-  markTag,
-  validateTagName,
-  tagKey,
-  type Ticket,
-  type Urgency
-} from './prototype'
-import { seedTickets, staff, type DeskView } from './desk'
+import { computed, ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
+import { FeedbackError, feedbackJson } from './api'
+import { defaultDirectory, type ProductDirectory, availableActions, type Ticket, type Urgency } from './prototype'
+import { operators, canGroupFeedback } from './desk'
+import type { DeskView } from './desk'
 
 export interface IntakeChannel {
   id: string
@@ -20,205 +14,252 @@ export interface IntakeChannel {
   members: string[]
   enabled: boolean
 }
-const initialChannels = (): IntakeChannel[] =>
-  intakeChannels.map((c) => ({ ...c, members: ['林悦', '陈禾'], enabled: true }))
-function validChannel(c: IntakeChannel) {
-  return (
-    !!c &&
-    typeof c.id === 'string' &&
-    !!c.id &&
-    typeof c.name === 'string' &&
-    !!c.name.trim() &&
-    c.name.length <= 32 &&
-    typeof c.enabled === 'boolean' &&
-    Array.isArray(c.members) &&
-    c.members.includes(c.owner) &&
-    c.members.every((name) => staff.some((s) => s.name === name))
-  )
+type Tag = { key: string; name: string; enabled: boolean }
+type Group = { id: string; title: string; ids: string[] }
+type Workspace = {
+  partial?: boolean
+  workflow?: WorkflowPolicy
+  productDirectory: ProductDirectory
+  revision: number
+  tickets: Ticket[]
+  groups?: Group[]
+  catalog?: Tag[]
+  channels?: IntakeChannel[]
 }
-
-export const useFeedbackSession = defineStore('feedback-prototype', () => {
-  const tickets = ref(seedTickets())
-  const channels = ref(initialChannels())
-  const enabledChannels = computed(() => channels.value.filter((c) => c.enabled))
-  let account = ''
-  function loadChannels(id: string) {
-    try {
-      const raw = localStorage.getItem('feedback.channels.v1.' + id)
-      const saved = raw && JSON.parse(raw)
-      if (Array.isArray(saved) && saved.length && saved.every(validChannel))
-        return saved as IntakeChannel[]
-    } catch {
-      /* Use the initial directory when local settings cannot be read. */
-    }
-    return initialChannels()
-  }
-  useEventListener(window, 'storage', (event) => {
-    if (account && (event.key === 'feedback.channels.v1.' + account || event.key === null))
-      channels.value = loadChannels(account)
-    if (account && (event.key === tagStorageKey(account) || event.key === null))
-      catalog.value = loadTags(account)
-  })
-  function saveChannel(candidate: IntakeChannel, previous?: IntakeChannel) {
-    const clean = {
-      ...candidate,
-      name: candidate.name.trim(),
-      members: [...new Set(candidate.members)]
-    }
-    if (!validChannel(clean)) return '请填写渠道名称，并从跟进人中指定一位默认跟进人'
-    const latest = loadChannels(account)
-    if (
-      previous &&
-      JSON.stringify(latest.find((c) => c.id === previous.id)) !== JSON.stringify(previous)
-    )
-      return '此渠道刚被修改，请取消编辑并重新打开'
-    if (latest.some((c) => c.id !== clean.id && tagKey(c.name) === tagKey(clean.name)))
-      return '渠道名称已存在'
-    const next = latest.filter((c) => c.id !== clean.id)
-    const index = latest.findIndex((c) => c.id === clean.id)
-    next.splice(index < 0 ? next.length : index, 0, clean)
-    try {
-      localStorage.setItem('feedback.channels.v1.' + account, JSON.stringify(next))
-    } catch {
-      return '浏览器未能保存渠道设置，请重试'
-    }
-    channels.value = next
-  }
-  function channelFor(ticket: Ticket) {
-    return channels.value.find((c) =>
-      ticket.channelId ? c.id === ticket.channelId : c.name === ticket.source
-    )
-  }
-  function reassignContact(ticket: Ticket, next: string, reason: string, actor: string) {
-    if (ticket.stage === '已结案' || !channelFor(ticket)?.members.includes(next) || !reason.trim())
-      return '请选择该渠道的跟进人并填写移交原因'
-    const previous = ticket.contactOwner
-    if (previous === next) return '请选择另一位跟进人'
-    ticket.contactOwner = next
-    if (!ticket.awaitingInfo && ticket.team === '渠道组' && ticket.owner === previous)
-      ticket.owner = next
-    ticket.logs.push({
-      action: '移交渠道跟进人',
-      actor,
-      at: eventTime(),
-      tier: currentTier(ticket),
-      detail: previous + ' → ' + next + '。' + reason.trim()
-    })
-  }
-  const urgencyFilter = ref<Urgency | ''>(''),
-    tagFilter = ref('')
-  type CatalogTag = { key: string; name: string; enabled: boolean }
-  const initialTags: CatalogTag[] = ['账单对账', '数据导出', '操作体验'].map((name) => ({
-    key: tagKey(name),
-    name,
-    enabled: true
-  }))
-  const tagStorageKey = (id: string) => 'feedback.tags.v1.' + id
-  function loadTags(id: string): CatalogTag[] {
-    try {
-      const raw = localStorage.getItem(tagStorageKey(id))
-      if (raw) {
-        const list = JSON.parse(raw)
-        if (
-          Array.isArray(list) &&
-          list.every(
-            (t) =>
-              t &&
-              typeof t.name === 'string' &&
-              tagKey(t.name) === t.key &&
-              !validateTagName(t.name) &&
-              typeof t.enabled === 'boolean'
-          )
-        )
-          return list
-      }
-    } catch {
-      /* Fall back to the initial catalog. */
-    }
-    return [...initialTags]
-  }
-  const catalog = ref([...initialTags])
-  const tagOptions = computed(() =>
-    catalog.value.filter((t) => t.enabled).sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
-  )
-  function saveCatalogTag(name: string, enabled = true, existingKey?: string) {
-    const error = validateTagName(name)
-    if (error) return error
-    const key = tagKey(name)
-    const latest = loadTags(account)
-    const existing = latest.find((t) => t.key === key)
-    if (existing && !existingKey) return '词表中已有这个名称'
-    if (existingKey && (!existing || existing.key !== existingKey)) return '请刷新词表后重试'
-    const entry = {
-      key,
-      name: existing?.name || name.normalize('NFKC').trim().replace(/\s+/gu, ' '),
-      enabled
-    }
-    const next = existing ? latest.map((t) => (t.key === key ? entry : t)) : [...latest, entry]
-    try {
-      localStorage.setItem(tagStorageKey(account), JSON.stringify(next))
-    } catch {
-      return '浏览器未能保存标签词表，请重试'
-    }
-    catalog.value = next
-  }
-  function addTicketTag(ticket: Ticket, name: string, actor: string) {
-    const entry = tagOptions.value.find((tag) => tag.key === tagKey(name))
-    if (!entry) return '请选择启用的分类标签'
-    return markTag(ticket, entry.name, actor)
-  }
+type Viewer = { username: string; staffName: string; admin: boolean }
+export const useFeedbackSession = defineStore('feedback', () => {
+  const workflow = ref(defaultWorkflow())
+  const productDirectory = ref(defaultDirectory())
+  const activeStaff = ref<string[]>([])
+  const tickets = ref<Ticket[]>([]),
+    groups = ref<Group[]>([]),
+    channels = ref<IntakeChannel[]>([]),
+    catalog = ref<Tag[]>([])
+  const ready = ref(false),
+    error = ref(''),
+    busy = ref(false),
+    viewer = ref<Viewer>()
   const view = ref<DeskView>('全部工单'),
     search = ref(''),
     priority = ref('全部优先级'),
     sort = ref('按处理时限')
   const timeScope = ref('全部时限'),
-    workPerson = ref('林悦'),
+    workPerson = ref(''),
     reviewFilter = ref('待决定'),
     reviewId = ref('')
-  const groups = ref([{ id: 'P-01', title: '跨账期退款核对', ids: ['FB-101', 'FB-102'] }])
-  function enter(id: string) {
-    if (account !== id) {
-      channels.value = loadChannels(id)
-      catalog.value = loadTags(id)
+  const urgencyFilter = ref<Urgency | ''>(''),
+    tagFilter = ref(''),
+    kindFilter = ref(''), endFilter = ref('')
+  const listPage = ref(1), listSize = ref(20)
+  watch([view, search, priority, sort, timeScope, tagFilter, endFilter, kindFilter, urgencyFilter, listSize],
+    () => { listPage.value = 1 }, { flush: 'sync' })
+  const enabledChannels = computed(() => channels.value.filter((c) => c.enabled).map(c => {
+    const members = c.members.filter(name => activeStaff.value.includes(name))
+    return { ...c, members, owner: members.includes(c.owner) ? c.owner : '' }
+  }).filter(c => c.members.length))
+  const tagOptions = computed(() =>
+    catalog.value.filter((t) => t.enabled).sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
+  )
+  const detailRequests = new Map<string, Promise<Ticket | undefined>>()
+  function loadTicket(id: string) {
+    const current = tickets.value.find(t => t.id === id)
+    if (!current || !current.summary) return Promise.resolve(current)
+    const generation = epoch, key = generation + '/' + id + '/' + current.revision
+    let request = detailRequests.get(key)
+    if (!request) {
+      request = feedbackJson<{ticket:Ticket}>('tickets/' + encodeURIComponent(id)).then(({ticket}) => {
+        if (generation !== epoch) return
+        const known = tickets.value.find(t => t.id === id)
+        if ((known?.revision || 0) > (ticket.revision || 0)) return
+        tickets.value = tickets.value.map(t => t.id === id ? ticket : t)
+        return ticket
+      }).catch((error: Error) => { if (generation === epoch) ElMessage.error(error.message); return undefined })
+        .finally(() => detailRequests.delete(key))
+      detailRequests.set(key, request)
     }
-    if (account && account !== id) {
-      tickets.value = seedTickets()
-      view.value = '全部工单'
-      search.value = ''
-      priority.value = '全部优先级'
-      urgencyFilter.value = ''
-      tagFilter.value = ''
-      sort.value = '按处理时限'
-      timeScope.value = '全部时限'
-      workPerson.value = '林悦'
-      reviewFilter.value = '待决定'
-      reviewId.value = ''
-      groups.value = [{ id: 'P-01', title: '跨账期退款核对', ids: ['FB-101', 'FB-102'] }]
+    return request
+  }
+  let revision = -1,
+    epoch = 0
+  let opening: Promise<void> | undefined
+  let retry: { key: string; id: string; files: File[]; revision: number } | undefined
+  function reset() {
+    epoch++
+    opening = undefined
+    retry = undefined
+    revision = -1
+    ready.value = false
+    busy.value = false
+    error.value = ''
+    viewer.value = undefined
+    activeStaff.value = []
+    workflow.value = defaultWorkflow()
+    productDirectory.value = defaultDirectory()
+    tickets.value = []
+    groups.value = []
+    channels.value = []
+    catalog.value = []
+    view.value = '全部工单'
+    listPage.value = 1
+    listSize.value = 20
+    search.value = ''
+    priority.value = '全部优先级'
+    sort.value = '按处理时限'
+    timeScope.value = '全部时限'
+    tagFilter.value = ''
+    kindFilter.value = ''
+    endFilter.value = ''
+    urgencyFilter.value = ''
+    reviewId.value = ''
+    reviewFilter.value = '待决定'
+  }
+  function apply(state: Workspace) {
+    if (state.revision <= revision) return
+    if (state.partial) {
+      const merged = new Map(tickets.value.map(t => [t.id,t]))
+      for (const t of state.tickets) if (!merged.has(t.id) || (merged.get(t.id)?.revision || 0) < (t.revision || 0)) merged.set(t.id,t)
+      tickets.value = [...merged.values()].sort((a,b) => Number(b.id.slice(3)) - Number(a.id.slice(3)))
+    } else tickets.value = state.tickets
+    if (state.groups) groups.value = state.groups
+    if (state.channels) channels.value = state.channels
+    if (state.catalog) catalog.value = state.catalog
+    if (state.workflow) workflow.value = state.workflow
+    if (state.productDirectory) productDirectory.value = state.productDirectory
+    revision = state.revision
+  }
+  function load() {
+    if (opening) return opening
+    const generation = epoch
+    opening = feedbackJson<{ state: Workspace | null; viewer: Viewer; activeStaff: string[] }>(
+      'workspace?format=summary&since=' + revision
+    )
+      .then((reply) => {
+        if (epoch !== generation) return
+        if (!viewer.value) workPerson.value = reply.viewer.admin ? '林悦' : reply.viewer.staffName
+        viewer.value = reply.viewer
+        activeStaff.value = reply.activeStaff
+        if (reply.state) apply(reply.state)
+        ready.value = true
+        error.value = ''
+      })
+      .catch((e) => {
+        if (epoch === generation) error.value = e.message || '加载反馈数据失败'
+      })
+      .finally(() => {
+        if (epoch === generation) opening = undefined
+      })
+    return opening
+  }
+  async function perform(kind: string, data: Record<string, unknown>, files: File[] = []) {
+    if (!ready.value || busy.value) return
+    const generation = epoch,
+      key = JSON.stringify([kind, data])
+    const same =
+      retry?.key === key &&
+      files.length === retry.files.length &&
+      files.every((f, i) => f === retry!.files[i])
+    if (!same) retry = { key, id: crypto.randomUUID(), files: [...files], revision }
+    const command = JSON.stringify({ kind, data, requestId: retry!.id, revision: retry!.revision })
+    const init: RequestInit = { method: 'POST' }
+    if (files.length) {
+      const form = new FormData()
+      form.append('command', command)
+      for (const f of files) form.append('files', f)
+      init.body = form
+    } else {
+      init.headers = { 'Content-Type': 'application/json' }
+      init.body = command
     }
-    account = id
+    busy.value = true
+    try {
+      const result = await feedbackJson<{ state: Workspace; id?: string }>('commands?format=summary', init)
+      if (epoch !== generation) return
+      apply(result.state)
+      retry = undefined
+      return { id: result.id }
+    } catch (e) {
+      if (epoch !== generation) return
+      if (e instanceof FeedbackError && e.status < 500) {
+        retry = undefined
+        if (e.status === 409) await load()
+      }
+      ElMessage.error(e instanceof Error ? e.message : '保存失败，请重试')
+    } finally {
+      if (epoch === generation) busy.value = false
+    }
+  }
+  async function saveChannel(c: IntakeChannel, previous?: IntakeChannel) {
+    if (
+      previous &&
+      JSON.stringify(previous) !== JSON.stringify(channels.value.find((x) => x.id === previous.id))
+    )
+      return '渠道已变更，请重新打开'
+    return (await perform('channel', { ...c })) ? '' : '渠道尚未保存'
+  }
+  async function saveCatalogTag(name: string, enabled = true, existingKey?: string) {
+    return (await perform('catalog', { name, enabled, existingKey })) ? '' : '词表尚未保存'
+  }
+  function actionsFor(t: Ticket, person?: string) {
+    const who = viewer.value?.admin ? person : viewer.value?.staffName
+    return availableActions(t, who, workflow.value).filter(
+      (a) => !who || operators(t, a.label).some((s) => s.name === who)
+    )
+  }
+  function canAssign(t: Ticket) {
+    const who = viewer.value?.staffName
+    return (
+      !!viewer.value?.admin ||
+      t.owner === who ||
+      t.contactOwner === who ||
+      operators(t).some((s) => s.name === who)
+    )
+  }
+  const canGroup = computed(
+    () =>
+      viewer.value?.admin ||
+      canGroupFeedback(viewer.value?.staffName, workflow.value.handoffs['一线初筛'].team)
+  )
+  function channelFor(t: Ticket) {
+    return channels.value.find((c) => (t.channelId ? c.id === t.channelId : c.name === t.source))
   }
   return {
+    workflow,
+    productDirectory,
+    activeStaff,
     tickets,
+    groups,
     channels,
+    catalog,
+    ready,
+    error,
+    busy,
+    viewer,
+    getRevision: () => revision,
+    load,
+    loadTicket,
+    reset,
+    perform,
     enabledChannels,
+    tagOptions,
     saveChannel,
+    saveCatalogTag,
     channelFor,
-    reassignContact,
+    actionsFor,
+    canAssign,
+    canGroup,
+    view,
+    listPage,
+    listSize,
+    search,
+    priority,
+    sort,
     timeScope,
     workPerson,
     reviewFilter,
     reviewId,
-    groups,
-    enter,
-    view,
-    search,
-    priority,
     urgencyFilter,
-    tagFilter,
-    catalog,
-    saveCatalogTag,
-    tagOptions,
-    addTicketTag,
-    sort
+    kindFilter,
+    endFilter,
+    tagFilter
   }
 })

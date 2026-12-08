@@ -12,15 +12,22 @@
     >
     <span v-if="ticket.tags.length > 3">另 {{ ticket.tags.length - 3 }} 个</span>
     <el-button text type="primary" @click="open">编辑标签</el-button>
-    <el-dialog class="feedback-dialog" v-model="editing" title="标签与紧急程度" width="min(480px,94vw)" destroy-on-close>
+    <el-dialog
+      class="feedback-dialog"
+      v-model="editing"
+      title="标签与紧急程度"
+      width="min(480px,94vw)"
+      destroy-on-close
+    >
       <div class="editor">
         <label
-          >经手人员（演练）<select class="feedback-select" v-model="actor">
-            <option
-              v-if="user.username && !staff.some((member) => member.name === user.username)"
-              :value="user.username"
-            >
-              {{ user.username }} · 当前账号
+          >经手人员<select
+            class="feedback-select"
+            v-model="actor"
+            :disabled="!session.viewer?.admin"
+          >
+            <option v-if="actor && !staff.some((s) => s.name === actor)" :value="actor">
+              {{ actor }}
             </option>
             <option v-for="member in staff" :key="member.name" :value="member.name">
               {{ member.name }} · {{ member.team }}
@@ -37,7 +44,7 @@
             <el-button
               v-if="tag.authors.includes(actor)"
               text
-              @click="withdrawTag(ticket, tag.key, actor)"
+              @click="session.perform('removeTag', { id: ticket.id, key: tag.key, actor })"
               >撤回我的标记</el-button
             >
             <el-button
@@ -91,11 +98,9 @@ import { ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { staff } from './desk'
 import { useFeedbackSession } from './session'
-import { useUserStore } from '@/stores/user'
-import { withdrawTag, changeUrgency, urgencyNames, type Ticket, type Urgency } from './prototype'
+import { urgencyNames, type Ticket, type Urgency } from './prototype'
 const props = defineProps<{ ticket: Ticket }>()
 const session = useFeedbackSession()
-const user = useUserStore()
 const editing = ref(false),
   actor = ref(''),
   input = ref(''),
@@ -108,18 +113,25 @@ const urgencyColor = {
   critical: 'danger'
 } as const
 function open() {
-  actor.value = session.workPerson
+  actor.value = session.viewer?.admin ? session.workPerson : session.viewer?.staffName || ''
   input.value = reason.value = ''
   next.value = props.ticket.urgency
   editing.value = true
 }
-function add(name: string) {
-  const error = session.addTicketTag(props.ticket, name, actor.value)
-  if (error) return ElMessage.warning(error)
+async function add(name: string) {
+  if (!(await session.perform('addTag', { id: props.ticket.id, name, actor: actor.value }))) return
   input.value = ''
 }
-function saveUrgency() {
-  changeUrgency(props.ticket, next.value, actor.value, reason.value)
+async function saveUrgency() {
+  if (
+    !(await session.perform('urgency', {
+      id: props.ticket.id,
+      value: next.value,
+      actor: actor.value,
+      note: reason.value
+    }))
+  )
+    return
   reason.value = ''
   ElMessage.success('紧急程度已更新')
 }
@@ -129,26 +141,26 @@ function saveUrgency() {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 3px;
 }
 .editor {
   display: grid;
-  gap: 10px;
+  gap: 5px;
 }
 .editor label {
   display: grid;
-  gap: 4px;
+  gap: 2px;
 }
 .editor form {
   display: grid;
-  gap: 8px;
+  gap: 4px;
   justify-items: start;
 }
 .editor form label {
   width: 100%;
 }
 .editor input {
-  padding: 8px;
+  padding: 4px;
   width: 100%;
   box-sizing: border-box;
   font: inherit;
@@ -158,8 +170,8 @@ function saveUrgency() {
   border-radius: 5px;
 }
 .editor h3 {
-  font-size: 15px;
-  margin: 6px 0 0;
+  font-size: var(--workspace-section);
+  margin: 3px 0 0;
 }
 .editor ul {
   margin: 0;
@@ -170,7 +182,7 @@ function saveUrgency() {
   align-items: center;
   justify-content: space-between;
   border-bottom: 1px solid var(--el-border-color-lighter);
-  padding: 6px 0;
+  padding: 3px 0;
 }
 .editor small {
   display: block;

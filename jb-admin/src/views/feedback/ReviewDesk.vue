@@ -17,6 +17,7 @@
           <small>{{ t.id }} · {{ reviewStatus(t) }}</small>
           <TicketLink :id="t.id">{{ t.title }}</TicketLink>
           <span>{{ t.source }} · {{ t.priority }}优先级</span>
+          <small>当前处置人 · {{ currentHandler(t) }}</small>
           <el-button size="small" :aria-pressed="selected?.id === t.id" @click="id = t.id"
             >查看评估依据</el-button
           >
@@ -26,8 +27,8 @@
       <section v-if="selected" class="brief" aria-label="评估依据">
         <div class="brief-head">
           <div>
-            <small>{{ selected.id }} · {{ reviewStatus(selected) }}</small>
             <h3>{{ selected.title }}</h3>
+            <small>{{ selected.id }} · {{ reviewStatus(selected) }}</small>
           </div>
           <button class="link" @click="$emit('open', selected.id)">查看原单</button>
         </div>
@@ -36,11 +37,13 @@
             ><dt>等待补充</dt>
             <dd>
               {{ selected.awaitingInfo.question }} · {{ selected.awaitingInfo.collector }} 于
-              {{ selected.awaitingInfo.due.replace('T', ' ') }} 跟进
+              {{ new Date(selected.awaitingInfo.due).toLocaleString('zh-CN', {hour12:false}) }} 跟进
             </dd></template
           >
+          <dt>产品反馈</dt>
+          <dd>{{ productSummary(selected.product) || '产品与反馈类型待确认' }}</dd>
           <dt>提交依据</dt>
-          <dd>{{ reason(latest(selected, ['提交评估'])) || '尚无提交说明' }}</dd>
+          <dd>{{ reason(latest(selected, reviewSubmissions)) || '尚无提交说明' }}</dd>
           <dt>实际影响</dt>
           <dd>{{ selected.context?.impact || '未登记影响范围' }}</dd>
           <dt>期望结果</dt>
@@ -70,7 +73,7 @@
         </ol>
         <div v-if="selected.stage === '待评估'" class="decision-buttons">
           <el-button
-            v-for="(a, i) in availableActions(selected)"
+            v-for="(a, i) in session.actionsFor(selected)"
             :key="a.label"
             :type="i === 0 ? 'primary' : 'default'"
             @click="$emit('act', selected.id, a.label)"
@@ -83,14 +86,14 @@
 </template>
 <script setup lang="ts">
 import TicketLink from './TicketLink.vue'
+import { productSummary } from './prototype'
 import { openTicketRow } from './ticketRow'
 
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useFeedbackSession } from './session'
-import { availableActions } from './prototype'
 import { fileCount, excerpt } from './materials'
-import { latest, reason, reviewActions, reviewStatus } from './queueFacts'
+import { currentHandler, latest, reason, reviewSubmissions, reviewActions, reviewStatus } from './queueFacts'
 defineEmits<{
   open: [id: string, tab?: 'materials' | 'history']
   act: [id: string, label: string]
@@ -113,6 +116,7 @@ const filtered = computed(() =>
   )
 )
 const selected = computed(() => filtered.value.find((t) => t.id === id.value) || filtered.value[0])
+watch(selected, ticket => { if (ticket?.summary) void session.loadTicket(ticket.id) }, {immediate:true})
 const decisions = computed(
   () =>
     selected.value?.logs
@@ -149,17 +153,17 @@ const related = computed(() => {
 }
 .brief dl {
   border-radius: 9px;
-  padding: 16px;
-  gap: 10px;
+  padding: 9px;
+  gap: 5px;
 }
 .evidence-line {
   border-top: 1px solid var(--el-border-color-lighter);
-  padding-block: 12px;
+  padding-block: 7px;
 }
 .decision-buttons {
   border-top: 1px solid var(--el-border-color-light);
-  padding-top: 14px;
-  margin-top: 12px;
+  padding-top: 8px;
+  margin-top: 6px;
 }
 </style>
 <style scoped>
@@ -169,10 +173,10 @@ const related = computed(() => {
   border-top: 1px solid var(--el-border-color-light);
 }
 aside {
-  padding: 12px;
+  padding: 7px;
   background: var(--el-fill-color-lighter);
   display: grid;
-  gap: 8px;
+  gap: 4px;
   align-content: start;
 }
 .review-item {
@@ -180,14 +184,16 @@ aside {
   background: var(--el-bg-color);
   border-radius: 6px;
   color: inherit;
-  padding: 12px;
+  padding: 7px;
   text-align: left;
   cursor: pointer;
   display: grid;
-  gap: 5px;
+  gap: 3px;
 }
+.review-item .el-button { justify-self: start; }
 .review-item.chosen {
-  border-color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  border-color: var(--el-color-primary-light-5);
 }
 .review-item span,
 .decisions span,
@@ -196,14 +202,15 @@ aside {
   color: var(--el-text-color-secondary);
 }
 .brief {
-  padding: 18px 22px;
+  padding: 10px 16px;
   min-width: 0;
 }
 .brief h3 {
-  margin: 5px 0;
+  font-size: var(--workspace-section);
+  margin: 3px 0;
 }
 .brief h4 {
-  margin: 15px 0 6px;
+  margin: 8px 0 3px;
 }
 .brief-head,
 .evidence-line,
@@ -211,15 +218,15 @@ aside {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 4px;
 }
 .brief dl {
   display: grid;
   grid-template-columns: 80px 1fr;
-  gap: 8px;
-  margin: 12px 0;
+  gap: 4px;
+  margin: 6px 0;
   background: var(--el-fill-color-light);
-  padding: 12px;
+  padding: 7px;
   font-size: 13px;
 }
 .brief dd,
@@ -232,7 +239,7 @@ aside {
 }
 .evidence-line {
   align-items: start;
-  padding: 8px 0;
+  padding: 4px 0;
 }
 .evidence-line button {
   flex-shrink: 0;
@@ -241,7 +248,7 @@ aside {
   padding-left: 18px;
 }
 .decisions li {
-  margin: 8px 0;
+  margin: 4px 0;
   font-size: 13px;
 }
 .decisions span {
@@ -263,7 +270,7 @@ aside {
     overflow: auto;
   }
   .brief {
-    padding: 12px;
+    padding: 7px;
   }
   .evidence-line {
     flex-wrap: wrap;
@@ -280,16 +287,16 @@ aside {
 }
 .brief dl {
   border-radius: 9px;
-  padding: 16px;
-  gap: 10px;
+  padding: 9px;
+  gap: 5px;
 }
 .evidence-line {
   border-top: 1px solid var(--el-border-color-lighter);
-  padding-block: 12px;
+  padding-block: 7px;
 }
 .decision-buttons {
   border-top: 1px solid var(--el-border-color-light);
-  padding-top: 14px;
-  margin-top: 12px;
+  padding-top: 8px;
+  margin-top: 6px;
 }
 </style>

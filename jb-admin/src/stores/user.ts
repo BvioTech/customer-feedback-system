@@ -56,6 +56,10 @@ export const useUserStore = defineStore("user", () => {
                 }
             });
         }
+        return finishLogin(ret, usedMock);
+    }
+
+    function finishLogin(ret: Record<string, unknown>, usedMock = false, returnTo?: string) {
         token.value = ret.token as string;
         userId.value = ret._id as string;
         username.value = ret.username as string;
@@ -80,8 +84,9 @@ export const useUserStore = defineStore("user", () => {
 
         // route param
         const { redirect } = router.currentRoute.value.query;
-        const route = redirect as string || '/';
-        router.replace(route);
+        const target = returnTo ?? redirect;
+        const route = typeof target === 'string' && /^\/(?![\/\\])/.test(target) ? target : '/';
+        return router.replace(route);
     }
 
     function requestLogout() {
@@ -117,7 +122,6 @@ export const useUserStore = defineStore("user", () => {
             permissions.value = util.cookies.get('permissions') || '';
             
             if (!token.value) {
-                requestLogout();
                 return;
             }
             const userStr = util.cookies.get('userInfo');
@@ -145,6 +149,6 @@ export const useUserStore = defineStore("user", () => {
 
     return {
         token, username, roles, permissions, userInfo, role, isAdmin,
-        requestLogin, requestLogout, load,
+        requestLogin, finishLogin, requestLogout, load,
     };
 });

@@ -49,7 +49,10 @@
         ><time>{{ entry.at }}</time>
       </header>
       <div class="who">
-        {{ entry.tier ? levels[entry.tier] + ' · ' : '' }}经手人 {{ entry.actor }}
+        {{ entry.tier ? levels[entry.tier] + ' · ' : '' }}经手人 {{ entry.actor
+        }}<span v-if="entry.recordedBy && entry.recordedBy !== entry.actor">
+          · 登录账号 {{ entry.recordedBy }}</span
+        >
       </div>
       <template v-if="entry.flow">
         <p>
@@ -72,9 +75,10 @@
               接收要求　{{ entry.flow.request.team }} · {{ entry.flow.request.job }} ·
               {{ entry.flow.request.grade }} · {{ entry.flow.request.member || '部门队列' }}
             </div>
-            <div>接单期限　{{ entry.flow.request.due.replace('T', ' ') }}</div>
+            <div>接单期限　{{ new Date(entry.flow.request.due).toLocaleString('zh-CN', {hour12:false}) }}</div>
             <div>期望产出　{{ entry.flow.request.expectedOutcome }}</div>
           </div>
+          <div v-if="entry.timing" class="request">{{ entry.timing.stage }}截止　{{ new Date(entry.timing.dueAt).toLocaleString('zh-CN', {hour12:false}) }} · 规则 V{{ entry.timing.version }}</div>
           <div v-if="entry.release" class="request">
             发布版本　{{ entry.release.version }}<br />生效范围　{{ entry.release.scope }}
           </div>
@@ -156,6 +160,8 @@ function headline(entry: LogEntry) {
   switch (entry.action) {
     case '接单':
       return assignee(to) + '已接单，开始' + (to.stage === '专项核实' ? '专项核实' : '业务核实')
+    case '提交产品评估':
+      return from.team + '提交初筛结论，由' + to.team + '评估是否进入研发'
     case '提交评估':
       return from.team + '提交核实结果，由' + to.team + '评估'
     case '批准进入研发':
@@ -171,6 +177,7 @@ function headline(entry: LogEntry) {
     case '复验通过':
       return from.team + '复验通过，交' + to.team + '安排发布'
     case '登记发布':
+    case '交付已验证修复':
       return (
         from.team +
         '发布' +
@@ -208,6 +215,7 @@ function reasonLabel(entry: LogEntry) {
   if (entry.flow?.to.stage === '待接单') return '交接原因'
   if (entry.action === '批准进入研发') return '批准依据'
   if (entry.action === '提交复验') return '修改说明'
+  if (entry.action === '提交产品评估') return '初筛结论'
   if (entry.action === '提交评估') return '核实情况'
   return '处置说明'
 }
@@ -217,12 +225,12 @@ function reasonLabel(entry: LogEntry) {
 header {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   flex-wrap: wrap;
 }
 .ledger-tools {
-  padding: 0 0 14px;
-  gap: 12px;
+  padding: 0 0 8px;
+  gap: 6px;
 }
 .history-filters summary {
   cursor: pointer;
@@ -232,8 +240,8 @@ header {
 .filter-fields {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  padding-top: 6px;
+  gap: 4px;
+  padding-top: 3px;
 }
 .ledger-tools label,
 .ledger-tools small,
@@ -252,7 +260,7 @@ time,
   margin-left: 5px;
   border-left: 2px solid var(--el-border-color-light);
   position: relative;
-  padding: 4px 0 16px 16px;
+  padding: 2px 0 9px 12px;
   overflow-wrap: anywhere;
 }
 .timeline li:before {
@@ -278,24 +286,24 @@ header strong {
   font-size: 14px;
 }
 .who {
-  margin: 3px 0;
+  margin: 2px 0;
 }
 .request {
   background: var(--el-fill-color-light);
-  padding: 4px 7px;
+  padding: 2px 5px;
   border-radius: 4px;
 }
 p,
 .request {
   font-size: 13px;
-  line-height: 1.6;
-  margin: 6px 0 0;
+  line-height: var(--workspace-leading);
+  margin: 3px 0 0;
 }
 .request {
-  padding: 7px 10px;
+  padding: 4px 8px;
 }
 .timeline details {
-  margin: 5px 0;
+  margin: 3px 0;
   font-size: 12px;
 }
 .timeline summary {
@@ -306,7 +314,7 @@ p,
 .timeline dl {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 3px 10px;
+  gap: 2px 8px;
 }
 .timeline dd {
   margin: 0;

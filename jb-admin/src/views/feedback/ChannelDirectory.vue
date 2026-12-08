@@ -3,9 +3,11 @@
     <header>
       <div>
         <h2>{{ editing ? (existing ? '编辑渠道' : '新增渠道') : '来源渠道' }}</h2>
-        <p>为每个渠道指定新单的默认跟进人。</p>
+        <p>原渠道跟进人负责收件和回访。可按姓名反查负责的渠道。</p>
       </div>
-      <el-button v-if="!editing" type="primary" @click="start()">新增渠道</el-button>
+      <el-button v-if="!editing && session.viewer?.admin" type="primary" @click="start()"
+        >新增渠道</el-button
+      >
     </header>
     <div v-if="!editing" class="filters">
       <el-input
@@ -29,7 +31,7 @@
           <tr>
             <th>渠道</th>
             <th>默认跟进人</th>
-            <th>可选跟进人</th>
+            <th>其他可选跟进人</th>
             <th>状态</th>
             <th>操作</th>
           </tr>
@@ -39,14 +41,18 @@
             <td data-label="渠道">
               <strong>{{ c.name }}</strong>
             </td>
-            <td data-label="默认跟进人">{{ c.owner }}</td>
-            <td data-label="可选跟进人">{{ c.members.join('、') }}</td>
+            <td data-label="默认跟进人">{{ c.owner }}<small v-if="!session.activeStaff.includes(c.owner)"> · 账号不可用，请交接</small></td>
+            <td data-label="可选跟进人">{{ c.members.filter(n => n !== c.owner).join('、') || '—' }}</td>
             <td data-label="状态">
               <el-tag size="small" :type="c.enabled ? 'success' : 'info'">{{
                 c.enabled ? '启用' : '停用'
               }}</el-tag>
             </td>
-            <td data-label="操作"><el-button text type="primary" @click="start(c)">编辑</el-button></td>
+            <td data-label="操作">
+              <el-button v-if="session.viewer?.admin" text type="primary" @click="start(c)"
+                >编辑</el-button
+              >
+            </td>
           </tr>
         </tbody>
       </table>
@@ -78,7 +84,7 @@
             :key="s.name"
             :class="{ picked: draft.members.includes(s.name) }"
             ><input v-model="draft.members" type="checkbox" :value="s.name" /><span
-              >{{ s.name }}<small>{{ s.team }}</small></span
+              >{{ s.name }}<small>{{ s.team }}{{ session.activeStaff.includes(s.name) ? '' : ' · 账号不可用，请移除' }}</small></span
             ></label
           >
         </div>
@@ -92,7 +98,7 @@
           required
         >
           <option value="" disabled>选择跟进人</option>
-          <option v-for="name in draft.members" :key="name">{{ name }}</option>
+          <option v-for="name in draft.members.filter(n => session.activeStaff.includes(n))" :key="name">{{ name }}</option>
         </select></label
       >
       <label class="enabled"
@@ -124,7 +130,7 @@ const filteredChannels = computed(() =>
 )
 const memberQuery = ref('')
 const visibleStaff = computed(() =>
-  staff.filter((s) => (s.name + s.team).includes(memberQuery.value))
+  staff.filter((s) => (session.activeStaff.includes(s.name) || draft.value.members.includes(s.name)) && (s.name + s.team).includes(memberQuery.value))
 )
 const editing = ref(false),
   existing = ref<IntakeChannel>(),
@@ -146,8 +152,8 @@ watch(
     if (!members.includes(draft.value.owner)) draft.value.owner = members[0] || ''
   }
 )
-function save() {
-  error.value = session.saveChannel(draft.value, existing.value) || ''
+async function save() {
+  error.value = (await session.saveChannel(draft.value, existing.value)) || ''
   if (error.value) return
   editing.value = false
   query.value = ''
@@ -158,13 +164,13 @@ function save() {
 <style scoped src="./module.css"></style>
 <style scoped>
 .channel-form {
-  padding: 18px 24px;
+  padding: 10px 18px;
   display: grid;
-  gap: 15px;
+  gap: 8px;
 }
 .channel-form > label {
   display: grid;
-  gap: 5px;
+  gap: 3px;
 }
 .channel-form select {
   width: 100%;
@@ -174,7 +180,7 @@ function save() {
   box-sizing: border-box;
   max-width: 440px;
   width: 100%;
-  padding: 8px;
+  padding: 4px;
   border: 1px solid var(--el-border-color);
   border-radius: 5px;
   color: inherit;
@@ -184,7 +190,7 @@ function save() {
 .channel-form fieldset {
   border: 1px solid var(--el-border-color-light);
   border-radius: 6px;
-  padding: 14px 16px 16px;
+  padding: 8px 12px 9px;
   margin: 0;
   max-height: none;
   min-width: 0;
@@ -199,13 +205,13 @@ function save() {
 }
 .channel-form fieldset .directory-search {
   max-width: 260px;
-  margin: 4px 0 12px;
+  margin: 2px 0 6px;
 }
 .channel-form .people label {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
+  gap: 5px;
+  padding: 5px 9px;
   border: 1px solid var(--el-border-color-light);
   border-radius: 8px;
   cursor: pointer;
@@ -228,20 +234,20 @@ function save() {
 .channel-form .save-row {
   display: flex;
   justify-content: flex-end;
-  padding-top: 14px;
+  padding-top: 8px;
   border-top: 1px solid var(--el-border-color-light);
 }
 
 .people {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 8px;
+  gap: 4px;
 }
 .people label,
 .channel-form .enabled {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 3px;
 }
 .people small {
   margin: 0;

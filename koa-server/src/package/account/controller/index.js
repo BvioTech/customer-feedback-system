@@ -88,6 +88,11 @@ async function update(ctx) {
   // 密码只能走 /resetPwd 或 /changePWD，避免明文直接写进库
   delete ctx.request.body.password;
   delete ctx.request.body.confirmPassword;
+  const rows = Array.isArray(ctx.request.body) ? ctx.request.body : [ctx.request.body];
+  const staffIds = Model.schema.path('feedbackStaffId').enumValues;
+  if (rows.some(row => row.feedbackStaffId != null && !staffIds.includes(row.feedbackStaffId))) {
+    return ctx.error(400, '请选择名册中的工单经办人员');
+  }
   return baseController.basePut(ctx, Model);
 }
 

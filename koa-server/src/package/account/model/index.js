@@ -26,6 +26,8 @@ const schema = new Schema({
     index: true,
     default: () => timeRelatedId(),
   },
+  feedbackStaffId: { type: String, enum: ['', ...require('../../../../../shared/feedback/staff.ts').staff.map(person => person.id)] },
+  feishuIdentity: { type: String, unique: true, sparse: true, immutable: true },
   openid: {
     type: String,
     default: '',

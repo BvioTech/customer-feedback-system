@@ -1,0 +1,166 @@
+const { staff } = require('../../../../../shared/feedback/staff.ts');
+const { unlink } = require('node:fs/promises');
+const { koaBody } = require('koa-body');
+const Account = require('../../account/model');
+const Role = require('../../role/model');
+const { check } = require('../commands');
+const store = require('../storage');
+const base = require('../feishu-base');
+const multipart = koaBody({
+  multipart: true,
+  formidable: {
+    multiples: true,
+    maxFiles: 40,
+    maxFileSize: 1024 ** 3,
+    maxTotalFileSize: 1024 ** 3,
+    maxFieldsSize: 512 * 1024,
+  },
+});
+
+function staffNameFor({ username, feedbackStaffId }, bindings) {
+  if (feedbackStaffId) return staff.find(person => person.id === feedbackStaffId)?.name || username;
+  return Object.hasOwn(bindings, username) ? bindings[username] : username;
+}
+async function activeStaffNames() {
+  const roles = await Role.distinct('name', { canLoginAdmin: { $ne: false } });
+  const users = await Account.find({ status: 'active', role: { $in: roles } }).select('username feedbackStaffId').lean();
+  const bindings = JSON.parse(process.env.FEEDBACK_STAFF_MAP || '{}');
+  const active = new Set(users.map(account => staffNameFor(account, bindings)));
+  return staff.map((s) => s.name).filter((name) => active.has(name));
+}
+async function principal(ctx) {
+  check(ctx.user?._id, '请先登录', 401);
+  const a = await Account.findById(ctx.user._id)
+    .select('username role status feedbackStaffId')
+    .lean();
+  const role = a && (await Role.findOne({ name: a.role }).lean());
+  check(
+    a?.status === 'active' && role && role.canLoginAdmin !== false,
+    '需要有效的内部账号',
+    403,
+  );
+  const bindings = JSON.parse(process.env.FEEDBACK_STAFF_MAP || '{}');
+  const staffName = staffNameFor(a, bindings);
+  return {
+    id: String(a._id),
+    username: a.username,
+    staffName,
+    admin: a.role === 'admin',
+  };
+}
+function endpoint(handler) {
+  return async (ctx) => {
+    ctx.set('Cache-Control', 'private, no-store');
+    try {
+      await handler(ctx, await principal(ctx));
+    } catch (error) {
+      const code = error.feedbackCode || error.status || 500;
+      if (code === 500) ctx.app.emit('error', error, ctx);
+      ctx.status = code;
+      ctx.error(
+        code,
+        code === 500 ? '反馈服务暂时不可用，请重试' : error.message,
+      );
+    }
+  };
+}
+module.exports = {
+  name: '反馈工作台',
+  '飞书导入预览@POST /base-preview': endpoint(async ctx => {
+    ctx.success(await base.preview(ctx.request.body || {}));
+  }),
+  '读取工作台@GET /workspace': endpoint(async (ctx, user) => {
+    const state = await store.read();
+    ctx.success({
+      activeStaff: await activeStaffNames(),
+      state: String(state.revision) === ctx.query.since ? null : ctx.query.format === 'summary' ? await store.workspace(state,ctx.query.since) : state,
+      viewer: {
+        username: user.username,
+        staffName: user.staffName,
+        admin: user.admin,
+      },
+    });
+  }),
+  '流程版本记录@GET /workflow-history': endpoint(async ctx => {
+    ctx.success(await store.workflowHistory(ctx.query.before));
+  }),
+  '工单列表@GET /tickets': endpoint(async (ctx) => {
+    ctx.success(await store.list(ctx.query));
+  }),
+  '读取工单@GET /tickets/:id': endpoint(async (ctx) => {
+    const { tickets, revision } = await store.read();
+    const ticket = tickets.find((t) => t.id === ctx.params.id);
+    check(ticket, '工单不存在', 404);
+    ctx.success({ ticket, revision });
+  }),
+  '办理反馈@POST /commands': endpoint(async (ctx, user) => {
+    const parse = ctx.is('multipart/form-data');
+    let files = [];
+    try {
+      if (parse) await multipart(ctx, async () => {});
+      files = Object.values(ctx.request.files || {}).flat();
+      let command = ctx.request.body;
+      if (parse) {
+        try {
+          command = JSON.parse(command.command);
+        } catch {
+          check(false, '提交格式无效');
+        }
+      }
+      check(
+        command &&
+          typeof command.kind === 'string' &&
+          command.data &&
+          !Array.isArray(command.data) &&
+          typeof command.data === 'object',
+        '无效的办理请求',
+      );
+      const respond = async result => {
+        if (ctx.query.format === 'summary') {
+          ctx.success({id:result.id,state:await store.workspace(result.state,command.revision)});
+        } else ctx.success(result);
+      };
+      if (['action', 'assign', 'workflowPolicy', 'channel', 'contact', 'create', 'importSettings', 'baseRecord', 'baseCopy'].includes(command.kind)) user.activeStaff = await activeStaffNames();
+      check(command.kind !== 'importedTicket', '无效的办理请求');
+      if (command.kind === 'baseRecord' || command.kind === 'baseCopy') {
+        const p = command.data;
+        check(!files.length, '飞书导入不接受额外上传');
+        const save = (row, origin, attachments) => store.write('importedTicket', {
+          channelId: p.channelId, contactOwner: p.contactOwner, row: {
+            title: row.title, description: row.description, details: row.details,
+            priority: row.priority, kind: row.kind
+          }, origin
+        }, attachments, command.revision, command.requestId, user);
+        if (command.kind === 'baseRecord') await respond(await base.importRecord(p, save));
+        else {
+          const src = base.source(p.url);
+          const table = p.table || src.table;
+          check(/^tbl[a-zA-Z0-9]{1,60}$/.test(table), '复制导入需要包含 table 的数据表链接');
+          check(p.row && typeof p.row === 'object', '请选择要导入的记录');
+          await respond(await save(p.row, { base: src.base, table, record: '', url: src.url + '?table=' + table }, []));
+        }
+        return;
+      }
+      await respond(
+        await store.write(
+          command.kind,
+          command.data,
+          files,
+          command.revision,
+          command.requestId,
+          user,
+        ),
+      );
+    } finally {
+      await Promise.all(files.map((f) => unlink(f.filepath).catch(() => {})));
+    }
+  }),
+  '下载材料@GET /files/:id': endpoint(async (ctx) => {
+    const { item, stream } = await store.file(ctx.params.id);
+    ctx.attachment(item.filename);
+    ctx.type = 'application/octet-stream';
+    ctx.set('X-Content-Type-Options', 'nosniff');
+    ctx.length = item.length;
+    ctx.body = stream;
+  }),
+};

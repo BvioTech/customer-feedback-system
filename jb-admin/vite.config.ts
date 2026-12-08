@@ -10,7 +10,7 @@ process.env = { ...process.env, ...loadEnv(process.env.NODE_ENV || 'production',
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  server: { port: 5181, strictPort: true },
+  server: { port: 5181, strictPort: true, fs: { allow: [process.cwd(), fileURLToPath(new URL('../shared/feedback', import.meta.url))] } },
   base: process.env.VITE_APP_BASE_URL,
   plugins: [
     vue(),

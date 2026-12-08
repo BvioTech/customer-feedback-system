@@ -48,10 +48,10 @@ function remove(i: number) {
 </script>
 <style scoped>
 .picker {
-  margin: 8px 0;
+  margin: 4px 0;
 }
 .drop {
-  padding: 15px;
+  padding: 8px;
   border: 1px dashed var(--el-border-color);
   border-radius: 6px;
   background: var(--el-fill-color-light);
@@ -77,7 +77,7 @@ function remove(i: number) {
   cursor: pointer;
 }
 ul {
-  margin: 8px 0;
+  margin: 4px 0;
   padding: 0;
   max-height: 170px;
   overflow: auto;
@@ -85,9 +85,9 @@ ul {
 }
 li {
   display: flex;
-  gap: 8px;
+  gap: 4px;
   align-items: center;
-  padding: 5px 0;
+  padding: 3px 0;
   overflow-wrap: anywhere;
 }
 li span {

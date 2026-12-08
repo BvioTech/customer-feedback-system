@@ -18,6 +18,7 @@ WORKDIR /build
 COPY jb-admin/package.json jb-admin/yarn.lock ./
 RUN yarn config set registry "$NPM_REGISTRY" && yarn install --frozen-lockfile --network-timeout 600000
 
+COPY shared/ /shared/
 COPY jb-admin/ ./
 # 走 .env（production）：VITE_APP_BASE_API 为空 => 同源相对路径
 #                        VITE_APP_BASE_URL=/admin/ => 与下面的静态挂载对应
@@ -44,6 +45,7 @@ ENV NODE_ENV=compose
 
 # 编译好的依赖直接搬过来，运行镜像里不留编译工具链
 COPY --from=server-deps /deps/node_modules ./node_modules
+COPY shared/ /shared/
 COPY koa-server/ ./
 COPY --from=admin-builder /build/dist ./public/admin
 

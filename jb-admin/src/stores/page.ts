@@ -146,7 +146,7 @@ export const usePageStore = defineStore('page', () => {
   ) {
     let pageOpenedIndex = 0
     const pageOpened = opened.value.find((page, index) => {
-      const same = page.fullPath === fullPath
+      const same = page.fullPath === fullPath || (name === 'Feedback_management' && page.name === name)
       pageOpenedIndex = same ? index : pageOpenedIndex
       return same
     })

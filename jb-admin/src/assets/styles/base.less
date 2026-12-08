@@ -160,7 +160,8 @@ body.dark-mode {
     border-color: @dark-border-color;
   }
 }
-#app {font-family:Inter,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
+body, #app { font-family: var(--ui-font); }
+button, input, select, textarea { font-family: inherit; }
 body .system-page.view {
   padding:var(--page-gutter);background:var(--el-bg-color-page);display:flex;flex-direction:column;overflow:auto;
 }

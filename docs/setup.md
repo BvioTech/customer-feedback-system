@@ -48,7 +48,7 @@ cd jb-admin   && yarn dev     # http://localhost:5173/admin/
 首次启动后端会自动建：
 
 - 角色 `admin`（全权限）和 `default`
-- 账号 **`admin` / `JbAdmin@2026`** ← 登录后立刻改密码。启动前设 `ADMIN_PASSWORD` 可换成别的
+- 首次创建 `admin` 账号时读取 `ADMIN_PASSWORD`，启动前请设置独立的随机初始密码。后续启动沿用库中的账号。
 
 ## 部署（Docker 一体化，已验证）
 
@@ -138,3 +138,21 @@ yarn start                                # 读 .env，NODE_ENV=production
 1. MongoDB 库名（`MONGO_URL` 结尾）
 2. 后端 `PORT`
 3. 前端 vite 端口（`vite.config.ts` 里加 `server: { port: 5174 }`）
+
+## 飞书员工登录
+
+在飞书开放平台创建企业自建应用，启用网页应用，将试用员工加入应用可用范围并发布测试版本。在「安全设置」登记完整重定向 URL。本机使用 `http://localhost:5181/admin/login`，部署环境使用员工实际访问的 HTTPS 域名和 `/admin/login`。浏览器要用同一域名进入登录页。
+
+在 `koa-server/.env.development` 填写 `FEISHU_APP_ID`、`FEISHU_APP_SECRET`、本企业的 `FEISHU_TENANT_KEY` 和 `FEISHU_REDIRECT_URI` 后重启 API。Compose 部署在根目录私有 `.env` 填写这四项并重新创建 app 容器。App Secret 只放服务端。登录只用基本身份信息。
+
+应用可用范围内的员工首次授权后，系统创建一个普通账号；再次登录复用同一账号。已有开发账号可继续用密码登录。工单岗位仍沿用固定经办名册；需要办理指定岗位时，使用已有的 `FEEDBACK_STAFF_MAP` 将新账号的 `fs_...` 用户名关联到相应经办人。同名飞书员工不会自动取得名册中同名人员的岗位。
+
+[飞书网页授权](https://open.feishu.cn/document/authentication-management/access-token/obtain-oauth-code) · [换取用户凭证](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/authentication-management/access-token/get-user-access-token-v3)
+
+### 飞书多维表格导入
+
+在服务端用 `FEISHU_FEEDBACK_BASES` 指定允许内部员工导入的反馈表。填写完整的 `https://<企业域名>.feishu.cn/base/<标识>`，多个地址用英文逗号分隔。应用需要多维表格只读权限，并能访问指定的表及附件。工作台使用应用身份读取。请仅登记可以向工作台员工共享的反馈来源。
+
+员工在「新建工单」选择渠道和跟进人，打开「从飞书多维表格导入」，粘贴链接，选择数据表和记录。每行建一张一级工单，保存原始描述、来源记录和随附文件，优先级与紧急程度分别记录。支持「需求」「反馈标题」「标题」作为标题列。源表的「已完成」保存在原文中，工单仍需按实际情况办理。
+
+在线导入按来源记录标识去重，单条记录的附件下载完整后才建单。中断后可重试剩余记录。复制导入支持带表头的单元格和含 table 参数的数据表链接，按同一数据表内的完整标题与描述去重。此方式保存复制的文字，二进制附件可在工单内补充。

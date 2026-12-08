@@ -3,68 +3,26 @@
     <PageHeading
       title="业务管理"
       :icon="feedbackIcons.management"
-      description="维护渠道、跟进职责及工单使用的分类词表。"
+      description="维护产品目录、渠道、分类标签及三级流程的办理规则。"
     />
+    <section v-if="legacy" class="legacy-settings">
+      <span
+        >此浏览器保存有旧版业务配置，可导入 {{ legacy.channels.length }} 个渠道、{{
+          legacy.catalog.length
+        }}
+        个标签。</span
+      >
+      <el-button :loading="session.busy" @click="importSettings">导入旧配置</el-button>
+    </section>
     <el-tabs v-model="active">
-      <el-tab-pane label="来源渠道" name="channels" lazy>
+      <el-tab-pane label="产品目录" name="products" lazy><ProductDirectory /></el-tab-pane>
+      <el-tab-pane label="渠道与跟进人" name="channels" lazy>
         <template #label
           ><span class="tab-label"
-            ><el-icon aria-hidden="true"><Connection /></el-icon>来源渠道</span
+            ><el-icon aria-hidden="true"><Connection /></el-icon>渠道与跟进人</span
           ></template
         >
         <ChannelDirectory />
-      </el-tab-pane>
-      <el-tab-pane label="跟进职责" name="people" lazy>
-        <template #label
-          ><span class="tab-label"
-            ><el-icon aria-hidden="true"><User /></el-icon>跟进职责</span
-          ></template
-        >
-        <section class="directory" aria-label="跟进职责">
-          <div class="tools">
-            <div>
-              <h2>跟进职责</h2>
-              <p>按员工查看负责的渠道，调整新工单的接收人选。</p>
-            </div>
-          </div>
-          <div class="filters">
-            <el-input
-              class="directory-search"
-              clearable
-              :prefix-icon="Search"
-              v-model.trim="personQuery"
-              type="search"
-              aria-label="搜索员工"
-              placeholder="搜索姓名或部门"
-            />
-          </div>
-          <div class="scroll">
-            <table aria-label="员工跟进职责">
-              <thead>
-                <tr>
-                  <th>员工</th>
-                  <th>默认跟进渠道</th>
-                  <th>其他可跟进渠道</th>
-                  <th>操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="p in people" :key="p.name">
-                  <td data-label="员工">
-                    <strong>{{ p.name }}</strong
-                    ><small>{{ p.team }} · {{ p.job }}</small>
-                  </td>
-                  <td data-label="默认跟进渠道">{{ responsibilities(p.name, true) }}</td>
-                  <td data-label="其他可跟进渠道">{{ responsibilities(p.name, false) }}</td>
-                  <td data-label="操作">
-                    <el-button text type="primary" @click="openPerson(p.name)">调整职责</el-button>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <el-empty v-if="!people.length" description="没有匹配的员工" />
-        </section>
       </el-tab-pane>
       <el-tab-pane label="分类标签" name="tags" lazy>
         <template #label
@@ -76,9 +34,11 @@
           <div class="tools">
             <div>
               <h2>分类标签</h2>
-              <p>启用的标签可用于工单分类。停用后，历史标记仍可查询。</p>
+              <p>按问题领域归类，例如连接配对、固件升级、供电续航。停用标签后保留历史标记。</p>
             </div>
-            <el-button type="primary" @click="newTag">新增标签</el-button>
+            <el-button v-if="session.viewer?.admin" type="primary" @click="newTag()"
+              >新增标签</el-button
+            >
           </div>
           <div class="filters">
             <el-input
@@ -90,6 +50,9 @@
               aria-label="搜索标签"
               placeholder="搜索标签名称"
             />
+          </div>
+          <div class="suggestions" v-if="session.viewer?.admin && suggestedTags.length">
+            <span>常用领域</span><el-button v-for="name in suggestedTags" :key="name" link type="primary" @click="newTag(name)">{{ name }}</el-button>
           </div>
           <div class="scroll">
             <table aria-label="标签词表">
@@ -119,9 +82,13 @@
                     }}</el-tag>
                   </td>
                   <td data-label="操作">
-                    <el-button text type="primary" @click="toggleTag(t)">{{
-                      t.enabled ? '停用' : '启用'
-                    }}</el-button>
+                    <el-button
+                      v-if="session.viewer?.admin"
+                      text
+                      type="primary"
+                      @click="toggleTag(t)"
+                      >{{ t.enabled ? '停用' : '启用' }}</el-button
+                    >
                   </td>
                 </tr>
               </tbody>
@@ -130,56 +97,8 @@
           <el-empty v-if="!visibleTags.length" description="没有匹配的标签" />
         </section>
       </el-tab-pane>
+      <el-tab-pane label="流程与时效" name="workflow" lazy><WorkflowManagement /></el-tab-pane>
     </el-tabs>
-    <el-dialog
-      class="feedback-dialog"
-      v-model="personDialog"
-      :title="'调整跟进职责 · ' + person"
-      width="min(500px,94vw)"
-      destroy-on-close
-    >
-      <form class="edit" @submit.prevent="savePerson">
-        <label
-          >来源渠道<select
-            class="feedback-select"
-            :value="assignment?.id"
-            @change="chooseChannel(($event.target as HTMLSelectElement).value)"
-          >
-            <option v-for="c in session.channels" :key="c.id" :value="c.id">
-              {{ c.name }}{{ c.enabled ? '' : '（停用）' }}
-            </option>
-          </select></label
-        >
-        <label
-          >跟进职责<select class="feedback-select" v-model="role" aria-label="跟进职责">
-            <option value="default">默认跟进人</option>
-            <option value="member">可选跟进人</option>
-            <option value="none">不参与该渠道</option>
-          </select></label
-        >
-        <label v-if="needsReplacement"
-          >接替默认跟进人<select
-            class="feedback-select"
-            v-model="replacement"
-            aria-label="接替默认跟进人"
-            required
-          >
-            <option value="" disabled>选择接替人员</option>
-            <option v-for="s in staff.filter((s) => s.name !== person)" :key="s.name">
-              {{ s.name }}
-            </option>
-          </select></label
-        >
-        <p v-if="role === 'default' && assignment?.owner !== person">
-          保存后，{{ person }} 将接替 {{ assignment?.owner }} 成为该渠道新单的默认跟进人。
-        </p>
-        <p v-if="error" role="alert">{{ error }}</p>
-        <div class="action-row">
-          <el-button @click="personDialog = false">取消</el-button
-          ><el-button type="primary" native-type="submit">保存职责</el-button>
-        </div>
-      </form>
-    </el-dialog>
     <el-dialog
       class="feedback-dialog"
       v-model="tagDialog"
@@ -193,7 +112,7 @@
             v-model.trim="tagName"
             maxlength="32"
             required
-            placeholder="例如：退款进度"
+            placeholder="例如：连接配对、固件升级"
         /></label>
         <p v-if="error" role="alert">{{ error }}</p>
         <div class="action-row">
@@ -209,81 +128,76 @@ import PageHeading from '@/components/PageHeading.vue'
 import { feedbackIcons } from '@/menu'
 
 import { computed, ref } from 'vue'
-import { Connection, User, PriceTag, Search } from '@element-plus/icons-vue'
+import { Connection, PriceTag, Search } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { useUserStore } from '@/stores/user'
 import ChannelDirectory from './ChannelDirectory.vue'
-import { staff } from './desk'
+import ProductDirectory from './ProductDirectory.vue'
+import WorkflowManagement from './WorkflowManagement.vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useFeedbackSession, type IntakeChannel } from './session'
 import { tagKey } from './prototype'
 const session = useFeedbackSession()
-session.enter(useUserStore().username || 'demo')
-const active = ref('channels')
-const personQuery = ref(''),
-  tagQuery = ref('')
-const people = computed(() => staff.filter((s) => (s.name + s.team).includes(personQuery.value)))
+const legacy = computed(() => {
+  const login = session.viewer
+  if (!login?.admin) return
+  try {
+    const channels = JSON.parse(
+      localStorage.getItem('feedback.channels.v1.' + login.username) || '[]'
+    ) as IntakeChannel[]
+    const catalog = JSON.parse(
+      localStorage.getItem('feedback.tags.v1.' + login.username) || '[]'
+    ) as typeof session.catalog
+    if (!Array.isArray(channels) || !Array.isArray(catalog)) return
+    const changed =
+      channels.some(
+        (c) =>
+          !session.channels.some(
+            (x) =>
+              x.id === c.id &&
+              x.name === c.name &&
+              x.owner === c.owner &&
+              x.enabled === c.enabled &&
+              x.members.join('|') === c.members.join('|')
+          )
+      ) ||
+      catalog.some((t) => !session.catalog.some((x) => x.key === t.key && x.enabled === t.enabled))
+    if (changed) return { channels, catalog }
+  } catch {
+    return
+  }
+})
+async function importSettings() {
+  if (legacy.value && (await session.perform('importSettings', legacy.value)))
+    ElMessage.success('旧业务配置已导入')
+}
+
+const route = useRoute(), router = useRouter()
+const active = computed({
+  get: () => ['channels', 'tags', 'workflow'].includes(String(route.query.tab)) ? String(route.query.tab) : 'products',
+  set: (tab: string) => { void router.replace({ query: { ...route.query, tab } }) }
+})
+const tagQuery = ref('')
 const visibleTags = computed(() =>
   session.catalog.filter((t) => t.key.includes(tagKey(tagQuery.value)))
 )
-function responsibilities(name: string, defaults: boolean) {
-  return (
-    session.channels
-      .filter((c) => c.members.includes(name) && (c.owner === name) === defaults)
-      .map((c) => c.name + (c.enabled ? '' : '（停用）'))
-      .join('、') || '—'
-  )
-}
-const personDialog = ref(false),
-  person = ref(''),
-  assignment = ref<IntakeChannel>()
-const role = ref<'member' | 'none' | 'default'>('none'),
-  replacement = ref('')
 const error = ref('')
-const needsReplacement = computed(
-  () => assignment.value?.owner === person.value && role.value !== 'default'
-)
-function chooseChannel(id: string) {
-  const c = session.channels.find((c) => c.id === id)
-  assignment.value = c
-  role.value =
-    c?.owner === person.value ? 'default' : c?.members.includes(person.value) ? 'member' : 'none'
-  replacement.value = ''
-  error.value = ''
-}
-function openPerson(name: string) {
-  person.value = name
-  chooseChannel((session.channels.find((c) => c.members.includes(name)) || session.channels[0]).id)
-  personDialog.value = true
-}
-function savePerson() {
-  const c = assignment.value
-  if (!c) return
-  const owner =
-    role.value === 'default' ? person.value : needsReplacement.value ? replacement.value : c.owner
-  const members = new Set(c.members)
-  if (role.value === 'none') members.delete(person.value)
-  else members.add(person.value)
-  members.add(owner)
-  error.value = session.saveChannel({ ...c, owner, members: [...members] }, c) || ''
-  if (error.value) return
-  personDialog.value = false
-  ElMessage.success('跟进职责已保存')
-}
 const tagDialog = ref(false),
   tagName = ref('')
-function newTag() {
-  tagName.value = error.value = ''
+const suggestedTags = computed(() => ['连接配对','固件升级','供电续航','数据同步'].filter(name => !session.catalog.some(t => t.key === tagKey(name))))
+function newTag(name = '') {
+  tagName.value = name
+  error.value = ''
   tagDialog.value = true
 }
-function submitTag() {
-  error.value = session.saveCatalogTag(tagName.value) || ''
+async function submitTag() {
+  error.value = (await session.saveCatalogTag(tagName.value)) || ''
   if (error.value) return
   tagDialog.value = false
   tagQuery.value = ''
   ElMessage.success('标签已添加')
 }
-function toggleTag(tag: { key: string; name: string; enabled: boolean }) {
-  const problem = session.saveCatalogTag(tag.name, !tag.enabled, tag.key)
+async function toggleTag(tag: { key: string; name: string; enabled: boolean }) {
+  const problem = await session.saveCatalogTag(tag.name, !tag.enabled, tag.key)
   if (problem) ElMessage.error(problem)
 }
 </script>
@@ -299,6 +213,14 @@ function toggleTag(tag: { key: string; name: string; enabled: boolean }) {
 }
 </style>
 <style scoped>
+.suggestions { display:flex; gap:5px; align-items:center; flex-wrap:wrap; padding:4px 16px; font-size:13px; }
+.legacy-settings {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px;
+  flex-wrap: wrap;
+}
 .management {
   height: 100%;
   box-sizing: border-box;
@@ -313,21 +235,21 @@ function toggleTag(tag: { key: string; name: string; enabled: boolean }) {
   border: 0;
 }
 h1 {
-  margin: 0 0 16px;
-  font-size: clamp(22px, 2.4vw, 30px);
+  margin: 0 0 9px;
+  font-size: var(--workspace-title);
   font-weight: 650;
   line-height: 1.3;
 }
 .management :deep(.el-tabs__item) {
-  font-size: 15px;
+  font-size: var(--workspace-section);
 }
 .management :deep(.el-tabs__header) {
-  margin-bottom: 20px;
+  margin-bottom: 11px;
 }
 .tab-label {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
 }
 .management :deep(.el-tabs__nav-wrap:after) {
   height: 1px;
@@ -340,8 +262,8 @@ h1 {
   outline-offset: -2px;
 }
 .management :deep(.filters) {
-  gap: 10px;
-  padding: 12px 22px;
+  gap: 5px;
+  padding: 7px 16px;
   border-top: 1px solid var(--el-border-color-lighter);
 }
 .management :deep(.filters .directory-search) {
@@ -352,10 +274,10 @@ h1 {
 .management :deep(th) {
   font-size: 12px;
   font-weight: 600;
-  padding-block: 10px;
+  padding-block: 6px;
 }
 .management :deep(td) {
-  padding-block: 12px;
+  padding-block: 7px;
 }
 .management :deep(td strong) {
   font-weight: 600;
@@ -368,7 +290,7 @@ h1 {
   border: 0;
 }
 .management :deep(.module h2) {
-  font-size: 18px;
+  font-size: var(--workspace-section);
   font-weight: 600;
 }
 .directory {
@@ -379,35 +301,35 @@ h1 {
 }
 .tools {
   display: flex;
-  gap: 12px;
+  gap: 6px;
   align-items: center;
   justify-content: space-between;
-  padding: 20px 24px;
+  padding: 11px 18px;
   flex-wrap: wrap;
 }
 .tools h2 {
-  font-size: 18px;
+  font-size: var(--workspace-section);
   font-weight: 600;
 }
 .tools p,
 .edit p {
-  margin: 5px 0 0;
+  margin: 3px 0 0;
   color: var(--el-text-color-secondary);
   font-size: 13px;
 }
 .edit,
 .edit label {
   display: grid;
-  gap: 8px;
+  gap: 4px;
 }
 .edit {
-  gap: 16px;
+  gap: 9px;
 }
 .edit input {
   box-sizing: border-box;
   width: 100%;
   font: inherit;
-  padding: 9px;
+  padding: 5px;
   border: 1px solid var(--el-border-color);
   border-radius: 5px;
   color: inherit;
@@ -419,7 +341,7 @@ h1 {
 .action-row {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 4px;
 }
 @media (max-width: 560px) {
   .management :deep(table) {
@@ -436,8 +358,8 @@ h1 {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: 6px 10px;
-    padding: 10px 14px;
+    gap: 3px 8px;
+    padding: 6px 10px;
     border-top: 1px solid var(--el-border-color-lighter);
   }
   .management :deep(td) {
@@ -470,15 +392,15 @@ h1 {
     font-size: 13px;
   }
   .tab-label {
-    gap: 4px;
+    gap: 2px;
   }
 }
 @media (max-width: 760px) {
   .management {
-    padding: 14px 10px;
+    padding: 8px 8px;
   }
   .tools {
-    padding: 14px;
+    padding: 8px;
   }
 }
 .management {
@@ -490,4 +412,7 @@ h1 {
   border-radius: var(--panel-radius);
   box-shadow: var(--surface-shadow);
 }
+.management :deep(.el-tabs__header) { margin-bottom: 8px; }
+.management :deep(.el-tabs__item) { height: 33px; font-size: 13px; }
+.management :deep(.el-tabs__active-bar) { height: 2px; }
 </style>

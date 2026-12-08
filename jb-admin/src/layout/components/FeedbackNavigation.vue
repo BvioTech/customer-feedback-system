@@ -8,7 +8,7 @@
         :aria-expanded="expanded === group.name"
         @click="expanded = expanded === group.name ? '' : group.name"
       >
-        {{ group.name }}<span aria-hidden="true">{{ expanded === group.name ? '▾' : '▸' }}</span>
+        {{ group.name }}<el-icon class="group-arrow" aria-hidden="true"><ArrowRight /></el-icon>
       </button>
       <div v-show="collapsed || ['日常工作', '管理'].includes(group.name) || expanded === group.name">
         <router-link
@@ -20,11 +20,11 @@
           :aria-label="item.page.title"
           :title="[item.page.stage, item.page.title, item.page.hint].filter(Boolean).join(' · ')"
         >
+          <el-icon aria-hidden="true"><component :is="item.icon" /></el-icon>
+          <span v-if="!collapsed">{{ item.page.title }}</span>
           <span class="tier" v-if="item.page.stage && !collapsed" aria-hidden="true">{{
             item.page.stage
           }}</span>
-          <el-icon v-else aria-hidden="true"><component :is="item.icon" /></el-icon>
-          <span v-if="!collapsed">{{ item.page.title }}</span>
         </router-link>
       </div>
     </section>
@@ -33,6 +33,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { ArrowRight } from '@element-plus/icons-vue'
 import type { MenuItem } from '@/menu'
 import { feedbackPages } from '@/views/feedback/pages'
 const props = defineProps<{ items: MenuItem[]; collapsed: boolean }>()
@@ -59,82 +60,25 @@ watch(
   activeUrl,
   (url) => {
     const group = groups.value.find((g) => g.entries.some((entry) => entry.url === url))
-    expanded.value = group && group.name !== '日常工作' ? group.name : ''
+    expanded.value = group && !['日常工作', '管理'].includes(group.name) ? group.name : '反馈处理流程'
   },
   { immediate: true }
 )
 </script>
 <style scoped>
-.feedback-nav {
-  flex: 1;
-  padding: 6px 8px 12px;
-  min-height: 0;
-  overflow-y: auto;
-}
-section + section {
-  margin-top: 9px;
-  border-top: 1px solid var(--el-border-color-lighter);
-}
-h2 {
-  margin: 12px 7px 5px;
-  color: var(--el-text-color-secondary);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-}
-.group-toggle {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 7px;
-  border: 0;
-  background: none;
-  color: var(--el-text-color-primary);
-  font: inherit;
-  cursor: pointer;
-}
-a {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 33px;
-  padding: 3px 7px;
-  border-radius: 5px;
-  text-decoration: none;
-  color: var(--el-text-color-primary);
-  font-size: 14px;
-  line-height: 1.4;
-}
-a:hover,
-a:focus-visible {
-  background: var(--el-fill-color-light);
-}
-a:focus-visible {
-  outline: 2px solid var(--el-color-primary);
-  outline-offset: -2px;
-}
-a.selected {
-  background: var(--el-color-primary-light-9);
-  color: var(--el-color-primary);
-  font-weight: 600;
-  box-shadow: inset 3px 0 var(--el-color-primary);
-}
-.tier {
-  font-size: 11px;
-  white-space: nowrap;
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 4px;
-  padding: 2px 4px;
-  color: var(--el-text-color-secondary);
-}
-.compact {
-  padding: 8px 5px;
-}
-.compact a {
-  justify-content: center;
-}
-.compact section + section {
-  padding-top: 7px;
-}
+.feedback-nav { flex: 1; min-height: 0; overflow-y: auto; padding: 3px 9px 12px; }
+section + section { margin-top: 15px; }
+h2, .group-toggle { font: inherit; font-size: 12px; color: var(--rail-muted); }
+h2 { margin: 4px 9px; }
+.group-toggle { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 4px 8px; background: none; border: 0; cursor: pointer; }
+a { display: flex; align-items: center; gap: 8px; min-height: 33px; margin: 2px 0; padding: 4px 9px; border-radius: 10px; color: var(--rail-text); font-size: 13px; text-decoration: none; }
+a:hover, .group-toggle:hover { background: var(--rail-hover); color: var(--rail-active); }
+a.selected { color: var(--rail-active); background: var(--rail-selected); font-weight: 600; box-shadow: 0 1px 4px var(--shadow-color); }
+a:focus-visible, .group-toggle:focus-visible { outline: 2px solid var(--rail-active); outline-offset: -2px; }
+a .el-icon { width: 16px; font-size: 15px; flex: none; }
+.group-arrow { font-size: 11px; }
+.group-toggle[aria-expanded="true"] .group-arrow { transform: rotate(90deg); }
+.tier { margin-left: auto; white-space: nowrap; font-size: 10px; color: var(--rail-muted); }
+.compact { padding-inline: 5px; }
+.compact a { justify-content: center; padding-inline: 0; }
 </style>

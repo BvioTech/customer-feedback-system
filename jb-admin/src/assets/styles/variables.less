@@ -1,45 +1,45 @@
 // Shared colors for the staff workspace and Element Plus controls.
 :root {
-  --primary-color: #136d66;
-  --secondary-color: #244d71;
+  --primary-color: #5b4acc;
+  --secondary-color: #206978;
   --bg-color: #ffffff;
   --bg-color-light: #ffffff;
-  --bg-color-dark: #eff3f4;
-  --text-color: #233541;
+  --bg-color-dark: #f5f5f9;
+  --text-color: #383849;
   --text-color-dark: #ffffff;
-  --text-color-secondary: #546675;
-  --heading-color: #152b37;
+  --text-color-secondary: #656578;
+  --heading-color: #252535;
   --status-danger: #ac3939;
   --status-warning: #805211;
-  --border-color: #d9e2e5;
+  --border-color: #dedee8;
   --card-background: #ffffff;
   --shadow-color: rgba(33, 57, 67, .07);
-  --primary-color-light: #31867e;
-  --primary-color-dark: #0c5c55;
-  --gradient-start: #edf7f5;
-  --gradient-end: #edf7f5;
-  --menu-text-hover: #125f59;
+  --primary-color-light: #7666d8;
+  --primary-color-dark: #4939b0;
+  --gradient-start: #f0edfc;
+  --gradient-end: #f0edfc;
+  --menu-text-hover: #5341be;
 }
 html.dark {
-  --primary-color: #68ccbd;
-  --secondary-color: #a0badc;
-  --bg-color: #18252d;
-  --bg-color-light: #20303a;
-  --bg-color-dark: #101c23;
-  --text-color: #e3ebef;
-  --text-color-dark: #122329;
-  --text-color-secondary: #acbdc7;
-  --heading-color: #eff5f7;
+  --primary-color: #bbafff;
+  --secondary-color: #85cdd7;
+  --bg-color: #242330;
+  --bg-color-light: #2f2d3c;
+  --bg-color-dark: #1b1a24;
+  --text-color: #e9e7f2;
+  --text-color-dark: #201e2c;
+  --text-color-secondary: #b5b2c6;
+  --heading-color: #f4f2fa;
   --status-danger: #ffa9a2;
   --status-warning: #f4c26d;
-  --border-color: #35464e;
-  --card-background: #1b2a33;
+  --border-color: #424050;
+  --card-background: #262531;
   --shadow-color: rgba(0, 0, 0, .16);
-  --primary-color-light: #8adace;
-  --primary-color-dark: #4db3a5;
-  --gradient-start: #223e40;
-  --gradient-end: #223e40;
-  --menu-text-hover: #96dfd1;
+  --primary-color-light: #c7bfff;
+  --primary-color-dark: #ac9df1;
+  --gradient-start: #363044;
+  --gradient-end: #363044;
+  --menu-text-hover: #d1c8ff;
   --vc-gray-900: var(--card-background);
 }
 html:root, html:root.dark {
@@ -61,9 +61,35 @@ html:root, html:root.dark {
   --el-color-primary-light-7: color-mix(in srgb, var(--primary-color) 32%, var(--card-background));
   --el-color-primary-light-8: color-mix(in srgb, var(--primary-color) 22%, var(--card-background));
   --el-color-primary-light-9: color-mix(in srgb, var(--primary-color) 10%, var(--card-background));
-  --panel-radius: 13px;
-  --surface-shadow: 0 2px 7px var(--shadow-color);
-  --page-gutter: clamp(16px, 2.8vw, 40px);
+  --panel-radius: 16px;
+  --control-radius: 9px;
+  --el-border-radius-base: var(--control-radius);
+  --el-border-radius-round: 999px;
+  --ui-font: Inter, 'Segoe UI', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
+  --surface-shadow: 0 2px 5px -3px var(--shadow-color), 0 8px 28px -19px var(--shadow-color);
+  --page-gutter: clamp(10px, 1.35vw, 24px);
+  --workspace-title: 18px;
+  --workspace-section: 14px;
+  --workspace-text: 13px;
+  --workspace-leading: 1.5;
+}
+:root {
+  --rail-bg: #eeedf5;
+  --rail-text: #484657;
+  --rail-muted: #696779;
+  --rail-line: #dcdbe6;
+  --rail-hover: #e5e3ee;
+  --rail-selected: #ffffff;
+  --rail-active: #5543bc;
+}
+html.dark {
+  --rail-bg: #201f2c;
+  --rail-text: #d7d5e5;
+  --rail-muted: #a5a1b7;
+  --rail-line: #393746;
+  --rail-hover: #2c2a39;
+  --rail-selected: #363143;
+  --rail-active: #c9bcff;
 }
 
 // 主要颜色

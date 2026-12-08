@@ -4,12 +4,15 @@
       <el-button v-if="page === 'inbox'" type="primary" @click="$emit('intake')"
         >新建工单</el-button
       >
-      <el-button v-if="page === 'triage'" type="primary" @click="groupDialog = true"
+      <el-button
+        v-if="page === 'triage' && session.canGroup"
+        type="primary"
+        @click="groupDialog = true"
         >归并候选问题</el-button
       >
       <label v-if="page === 'work'"
-        >演练员工
-        <select class="feedback-select" v-model="person">
+        >查看员工
+        <select class="feedback-select" v-model="person" :disabled="!session.viewer?.admin">
           <option v-for="s in staff" :key="s.name">{{ s.name }}</option>
         </select></label
       >
@@ -83,11 +86,11 @@
               class="task ticket-list-row"
               @click="openTicketRow"
             >
-              <small>{{ t.task?.id }} · {{ t.id }}</small
-              ><TicketLink :id="t.id">{{ t.title }}</TicketLink>
-              <span>验收标准 · {{ t.task?.criteria }}</span>
+              <TicketLink :id="t.id">{{ t.title }}</TicketLink>
+              <small class="task-reference">{{ t.task?.id }} · {{ t.id }}</small>
+              <span><b class="task-label">验收标准</b>{{ t.task?.criteria }}</span>
               <span v-if="latest(t, ['退回研发', '原范围退回研发', '复验通过', '提交复验'])"
-                >最近复验 ·
+                ><b class="task-label">最近复验</b>
                 {{
                   excerpt(
                     reason(latest(t, ['退回研发', '原范围退回研发', '复验通过', '提交复验'])),
@@ -95,7 +98,7 @@
                   )
                 }}</span
               >
-              <small>{{ ownerLabel(t) }} · {{ fileCount(t) }} 份附件</small>
+              <small class="task-owner">当前处置人 · {{ currentHandler(t) }} · {{ fileCount(t) }} 份附件</small>
               <TicketActions
                 v-if="lane !== '已交付'"
                 :ticket="t"
@@ -194,14 +197,8 @@
                   <template v-else>{{ c.value(t) }}</template>
                 </td>
                 <td>
-                  <el-button
-                    v-if="page === 'inbox' && !t.awaitingInfo && t.stage === '一线初筛'"
-                    size="small"
-                    @click="readIncoming(t)"
-                    >办理初筛</el-button
-                  >
                   <TicketActions
-                    v-else-if="canActInQueue(t)"
+                    v-if="canActInQueue(t)"
                     :ticket="t"
                     :person="page === 'work' ? person : undefined"
                     @act="$emit('act', t.id, $event, page === 'work' ? person : undefined)"
@@ -250,30 +247,7 @@
         </div>
       </form>
     </el-dialog>
-    <el-drawer v-model="reading" title="初筛来件" size="min(570px,94vw)" destroy-on-close>
-      <section v-if="incoming" class="inbox-reader">
-        <small>{{ incoming.id }} · {{ incoming.source }} · {{ incoming.logs[0]?.at }}</small>
-        <h3>{{ incoming.title }}</h3>
-        <p class="original">{{ incoming.quote }}</p>
-        <p><strong>渠道跟进人</strong>　{{ incoming.contactOwner }}</p>
-        <p v-if="incoming.context?.impact">
-          <strong>实际影响</strong>　{{ incoming.context.impact }}
-        </p>
-        <button class="link" @click="$emit('open', incoming.id, 'materials')">
-          查看完整反馈与材料（{{ fileCount(incoming) }} 份附件）
-        </button>
-        <div class="reader-actions">
-          <h4>初筛处置</h4>
-          <el-button
-            v-for="(a, i) in availableActions(incoming)"
-            :key="a.label"
-            :type="i === 0 ? 'primary' : 'default'"
-            @click="actOnIncoming(a.label)"
-            >{{ a.label }}</el-button
-          >
-        </div>
-      </section>
-    </el-drawer>
+
   </section>
 </template>
 
@@ -289,20 +263,14 @@ import { computed, ref, watch } from 'vue'
 import { useIntervalFn } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { staff, dueText, dueTime } from './desk'
-import {
-  stageLabel,
-  availableActions,
-  currentTier,
-  eventTime,
-  tierNames,
-  type Ticket
-} from './prototype'
+import { stageLabel, currentTier, tierNames, type Ticket } from './prototype'
 import { useFeedbackSession } from './session'
 import { excerpt, fileCount } from './materials'
 import {
   latest,
   reason,
   ownerLabel,
+  currentHandler,
   workRole,
   rework,
   returnRoute,
@@ -310,7 +278,6 @@ import {
 } from './queueFacts'
 import ReviewDesk from './ReviewDesk.vue'
 import ReleaseJournal from './ReleaseJournal.vue'
-import { useUserStore } from '@/stores/user'
 import { feedbackPages, type FeedbackPage } from './pages'
 type Section = Exclude<FeedbackPage, 'settings' | 'reports' | 'management' | 'workbench'>
 const props = defineProps<{ page: Section }>()
@@ -320,19 +287,18 @@ const emit = defineEmits<{
   act: [id: string, label: string, actor?: string]
 }>()
 const session = useFeedbackSession()
-const employee = useUserStore()
 const now = ref(new Date())
 useIntervalFn(() => {
   now.value = new Date()
 }, 30_000)
 const purpose: Record<Section, string> = {
-  work: '按当前责任人和接收资格查看需要办理的工单。',
-  inbox: '登记原渠道反馈，查看原话与跟进人。',
-  triage: '比对原始案例，核实影响并归并同一问题。',
-  reviews: '对照原始反馈、影响和验收条件决定是否投入研发。',
-  tasks: '按修改、复验和交付阶段查看已批准的研发任务。',
-  releases: '核对待发布任务、已生效版本和适用范围。',
-  deliveries: '按原路径验收，回到原渠道逐单记录结果。'
+  work: '待我接单、办理或补充材料',
+  inbox: '一级 · 判断影响，决定是否送评或核实',
+  triage: '二级 · 核实影响、归并同类问题',
+  reviews: '二级 · 明确验收条件和研发优先级',
+  tasks: '三级 · 按验收标准修复、复验',
+  releases: '三级 · 记录交付版本与生效范围',
+  deliveries: '二级验收后，由一级跟进人回访'
 }
 const pageTitle = computed(() => feedbackPages.find((p) => p.key === props.page)!.title)
 const { workPerson: person } = storeToRefs(session)
@@ -341,9 +307,7 @@ const compareId = ref(''),
   inboxScope = ref('待初筛'),
   query = ref(''),
   active = ref('全部')
-const reading = ref(false),
-  inboxId = ref('')
-const incoming = computed(() => session.tickets.find((t) => t.id === inboxId.value))
+
 const groupDialog = ref(false),
   groupTarget = ref(''),
   groupTitle = ref(''),
@@ -385,24 +349,16 @@ const canGroup = computed(
       : !!groupTitle.value && groupIds.value.length >= 2) &&
     groupIds.value.every((id) => freeTickets.value.some((t) => t.id === id))
 )
-function saveGroup() {
+async function saveGroup() {
   if (!canGroup.value) return
-  const group = existingGroup.value || {
-    id: 'P-' + String(session.groups.length + 1).padStart(2, '0'),
-    title: groupTitle.value,
-    ids: [] as string[]
-  }
-  group.ids.push(...groupIds.value)
-  const event = {
-    at: eventTime(),
-    action: '归并候选问题',
-    actor: employee.username || '内部员工',
-    detail: group.id + ' · ' + group.title + ' ｜ 本次关联 ' + groupIds.value.join('、')
-  }
-  for (const ticket of session.tickets.filter((t) => group.ids.includes(t.id)))
-    ticket.logs.push({ ...event, tier: currentTier(ticket) })
-  if (!existingGroup.value) session.groups.push(group)
-  groupDialog.value = false
+  if (
+    await session.perform('group', {
+      target: groupTarget.value,
+      title: groupTitle.value,
+      ids: groupIds.value
+    })
+  )
+    groupDialog.value = false
 }
 const department = computed(() => staff.find((s) => s.name === person.value)?.team || '')
 function relation(t: Ticket) {
@@ -469,10 +425,12 @@ const results = computed(() =>
 )
 type Column = { label: string; value: (t: Ticket) => string }
 const stage: Column = { label: '处理阶段', value: stageLabel }
+const handler: Column = { label: '当前处置人', value: currentHandler }
 const cols: Record<Section, Column[]> = {
   inbox: [
     { label: '渠道原话', value: (t) => excerpt(t.quote, 90) },
     { label: '渠道跟进人', value: (t) => t.contactOwner },
+    handler,
     { label: '登记时间', value: (t) => t.logs[0]?.at || '未登记' },
     stage
   ],
@@ -481,16 +439,12 @@ const cols: Record<Section, Column[]> = {
       label: '我的责任',
       value: (t) => (t.awaitingInfo ? relation(t) + ' · ' + t.awaitingInfo.question : relation(t))
     },
-    {
-      label: '当前责任 / 等待接收',
-      value: (t) =>
-        ownerLabel(t) +
-        (t.target ? ' → ' + t.target.team + ' · ' + (t.target.member || t.target.job) : '')
-    },
+    handler,
     { label: '责任层级 / 阶段', value: (t) => tierNames[currentTier(t)] + ' · ' + stageLabel(t) },
     { label: '处理期限', value: (t) => dueText(t, now.value.getTime()) }
   ],
   triage: [
+    handler,
     { label: '候选问题', value: groupName },
     {
       label: '核实依据',
@@ -509,6 +463,7 @@ const cols: Record<Section, Column[]> = {
   reviews: [],
   tasks: [],
   releases: [
+    handler,
     { label: '研发任务', value: (t) => t.task?.id || '—' },
     {
       label: '版本 / 生效范围',
@@ -521,6 +476,7 @@ const cols: Record<Section, Column[]> = {
     stage
   ],
   deliveries: [
+    handler,
     {
       label: '交付内容',
       value: (t) =>
@@ -544,22 +500,13 @@ const cols: Record<Section, Column[]> = {
   ]
 }
 const columns = computed(() => cols[props.page])
-function readIncoming(ticket: Ticket) {
-  inboxId.value = ticket.id
-  reading.value = true
-}
-function actOnIncoming(label: string) {
-  if (!incoming.value) return
-  reading.value = false
-  emit('act', incoming.value.id, label)
-}
 function canActInQueue(t: Ticket) {
-  if (!availableActions(t).length) return false
+  if (!session.actionsFor(t).length) return false
   switch (props.page) {
     case 'work':
       return !!relation(t) && relation(t) !== '等待对方接单'
     case 'inbox':
-      return !!t.awaitingInfo || t.stage === '渠道回访'
+      return !!t.awaitingInfo || t.stage === '渠道回访' || t.stage === '一线初筛'
     case 'releases':
       return t.stage === '待发布'
     case 'deliveries':

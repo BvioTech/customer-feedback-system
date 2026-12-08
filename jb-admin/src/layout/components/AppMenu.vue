@@ -6,6 +6,7 @@
     <el-menu
       class="elmenu"
       :router="true"
+      :default-active="activeMenu"
       mode="horizontal"
       menu-trigger="hover"
       :text-color="textColor"
@@ -15,10 +16,10 @@
       <template v-for="(item, index1) in menu" :key="index1">
         <el-menu-item
           class="menu-item"
-          :class="{ active: currentParent === item.title || currentPage === item.url }"
+          :index="item.url || item.title"
+          :class="{ active: activeMenu === item.url }"
           :route="item.url"
           :disabled="item.disabled"
-          @click="onMenuClick(item)"
         >
           <el-icon v-if="item.icon">
             <component :is="item.icon" />
@@ -28,6 +29,7 @@
       </template>
     </el-menu>
 
+    <slot />
     <button type="button" class="theme-control menu-trigger" :aria-label="layoutStore.isDark ? '切换浅色主题' : '切换深色主题'" @click="layoutStore.isDark = !layoutStore.isDark"><el-icon><Sunny v-if="layoutStore.isDark" /><Moon v-else /></el-icon></button>
     <el-badge
       :value="unreadCount"
@@ -38,7 +40,7 @@
       <el-icon class="notify-icon"><Bell /></el-icon>
     </el-badge>
 
-    <div class="user-nickname">欢迎{{ userInfo.name }}</div>
+    <div class="user-nickname">{{ userInfo.name }}</div>
     <el-dropdown trigger="click" popper-class="feedback-popup">
       <button type="button" class="flex dropdown menu-trigger" aria-label="账号菜单">
         <span class="user-avatar ml-10">
@@ -134,13 +136,12 @@ const menu: ComputedRef<Array<MenuItem>> = computed(() => layoutStore.menu.filte
     return true
 }));
 const currentPage = computed(() => router.currentRoute.value.path);
-const currentParent = computed(() => {
-    let parent = '';
-    menu.value.forEach((m) => {
-        if (m.child?.some((e: any) => e.url === currentPage.value)) parent = m.title
-    })
-    return parent;
-})
+const activeMenu = computed(() => {
+    const path = currentPage.value;
+    const entry = menu.value.find(item => item.url === path || item.child?.some(child => child.url === path))
+        || (path.startsWith('/feedback/') && menu.value.find(item => item.url === '/feedback/workbench'));
+    return entry ? entry.url : '';
+});
 
 const userInfo = computed(() => userStore.userInfo || {});
 const title = import.meta.env.VITE_APP_TITLE || "管理后台";
@@ -153,13 +154,6 @@ const backgroundColor = computed(() => 'var(--el-bg-color)')
 onMounted(() => {
 })
 
-
-function onMenuClick(item: MenuItem) {
-    if (!item.url) {
-        return;
-    }
-    router.push(item.url);
-}
 
 // 修改密码对话框相关数据和方法
 const pwdDialogVisible = ref(false)
@@ -312,8 +306,8 @@ function showNotifications() {
     align-items: center;
 
     :deep(.el-menu-item) {
-      height: 40px;
-      line-height: 40px;
+      height: 30px;
+      line-height: 30px;
       background: transparent;
       transition: @transition-base;
       color: @text-color-secondary;
@@ -330,24 +324,7 @@ function showNotifications() {
       }
     }
 
-    .active {
-      color: var(--menu-text-hover);
-      position: relative;
-      color: var(--primary-color);
 
-      &::after {
-        content: "";
-        position: absolute;
-        bottom: 0;
-        left: 50%;
-        transform: translateX(-50%);
-        width: 100%;
-        height: 2px;
-        background: @primary-color;
-        border-radius: 1px;
-        box-shadow: 0 0 6px @primary-color;
-      }
-    }
   }
 
   .user {
@@ -484,9 +461,9 @@ html[class="dark"] {
 .app_menu, .app_menu.dark {background:var(--el-bg-color);border-color:var(--border-color)}
 .app_menu .logo {gap:9px}
 .brand-symbol {display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:var(--primary-color);color:var(--text-color-dark)}
-.app_menu .logo .logo-text {background:none;-webkit-text-fill-color:var(--heading-color);font-size:16px;letter-spacing:0;font-weight:650}
+.app_menu .logo .logo-text {background:none;-webkit-text-fill-color:var(--heading-color);font-size:14px;letter-spacing:0;font-weight:650}
 .app_menu .theme-control {margin:0 10px 0 4px;width:30px;height:30px;color:var(--text-color-secondary)}
 .app_menu .theme-control:hover {background:var(--el-fill-color-light)}
-.app_menu .elmenu :deep(.el-menu-item.active) {background:var(--el-color-primary-light-9);border-radius:6px;box-shadow:none}
-.app_menu .elmenu :deep(.el-menu-item.active::after) {box-shadow:none}
+.app_menu .elmenu :deep(.el-menu-item.active) {background:var(--el-color-primary-light-9);border-radius:9px;box-shadow:none}
+.app_menu .elmenu :deep(.el-menu-item) { border-bottom: 0; }
 </style>

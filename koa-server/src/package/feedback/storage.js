@@ -1,0 +1,525 @@
+const { isDeepStrictEqual } = require('node:util');
+const { createHash } = require('node:crypto');
+const { createReadStream } = require('node:fs');
+const { pipeline } = require('node:stream/promises');
+const mongoose = require('mongoose');
+const { check, emptyWorkspace, execute } = require('./commands');
+
+const { staff } = require('../../../../shared/feedback/staff.ts');
+const personIds = new Map(staff.map((s) => [s.name, s.id]));
+const { initialize } = require('./schema');
+const journal = () => mongoose.connection.db.collection('feedback_commits');
+const tickets = () => mongoose.connection.db.collection('feedback_ticket_views');
+const bucket = () =>
+  new mongoose.mongo.GridFSBucket(mongoose.connection.db, {
+    bucketName: 'feedback_files',
+  });
+let ready,
+  cache = emptyWorkspace();
+
+function indexes() {
+  if (!ready)
+    ready = initialize(mongoose.connection.db, emptyWorkspace()).catch((error) => {
+      ready = null;
+      throw error;
+    });
+  return ready;
+}
+// Old journal entries carry complete field snapshots. New updates carry only modified
+// fields and appended records; in particular, grouping never duplicates ticket bodies.
+function ticketChange(old, ticket, user) {
+  const { logs, materials = [], revision, ...fields } = ticket;
+  fields.ownerStaffId = personIds.get(ticket.owner) || null;
+  fields.contactStaffId = personIds.get(ticket.contactOwner) || null;
+  if (ticket.target)
+    fields.target = {
+      ...ticket.target,
+      memberStaffId: personIds.get(ticket.target.member) || null,
+    };
+  if (ticket.awaitingInfo)
+    fields.awaitingInfo = {
+      ...ticket.awaitingInfo,
+      collectorStaffId: personIds.get(ticket.awaitingInfo.collector) || null,
+    };
+  const entries = logs.slice(old?.logs.length || 0);
+  const addedMaterials = materials.slice(old?.materials?.length || 0);
+  for (const event of entries) {
+    event.recordedBy = user.username;
+    event.recordedById = user.id;
+    event.actorStaffId =
+      personIds.get(event.actor.split(' · ')[0]) || personIds.get(user.staffName) || null;
+    if (event.flow)
+      for (const node of [event.flow.from, event.flow.to])
+        node.ownerStaffId = personIds.get(node.owner) || null;
+  }
+  const change = { id: ticket.id, entries, materials: addedMaterials };
+  if (!old) return { ...change, fields };
+  const patch = Object.fromEntries(
+    Object.entries(fields).filter(([key, value]) => !isDeepStrictEqual(value, old[key])),
+  );
+  const unset = Object.keys(old).filter(
+    (k) => !['logs', 'materials', 'revision'].includes(k) && !Object.hasOwn(fields, k),
+  );
+  if (!entries.length && !addedMaterials.length && !Object.keys(patch).length && !unset.length)
+    return null;
+  return { ...change, patch, unset };
+}
+function restored(old, change, revision) {
+  const fields = change.fields || { ...old, ...change.patch };
+  for (const key of change.unset || []) delete fields[key];
+  return {
+    ...fields,
+    revision,
+    logs: [...(old?.logs || []), ...change.entries],
+    materials: [...(old?.materials || []), ...change.materials],
+  };
+}
+const settingsClock = Symbol('settingsClock');
+function replay(state, commit) {
+  const map = new Map(state.tickets.map((t) => [t.id, t]));
+  const changed = commit.changes.map((c) => {
+    const t = restored(map.get(c.id), c, commit._id);
+    map.set(t.id, t);
+    return t;
+  });
+  const next = { ...state, ...commit.settings, revision: commit._id };
+  const versions = { ...state[settingsClock] };
+  for (const k of Object.keys(commit.settings)) versions[k] = commit._id;
+  if (commit.groupUpsert) versions.groups = commit._id;
+  next[settingsClock] = versions;
+  if (commit.groupUpsert)
+    next.groups = [
+      ...state.groups.filter((g) => g.id !== commit.groupUpsert.id),
+      commit.groupUpsert,
+    ];
+  if (changed.length)
+    next.tickets = [...map.values()].sort((a, b) => Number(b.id.slice(3)) - Number(a.id.slice(3)));
+  return { next, changed };
+}
+const { dueTime } = require('../../../../shared/feedback/queue.ts');
+const { productSummary } = require('../../../../shared/feedback/prototype.ts');
+function projectRow(t) {
+  const { logs, materials = [], quote, context, ...fields } = t;
+  // Queue screens need the latest outcome per action and the release journal. Full
+  // evidence and decision histories are fetched by ticket ID when opened.
+  const latest = new Map(logs.map((entry, index) => [entry.action, index]));
+  const events = logs
+    .filter(
+      (entry, index) =>
+        !index ||
+        entry.release ||
+        entry.action === '登记发布' ||
+        latest.get(entry.action) === index,
+    )
+    .map((e) => ({
+      action: e.action,
+      at: e.at,
+      actor: e.actor,
+      detail: e.detail.slice(0, 180),
+      tier: e.tier,
+      release: e.release,
+      ...(e.flow && {
+        flow: { from: e.flow.from, to: e.flow.to, reason: e.flow.reason.slice(0, 180) },
+      }),
+    }));
+  const text = [
+    t.id,
+    t.title,
+    t.source,
+    t.owner,
+    t.team,
+    t.awaitingInfo?.collector,
+    t.target?.member,
+    t.target?.team,
+    productSummary(t.product),
+    t.product?.type,
+    t.product?.name,
+    t.product?.kind,
+    t.product?.model,
+    t.product?.firmware,
+    t.product?.softwareVersion,
+    ...(t.product?.targets || []).flatMap((e) => [
+      e.id,
+      e.system,
+      e.softwareVersion,
+      e.hardwareVersion,
+    ]),
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+  return {
+    ...fields,
+    quote: (quote || '').slice(0, 160),
+    summary: true,
+    attachmentCount: materials.reduce((n, m) => n + m.files.length, 0),
+    logs: events,
+    _id: t.id,
+    number: Number(t.id.slice(3)),
+    effectiveDue: dueTime(t),
+    priorityRank: { 高: 0, 中: 1, 低: 2 }[t.priority],
+    searchText: text,
+    ...(context && {
+      context: Object.fromEntries(Object.entries(context).map(([k, v]) => [k, v.slice(0, 160)])),
+    }),
+  };
+}
+async function project(changed) {
+  if (!changed.length) return;
+  await tickets().bulkWrite(
+    changed.map((t) => ({
+      updateOne: {
+        filter: { _id: t.id },
+        upsert: true,
+        update: [
+          {
+            $replaceWith: {
+              $cond: [
+                { $lte: [{ $ifNull: ['$revision', 0] }, t.revision] },
+                { $literal: projectRow(t) },
+                '$$ROOT',
+              ],
+            },
+          },
+        ],
+      },
+    })),
+    { ordered: false },
+  );
+}
+async function read() {
+  await indexes();
+  let state = cache;
+  for await (const commit of journal()
+    .find({ _id: { $gt: state.revision } })
+    .sort({ _id: 1 })) {
+    const { next, changed } = replay(state, commit);
+    await project(changed);
+    state = next;
+  }
+  if (state.revision > cache.revision) cache = state;
+  return cache;
+}
+const settingsFor = {
+  channel: ['channels'],
+  catalog: ['catalog'],
+  importSettings: ['channels', 'catalog'],
+  productOptions: ['productDirectory'],
+  workflowPolicy: ['workflow'],
+};
+function prepare(state, kind, p, files, user, revision) {
+  const touched = new Set([p.id, p.originalId]);
+  if (kind === 'group') {
+    for (const id of Array.isArray(p.ids) ? p.ids : []) touched.add(id);
+  }
+  const originals = new Map();
+  const next = {
+    ...state,
+    tickets: state.tickets.map((t) => {
+      if (!touched.has(t.id)) return t;
+      check(t.revision <= revision, '工单已更新，请核对最新记录', 409);
+      originals.set(t.id, t);
+      return structuredClone(t);
+    }),
+  };
+  for (const key of settingsFor[kind] || []) next[key] = structuredClone(state[key]);
+  if (kind === 'group')
+    next.groups = state.groups.map((g) => (g.id === p.target ? structuredClone(g) : g));
+  const resultId = execute(next, kind, p, files, user);
+  if (kind === 'create' || kind === 'importedTicket') touched.add(resultId);
+  const changes = next.tickets
+    .filter((t) => touched.has(t.id))
+    .map((t) => ticketChange(originals.get(t.id), t, user))
+    .filter(Boolean);
+  const settings = {};
+  for (const key of settingsFor[kind] || [])
+    if (!isDeepStrictEqual(state[key], next[key])) settings[key] = next[key];
+  const groupUpsert =
+    kind === 'group' && next.groups.find((g) => g.id === (p.target || next.groups.at(-1).id));
+  return { resultId, settings, changes, ...(groupUpsert && { groupUpsert }) };
+}
+async function write(kind, p, uploads, revision, requestId, user) {
+  check(typeof requestId === 'string' && /^[a-zA-Z0-9-]{16,80}$/.test(requestId), '请求编号无效');
+  check(Number.isSafeInteger(revision) && revision >= 0, '缺少数据版本');
+  check(uploads.length <= 40, '每次最多提交 40 份附件');
+  const key = { principal: user.id, requestId };
+  const hash = createHash('sha256').update(JSON.stringify([kind, p]));
+  for (const f of uploads) {
+    hash.update(JSON.stringify([f.originalFilename, f.size, f.mimetype]));
+    for await (const chunk of createReadStream(f.filepath)) hash.update(chunk);
+  }
+  const digest = hash.digest('hex');
+  const ids = uploads.map(() => new mongoose.Types.ObjectId());
+  const files = uploads.map((f, i) => ({
+    id: ids[i].toHexString(),
+    name: String(f.originalFilename || '附件').slice(0, 255),
+    type: f.mimetype || 'application/octet-stream',
+    size: f.size,
+  }));
+  const blobIds = files.map((f) => f.id);
+  const fs = bucket(),
+    stored = [];
+  let ambiguous = false;
+  try {
+    for (;;) {
+      const state = await read();
+      const previous = await journal().findOne(key);
+      if (previous) {
+        check(previous.digest === digest, '请求编号已被其他操作使用', 409);
+        return { state: await read(), id: previous.resultId };
+      }
+      check(revision <= state.revision, '工作区版本无效', 409);
+      const scope = settingsFor[kind] || [];
+      if (revision < state.revision && scope.length && kind !== 'workflowPolicy') {
+        const conflict = scope.some((key) => (state[settingsClock]?.[key] || 0) > revision);
+        check(!conflict, '配置已更新，请核对后重新提交', 409);
+      }
+      const payload = prepare(state, kind, p, files, user, revision);
+      if (blobIds.length) {
+        check(
+          !(await journal().findOne(
+            { retiredBlobIds: { $in: blobIds } },
+            { projection: { _id: 1 } },
+          )),
+          '上传已过期，请重试',
+          409,
+        );
+        if (!stored.length) {
+          for (const [i, f] of uploads.entries()) {
+            const stream = fs.openUploadStreamWithId(ids[i], files[i].name);
+            try {
+              await pipeline(createReadStream(f.filepath), stream);
+            } catch (error) {
+              await stream.abort().catch(() => {});
+              throw error;
+            }
+            stored.push(ids[i]);
+          }
+        }
+      }
+      const commit = {
+        _id: state.revision + 1,
+        ...key,
+        kind,
+        digest,
+        at: new Date(),
+        recordedBy: user.username,
+        blobIds,
+        ...payload,
+      };
+      try {
+        await journal().insertOne(commit, { writeConcern: { w: 'majority' } });
+        ambiguous = true; // projection/read failures must never remove committed attachments
+        return { state: await read(), id: payload.resultId };
+      } catch (error) {
+        if (error.code === 11000 && !ambiguous) continue; // revalidate on the winning revision
+        ambiguous = true;
+        throw error;
+      }
+    }
+  } finally {
+    if (!ambiguous) await Promise.all(stored.map((id) => fs.delete(id)));
+  }
+}
+async function file(id) {
+  check(
+    /^[a-f0-9]{24}$/.test(id) &&
+      (await journal().findOne({ blobIds: id }, { projection: { _id: 1 } })),
+    '附件不存在',
+    404,
+  );
+  const oid = new mongoose.Types.ObjectId(id);
+  const fs = bucket();
+  const item = await fs.find({ _id: oid }).next();
+  check(item, '附件不存在', 404);
+  return { item, stream: fs.openDownloadStream(oid) };
+}
+const projection = { _id: 0, number: 0, priorityRank: 0, effectiveDue: 0, searchText: 0 };
+async function workspace(state, since) {
+  const start = Number(since);
+  const all = !Number.isSafeInteger(start) || start < 0 || start > state.revision;
+  const settings = { revision: state.revision };
+  for (const key of ['workflow', 'groups', 'channels', 'catalog', 'productDirectory']) {
+    if (all || (state[settingsClock]?.[key] || 0) > start) settings[key] = state[key];
+  }
+  // Use this exact journal revision even if a concurrent request projects newer rows.
+  const items = state.tickets
+    .filter((t) => all || t.revision > start)
+    .map((t) => {
+      const row = projectRow(t);
+      for (const key of Object.keys(projection)) delete row[key];
+      return row;
+    });
+  return { ...settings, tickets: items, partial: !all };
+}
+async function list(query) {
+  const state = await read();
+  const { views } = require('../../../../shared/feedback/queue.ts');
+  check(!query.view || views.includes(query.view), '工单视图无效');
+  const filter = {};
+  const stages = {
+    待分流: ['一线初筛', '业务分流', '专项核实'],
+    待接单: ['待接单'],
+    待评估: ['待评估'],
+    待回访: ['渠道回访'],
+    已关闭: ['已结案'],
+  };
+  if (stages[query.view]) {
+    filter.stage = { $in: stages[query.view] };
+    filter.awaitingInfo = null;
+  }
+  if (query.view === '待补充') filter.awaitingInfo = { $ne: null };
+  const conditions = [filter];
+  if (query.stage) conditions.push({ stage: String(query.stage) });
+  if (query.end) filter['product.targets.id'] = String(query.end);
+  if (query.kind)
+    filter['product.kind'] =
+      query.kind === '待判断' ? { $in: ['待判断', null] } : String(query.kind);
+  if (query.tag) filter['tags.key'] = String(query.tag);
+  for (const k of ['priority', 'urgency']) if (query[k]) filter[k] = String(query[k]);
+  if (query.q)
+    filter.$expr = {
+      $gte: [
+        {
+          $indexOfCP: [
+            '$searchText',
+            { $literal: String(query.q).trim().slice(0, 200).toLowerCase() },
+          ],
+        },
+        0,
+      ],
+    };
+  const now = Date.now();
+  if (['已超时', '临期', '两小时内到期'].includes(query.time)) {
+    conditions.push({ stage: { $ne: '已结案' } });
+    filter.effectiveDue =
+      query.time === '已超时'
+        ? { $lt: now }
+        : {
+            $gte: now,
+            $lte: now + 60000 * (query.time === '临期' ? state.workflow.warningMinutes : 120),
+          };
+  }
+  const where = conditions.length === 1 ? filter : { $and: conditions };
+  const sort =
+    query.sort === '按编号'
+      ? { number: 1 }
+      : query.sort === '按优先级'
+        ? { priorityRank: 1, effectiveDue: 1, number: 1 }
+        : { effectiveDue: 1, number: 1 };
+  const positive = (v, d) => (Number.isSafeInteger(Number(v)) && Number(v) > 0 ? Number(v) : d);
+  const size = Math.min(100, positive(query.size, 50));
+  let page = Math.min(1000000, positive(query.page, 1));
+  // Count and page come from the same stream, even when a concurrent handoff
+  // moves a ticket out of this queue. Clamp an obsolete page and query it again.
+  for (;;) {
+    const result = await tickets()
+      .aggregate([
+        { $match: where },
+        { $sort: sort },
+        {
+          $facet: {
+            count: [{ $count: 'total' }],
+            items: [
+              { $skip: (page - 1) * size },
+              { $limit: size },
+              { $project: projection },
+              { $set: { logs: { $slice: ['$logs', -1] } } },
+            ],
+          },
+        },
+      ])
+      .next();
+    const total = result.count[0]?.total || 0;
+    const last = Math.max(1, Math.ceil(total / size));
+    if (page <= last) return { items: result.items, total, page, revision: state.revision };
+    page = last;
+  }
+}
+// The journal revision fences cleanup against an upload committing in another
+// process. Either its reference wins, or that attempt must restart with new IDs.
+async function reapAttachments(now = Date.now()) {
+  const db = mongoose.connection.db;
+  const cutoff = mongoose.Types.ObjectId.createFromTime(Math.floor((now - 24 * 3600000) / 1000));
+  const chunks = db.collection('feedback_files.chunks'),
+    files = db.collection('feedback_files.files');
+  const candidates = await chunks
+    .aggregate(
+      [
+        { $match: { files_id: { $type: 'objectId', $lt: cutoff } } },
+        { $group: { _id: '$files_id' } },
+        {
+          $unionWith: {
+            coll: 'feedback_files.files',
+            pipeline: [{ $match: { _id: { $lt: cutoff } } }, { $project: { _id: 1 } }],
+          },
+        },
+        { $group: { _id: '$_id' } },
+        { $set: { hex: { $toString: '$_id' } } },
+        {
+          $lookup: {
+            from: 'feedback_commits',
+            localField: 'hex',
+            foreignField: 'blobIds',
+            pipeline: [{ $project: { _id: 1 } }, { $limit: 1 }],
+            as: 'refs',
+          },
+        },
+        { $match: { refs: { $size: 0 } } },
+        { $limit: 200 },
+      ],
+      { allowDiskUse: true },
+    )
+    .toArray();
+  if (!candidates.length) return 0;
+  const ids = candidates.map((c) => c.hex);
+  for (;;) {
+    const state = await read();
+    const refs = await journal().distinct('blobIds', { blobIds: { $in: ids } });
+    const unused = candidates.filter((c) => !refs.includes(c.hex));
+    if (!unused.length) return 0;
+    const marked = await journal().distinct('retiredBlobIds', { retiredBlobIds: { $in: ids } });
+    const retiredBlobIds = unused.map((c) => c.hex).filter((id) => !marked.includes(id));
+    if (retiredBlobIds.length) {
+      try {
+        await journal().insertOne(
+          {
+            _id: state.revision + 1,
+            kind: 'retireAttachments',
+            at: new Date(),
+            principal: 'system',
+            requestId: require('node:crypto').randomUUID(),
+            retiredBlobIds,
+            settings: {},
+            changes: [],
+            blobIds: [],
+          },
+          { writeConcern: { w: 'majority' } },
+        );
+      } catch (error) {
+        if (error.code === 11000) continue;
+        throw error;
+      }
+    }
+    const objects = unused.map((c) => c._id);
+    await files.deleteMany({ _id: { $in: objects } });
+    await chunks.deleteMany({ files_id: { $in: objects } });
+    return objects.length;
+  }
+}
+async function workflowHistory(before) {
+  await indexes();
+  const filter = { kind: 'workflowPolicy' };
+  if (before !== undefined) {
+    const cursor = Number(before);
+    check(Number.isSafeInteger(cursor) && cursor > 0, '历史版本无效');
+    filter['settings.workflow.version'] = { $lt: cursor };
+  }
+  const records = await journal()
+    .find(filter, { projection: { 'settings.workflow': 1 } })
+    .sort({ 'settings.workflow.version': -1 })
+    .limit(11)
+    .toArray();
+  return { items: records.slice(0, 10).map((r) => r.settings.workflow), more: records.length > 10 };
+}
+module.exports = { read, write, file, list, workspace, workflowHistory, reapAttachments };

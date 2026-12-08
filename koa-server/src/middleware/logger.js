@@ -24,10 +24,14 @@ module.exports = async (ctx, next) => {
   // 记录开始时间
   ctx.startTime = new Date();
 
+  const loginCallback = ctx.path === '/admin/login' || ctx.path === '/admin/login/';
+  const requestUrl = loginCallback ? ctx.path : ctx.request.url;
   let text = `${ctx.state.ip} - [${ctx.request.method}] ${decodeURIComponent(
-    ctx.request.url,
+    requestUrl,
   )} `;
-  if (ctx.request.body && JSON.stringify(ctx.request.body) !== '{}') {
+  const omitBody = loginCallback || ctx.path.startsWith('/feishu/') || ctx.path.startsWith('/feedback/')
+    || /^\/(login|register|resetpwd|changepwd|parsetoken)\/?$/i.test(ctx.path);
+  if (!omitBody && ctx.request.body && JSON.stringify(ctx.request.body) !== '{}') {
     const length = Buffer.byteLength(JSON.stringify(ctx.request.body));
     if (length < 200) {
       text += `- [${JSON.stringify(ctx.request.body)}]`;
@@ -92,10 +96,10 @@ module.exports = async (ctx, next) => {
     // 构造请求和响应对象供logProcessor处理
     const requestData = {
       method: ctx.request.method,
-      url: ctx.request.url,
-      query: ctx.request.query,
-      body: ctx.request.body,
-      headers: ctx.request.headers,
+      url: requestUrl,
+      query: loginCallback ? {} : ctx.request.query,
+      body: omitBody ? undefined : ctx.request.body,
+      headers: omitBody ? {} : ctx.request.headers,
       ip: ctx.state.ip,
       userAgent: ctx.request.get('User-Agent'),
       userInfo: ctx.userInfo || { username: user, role, _id: ctx.userId },
@@ -103,7 +107,7 @@ module.exports = async (ctx, next) => {
 
     const responseData = {
       status: ctx.response.status,
-      body: ctx.body,
+      body: omitBody ? undefined : ctx.body,
       length: convertSize(length),
       cache: ctx.state.cache ? 'CACHED' : 'NON-CACHED',
     };

@@ -11,6 +11,7 @@ const routes = [
     path: '/',
     redirect: '/index',
     meta: {
+      auth: true,
       title: '首页'
     },
     component: async () => await import('@/layout/AppLayout.vue'),

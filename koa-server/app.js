@@ -42,15 +42,15 @@ const redis = new Redis().getInstance();
 app.use(cors());
 
 // koa body
-app.use(
-  koaBody({
+const defaultBody = koaBody({
     multipart: true,
     parsedMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     formidable: {
       maxFileSize: 1000 * 1024 * 1024, // 设置上传文件大小最大限制
     },
-  }),
-);
+  });
+// Private feedback uploads are parsed by their authenticated controller.
+app.use((ctx, next) => ctx.path.startsWith('/feedback/') ? next() : defaultBody(ctx, next));
 
 // body parser
 app.use(
@@ -165,12 +165,11 @@ app.use(cacheQuery);
 // controller
 app.use(controller());
 
-// init data
-initDbData();
-
-// jobs
-jobs();
-
-app.listen(port);
-
-log.info(`Server started at port ===> ${port}`);
+initDbData().then(() => {
+  jobs();
+  app.listen(port);
+  log.info(`Server started at port ===> ${port}`);
+}).catch(error => {
+  log.error('Startup failed: ' + error.message);
+  process.exit(1);
+});

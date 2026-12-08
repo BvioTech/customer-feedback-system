@@ -1,5 +1,5 @@
 <template>
-  <div v-if="actions.length" class="ticket-actions" @click.stop>
+  <div v-if="actions.length" class="ticket-actions" :class="{ split: actions.length > 1 }" @click.stop>
     <el-button size="small" @click="$emit('act', actions[0].label)">{{
       actions[0].label
     }}</el-button>
@@ -29,10 +29,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { MoreFilled } from '@element-plus/icons-vue'
-import { availableActions, type Ticket } from './prototype'
+import { useFeedbackSession } from './session'
+import { type Ticket } from './prototype'
 const props = defineProps<{ ticket: Ticket; person?: string }>()
 defineEmits<{ act: [label: string] }>()
-const actions = computed(() => availableActions(props.ticket, props.person))
+const session = useFeedbackSession()
+const actions = computed(() => session.actionsFor(props.ticket, props.person))
 </script>
 <style scoped>
 .ticket-actions {
@@ -44,4 +46,14 @@ const actions = computed(() => availableActions(props.ticket, props.person))
 .ticket-actions .el-button {
   min-height: 28px;
 }
+
+.ticket-actions.split { gap: 0; flex-wrap: nowrap; }
+.ticket-actions.split > .el-button { border-start-end-radius: 0; border-end-end-radius: 0; }
+.ticket-actions.split :deep(.el-dropdown .el-button) {
+  padding-inline: 5px;
+  border-inline-start: 0;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
 </style>
