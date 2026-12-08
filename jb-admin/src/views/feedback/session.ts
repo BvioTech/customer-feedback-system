@@ -48,7 +48,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
     sort = ref('按处理时限')
   const timeScope = ref('全部时限'),
     workPerson = ref(''),
-    reviewFilter = ref('待决定'),
+    reviewFilter = ref('待评估'),
     reviewId = ref('')
   const urgencyFilter = ref<Urgency | ''>(''),
     tagFilter = ref(''),
@@ -115,7 +115,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
     endFilter.value = ''
     urgencyFilter.value = ''
     reviewId.value = ''
-    reviewFilter.value = '待决定'
+    reviewFilter.value = '待评估'
   }
   function apply(state: Workspace) {
     if (state.revision <= revision) return

@@ -600,10 +600,14 @@ async function submit() {
   if (!saved) return
   dialog.value = false
   draftFiles.value = []
-  const nextTeam = actionTicket.value?.target?.team || activeAction.value?.assignee
-  ElMessage.success(mode.value === 'action' && activeAction.value && decisionButtons[activeAction.value.label]
-    ? '已交' + (nextTeam || session.workflow.handoffs['一线初筛'].team) + '办理'
-    : '办理记录已保存')
+  const ticket = actionTicket.value
+  if (mode.value === 'action' && ticket) {
+    ElMessage.success(ticket.stage === '已结案'
+      ? ticket.id + ' 已关闭'
+      : [ticket.id, ticket.awaitingInfo ? '待补充材料' : ticket.stage, '当前处置人 ' + currentHandler(ticket)].join(' · '))
+  } else {
+    ElMessage.success('办理记录已保存')
+  }
 }
 </script>
 <style scoped>

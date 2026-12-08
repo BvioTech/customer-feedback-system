@@ -176,7 +176,7 @@ const entries = computed(() => [
     path: 'reviews',
     icon: Stamp,
     count: session.tickets.filter((t) => !t.awaitingInfo && t.stage === '待评估').length,
-    unit: '条待决定'
+    unit: '条待评估'
   },
   {
     name: feedbackPage('tasks').title,
@@ -212,7 +212,7 @@ const calendar = computed(() => [
   { key: 'today', highlight: { fillMode: 'outline' }, dates: new Date(now.value) }
 ])
 function go(path: string) {
-  if (path === 'reviews') session.reviewFilter = '待决定'
+  if (path === 'reviews') session.reviewFilter = '待评估'
   router.push('/feedback/' + path)
 }
 function ticketLocation(id: string, tab?: 'history') {

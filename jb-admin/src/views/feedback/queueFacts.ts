@@ -36,18 +36,18 @@ export function workRole(t: Ticket, person: string, team: string) {
 export const reviewSubmissions = ['提交产品评估', '提交评估', '仍有问题']
 export const reviewActions = ['提交产品评估', '提交评估', '退回补证', '转业务处置', '批准进入研发']
 export function reviewStatus(t: Ticket) {
-  if (t.awaitingInfo) return '待补充'
   if (t.resolution?.stoppedAt) return '已终止'
+  if (t.stage === '待评估' && t.awaitingInfo) return '待补充'
   const action = latest(t, reviewActions)?.action
   return t.stage === '待评估'
-    ? '待决定'
+    ? '待评估'
     : action === '退回补证'
       ? '待补证'
       : action === '批准进入研发'
         ? '已批准'
         : action === '转业务处置'
           ? '转业务处置'
-          : '待决定'
+          : t.stage
 }
 export function rework(t: Ticket) {
   return (

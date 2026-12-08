@@ -18,7 +18,7 @@
         ><small>{{ row.at }} · {{ row.actor }}</small>
       </li>
     </ul>
-    <p v-if="!filtered.length">尚未登记发布</p>
+    <p v-if="!filtered.length">{{ query.trim() || version ? '没有匹配的发布记录' : '尚未登记发布' }}</p>
   </section>
 </template>
 <script setup lang="ts">
@@ -27,6 +27,7 @@ import { openTicketRow } from './ticketRow'
 
 import { computed, ref } from 'vue'
 import { useFeedbackSession } from './session'
+const props = defineProps<{ query: string }>()
 const session = useFeedbackSession(),
   version = ref('')
 const rows = computed(() =>
@@ -50,7 +51,8 @@ const rows = computed(() =>
 )
 const versions = computed(() => [...new Set(rows.value.map((r) => r.version))])
 const filtered = computed(() =>
-  rows.value.filter((r) => !version.value || r.version === version.value)
+  rows.value.filter(r => (!version.value || r.version === version.value) &&
+    [r.ticket.title, r.ticket.id, r.ticket.owner, r.version, r.scope, r.actor].join(' ').toLowerCase().includes(props.query.trim().toLowerCase()))
 )
 </script>
 <style scoped src="./module.css">
@@ -92,8 +94,6 @@ const filtered = computed(() =>
   padding: 0;
   margin: 4px 0 0;
   list-style: none;
-  max-height: 270px;
-  overflow: auto;
 }
 .journal li {
   padding: 5px 0;

@@ -1,11 +1,20 @@
 <template>
   <div class="review-desk">
     <div class="filters">
-      <button v-for="f in statuses" :key="f" :aria-pressed="status === f" @click="status = f">
-        {{ f }} <small>{{ count(f) }}</small></button
-      ><el-input v-model="query" clearable placeholder="搜索事项或编号" aria-label="搜索评估" />
+      <button v-for="label in scopes" :key="label" :aria-pressed="status === label" @click="status = label">
+        {{ label }} <small>{{ cases.filter(t => scopeOf(t) === label).length }}</small>
+      </button>
+      <select v-if="status === '评估记录'" class="feedback-select" aria-label="筛选评估结果" v-model="outcome">
+        <option v-for="label in outcomes" :key="label">{{ label }}</option>
+      </select>
+      <el-input v-model="query" clearable placeholder="搜索标题、编号或处理人" aria-label="搜索评估" />
     </div>
-    <div class="review-layout">
+    <div v-if="!filtered.length" class="review-empty">
+      <p>{{ emptyMessage }}</p>
+      <el-button v-if="query" text type="primary" @click="query = ''">清除搜索</el-button>
+      <el-button v-else-if="status === '待评估' && cases.some(t => scopeOf(t) === '评估记录')" text type="primary" @click="status = '评估记录'; outcome = '全部结果'">查看评估记录</el-button>
+    </div>
+    <div v-else class="review-layout">
       <aside aria-label="评估队列">
         <article
           v-for="t in filtered"
@@ -19,16 +28,15 @@
           <span>{{ t.source }} · {{ t.priority }}优先级</span>
           <small>当前处置人 · {{ currentHandler(t) }}</small>
           <el-button size="small" :aria-pressed="selected?.id === t.id" @click="id = t.id"
-            >查看评估依据</el-button
+            >查看依据与处置</el-button
           >
         </article>
-        <el-empty v-if="!filtered.length" description="没有匹配的评估事项" :image-size="48" />
       </aside>
       <section v-if="selected" class="brief" aria-label="评估依据">
         <div class="brief-head">
           <div>
             <h3>{{ selected.title }}</h3>
-            <small>{{ selected.id }} · {{ reviewStatus(selected) }}</small>
+            <small>{{ selected.id }} · {{ reviewStatus(selected) }} · 当前处置人 {{ currentHandler(selected) }}</small>
           </div>
           <button class="link" @click="$emit('open', selected.id)">查看原单</button>
         </div>
@@ -40,6 +48,10 @@
               {{ new Date(selected.awaitingInfo.due).toLocaleString('zh-CN', {hour12:false}) }} 跟进
             </dd></template
           >
+          <template v-else-if="reviewStatus(selected) === '待补证'">
+            <dt>需补证事项</dt>
+            <dd>{{ reason(latest(selected, ['退回补证'])) }}</dd>
+          </template>
           <dt>产品反馈</dt>
           <dd>{{ productSummary(selected.product) || '产品与反馈类型待确认' }}</dd>
           <dt>提交依据</dt>
@@ -53,6 +65,9 @@
             <dd>{{ selected.task.criteria }} · {{ selected.task.approvedBy }}</dd></template
           >
         </dl>
+        <div v-if="selected.stage === '待评估' && session.actionsFor(selected).length" class="decision-buttons">
+          <TicketActions :ticket="selected" :prominent="['批准进入研发', '退回补证', '转业务处置']" @act="$emit('act', selected.id, $event)" />
+        </div>
         <h4>原始案例与证据</h4>
         <div v-for="t in related" :key="t.id" class="evidence-line">
           <div>
@@ -63,7 +78,7 @@
             正文与附件（{{ fileCount(t) }}）
           </button>
         </div>
-        <h4>评估记录</h4>
+        <h4 v-if="decisions.length">评估记录</h4>
         <ol class="decisions">
           <li v-for="(e, i) in decisions" :key="i">
             <strong>{{ e.action }}</strong
@@ -71,22 +86,15 @@
             <p>{{ reason(e) }}</p>
           </li>
         </ol>
-        <div v-if="selected.stage === '待评估'" class="decision-buttons">
-          <el-button
-            v-for="(a, i) in session.actionsFor(selected)"
-            :key="a.label"
-            :type="i === 0 ? 'primary' : 'default'"
-            @click="$emit('act', selected.id, a.label)"
-            >{{ a.label }}</el-button
-          >
-        </div>
+
       </section>
     </div>
   </div>
 </template>
 <script setup lang="ts">
 import TicketLink from './TicketLink.vue'
-import { productSummary } from './prototype'
+import TicketActions from './TicketActions.vue'
+import { productSummary, type Ticket } from './prototype'
 import { openTicketRow } from './ticketRow'
 
 import { computed, ref, watch } from 'vue'
@@ -101,20 +109,28 @@ defineEmits<{
 const session = useFeedbackSession(),
   query = ref('')
 const { reviewFilter: status, reviewId: id } = storeToRefs(session)
-const statuses = ['待决定', '待补充', '待补证', '已批准', '转业务处置', '已终止', '全部']
+const scopes = ['待评估', '等待补充材料', '评估记录']
+const outcome = ref('全部结果')
+const outcomes = ['全部结果', '已批准', '转业务处置', '已终止']
 const cases = computed(() =>
-  session.tickets.filter((t) => t.stage === '待评估' || !!latest(t, reviewActions))
+  session.tickets.filter(t => t.stage === '待评估' || !!latest(t, reviewActions))
 )
-function count(s: string) {
-  return cases.value.filter((t) => s === '全部' || reviewStatus(t) === s).length
+function scopeOf(t: Ticket) {
+  const state = reviewStatus(t)
+  if (state === '待补证' || state === '待补充') return '等待补充材料'
+  if (t.stage === '待评估') return '待评估'
+  return '评估记录'
 }
-const filtered = computed(() =>
-  cases.value.filter(
-    (t) =>
-      (status.value === '全部' || reviewStatus(t) === status.value) &&
-      (t.title + t.id).toLowerCase().includes(query.value.trim().toLowerCase())
-  )
-)
+const filtered = computed(() => cases.value.filter(t =>
+  scopeOf(t) === status.value &&
+  (status.value !== '评估记录' || outcome.value === '全部结果' || reviewStatus(t) === outcome.value) &&
+  [t.title, t.id, currentHandler(t)].join(' ').toLowerCase().includes(query.value.trim().toLowerCase())
+))
+const emptyMessage = computed(() => {
+  if (query.value.trim()) return '没有找到匹配的工单'
+  if (status.value === '待评估') return '当前没有待评估工单。初筛或核实人员提交评估后，工单会出现在这里。'
+  return status.value === '等待补充材料' ? '当前没有等待补充材料的评估事项' : '没有符合条件的评估记录'
+})
 const selected = computed(() => filtered.value.find((t) => t.id === id.value) || filtered.value[0])
 watch(selected, ticket => { if (ticket?.summary) void session.loadTicket(ticket.id) }, {immediate:true})
 const decisions = computed(
@@ -167,6 +183,8 @@ const related = computed(() => {
 }
 </style>
 <style scoped>
+.review-empty { display: grid; justify-items: center; gap: 4px; padding: 24px 16px; border-top: 1px solid var(--el-border-color-light); color: var(--el-text-color-secondary); text-align: center; }
+.review-empty p { margin: 0; font-size: 13px; }
 .review-layout {
   display: grid;
   grid-template-columns: minmax(200px, 30%) minmax(0, 1fr);
