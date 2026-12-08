@@ -62,14 +62,16 @@
       />
       <template v-else-if="page === 'tasks'">
         <div class="filters">
-          <button v-for="f in ['进行中', '需返修']" :key="f" :aria-pressed="taskFilter === f" @click="taskFilter = f">{{ f }}</button>
+          <button v-for="filter in taskFilters" :key="filter.label" :aria-pressed="taskFilter === filter.label" @click="taskFilter = filter.label">
+            {{ filter.label }} <small>{{ filter.count }}</small>
+          </button>
           <el-input aria-label="搜索研发任务" v-model="query" clearable placeholder="搜索工单、任务号或处理人" />
         </div>
         <div class="lanes">
-          <section v-for="lane in lanes" :key="lane.stage">
-            <h3>{{ lane.stage }} <small>{{ laneRows(lane.stage).length }}</small></h3>
+          <section v-for="lane in taskLanes" :key="lane.stage">
+            <h3>{{ lane.stage }} <small>{{ lane.tickets.length }}</small></h3>
             <p class="lane-instruction">{{ lane.hint }}</p>
-            <article v-for="t in laneRows(lane.stage)" :key="t.id" class="task ticket-list-row" @click="openTicketRow">
+            <article v-for="t in lane.tickets" :key="t.id" class="task ticket-list-row" @click="openTicketRow">
               <TicketLink :id="t.id">{{ t.title }}</TicketLink>
               <small class="task-reference">{{ t.id }} · {{ t.task?.id }}</small>
               <span><b class="task-label">验收标准</b>{{ t.task?.criteria || '见工单详情' }}</span>
@@ -80,7 +82,7 @@
                 <TicketActions :ticket="t" :prominent="lane.actions" @act="$emit('act', t.id, $event)" />
               </div>
             </article>
-            <p v-if="!laneRows(lane.stage).length" class="empty">{{ query || taskFilter === '需返修' ? '没有匹配的任务' : '暂无' + lane.stage + '任务' }}</p>
+            <p v-if="!lane.tickets.length" class="empty">{{ query || taskFilter === '需返修' ? '没有匹配的任务' : '暂无' + lane.stage + '任务' }}</p>
           </section>
         </div>
         <div class="handoff-links">
@@ -274,10 +276,18 @@ const lanes = [
   { stage: '研发修改', hint: '修复后提交测试。已完成验证并可交付的修复，可直接交付。', actions: ['提交复验', '交付已验证修复'] },
   { stage: '测试复验', hint: '能通过验收就交给发布组，仍可复现就退回研发。', actions: ['复验通过', '退回研发'] }
 ]
-function laneRows(stage: string) {
-  return session.tickets.filter(t => t.stage === stage && searchMatches(t) &&
-    (taskFilter.value !== '需返修' || rework(t))).sort((a, b) => dueTime(a) - dueTime(b))
-}
+const activeTasks = computed(() => session.tickets
+  .filter(t => lanes.some(lane => lane.stage === t.stage) && searchMatches(t))
+  .sort((a, b) => dueTime(a) - dueTime(b)))
+const reworkTasks = computed(() => activeTasks.value.filter(rework))
+const taskFilters = computed(() => [
+  { label: '进行中', count: activeTasks.value.length },
+  { label: '需返修', count: reworkTasks.value.length }
+])
+const taskLanes = computed(() => {
+  const tickets = taskFilter.value === '需返修' ? reworkTasks.value : activeTasks.value
+  return lanes.map(lane => ({ ...lane, tickets: tickets.filter(t => t.stage === lane.stage) }))
+})
 const groupName = (t: Ticket) =>
   session.groups.find((g) => g.ids.includes(t.id))?.title || '尚未归并'
 const freeTickets = computed(() =>
