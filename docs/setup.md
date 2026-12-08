@@ -149,10 +149,8 @@ yarn start                                # 读 .env，NODE_ENV=production
 
 [飞书网页授权](https://open.feishu.cn/document/authentication-management/access-token/obtain-oauth-code) · [换取用户凭证](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/authentication-management/access-token/get-user-access-token-v3)
 
-### 飞书多维表格导入
+### 飞书文档和多维表格导入
 
-在服务端用 `FEISHU_FEEDBACK_BASES` 指定允许内部员工导入的反馈表。填写完整的 `https://<企业域名>.feishu.cn/base/<标识>`，多个地址用英文逗号分隔。应用需要多维表格只读权限，并能访问指定的表及附件。工作台使用应用身份读取。请仅登记可以向工作台员工共享的反馈来源。
+管理员在「业务管理 → 飞书来源」登记允许共享给内部员工的文档或多维表格。员工在「新建工单 → 从飞书导入」选择来源、预览材料、指定渠道和跟进人。部署时也可在服务端通过 `FEISHU_FEEDBACK_DOCS` 和 `FEISHU_FEEDBACK_BASES` 预置来源链接，多个链接以英文逗号分隔。
 
-员工在「新建工单」选择渠道和跟进人，打开「从飞书多维表格导入」，粘贴链接，选择数据表和记录。每行建一张一级工单，保存原始描述、来源记录和随附文件，优先级与紧急程度分别记录。支持「需求」「反馈标题」「标题」作为标题列。源表的「已完成」保存在原文中，工单仍需按实际情况办理。
-
-在线导入按来源记录标识去重，单条记录的附件下载完整后才建单。中断后可重试剩余记录。复制导入支持带表头的单元格和含 table 参数的数据表链接，按同一数据表内的完整标题与描述去重。此方式保存复制的文字，二进制附件可在工单内补充。
+应用需要对目标资源的只读权限。文档图片和文件需要素材下载权限，知识库链接还需要节点读取权限。开通步骤和数据映射见[飞书反馈导入设计](飞书反馈导入.md)。

@@ -8,7 +8,7 @@
               <el-icon><ArrowLeft /></el-icon>返回{{ origin.title }}
             </button>
             <div class="section-head"><h1 id="create-title">新建工单</h1>
-              <BaseImport :channel-id="source" :owner="contactOwner" />
+              <FeishuImport :channel-id="source" :owner="contactOwner" />
             </div>
           </header>
 
@@ -207,7 +207,7 @@ import { blankProduct, isFeature } from './prototype'
 import ProductFields from './ProductFields.vue'
 const product = ref(blankProduct())
 import FilePicker from './FilePicker.vue'
-import BaseImport from './BaseImport.vue'
+import FeishuImport from './FeishuImport.vue'
 
 const route = useRoute(),
   router = useRouter(),

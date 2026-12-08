@@ -28,10 +28,10 @@
 
     <section class="panel">
       <div class="section-head"><div><h3>环节与办理时限</h3><p>从进入环节时连续计时，含节假日。新规则在下一次进入环节时使用，已约定的期限保留。</p></div></div>
-      <div v-for="group in groups" :key="group.name" class="lane">
+      <div v-for="group in groups.filter(g => g.nodes.some(n => shown.hours[n.stage] !== undefined))" :key="group.name" class="lane">
         <h4>{{ group.name }}</h4>
         <div class="nodes">
-          <div v-for="node in group.nodes" :key="node.stage" class="node">
+          <div v-for="node in group.nodes.filter(n => shown.hours[n.stage] !== undefined)" :key="node.stage" class="node">
             <div class="node-main"><strong>{{ node.stage }}</strong><small>{{ node.detail }}</small></div>
             <label v-if="draft" class="number"><input v-model.number="draft.hours[node.stage]" type="number" min="0.25" max="720" step="0.25" required :aria-label="node.stage + '时限'">小时</label>
             <span v-else class="duration">{{ shown.hours[node.stage] }} <small>小时</small></span>
@@ -88,7 +88,8 @@ const groups: { name: string; nodes: {stage: TimedStage; detail: string}[] }[] =
   { name: '一级 · 渠道初筛', nodes: [{stage:'一线初筛',detail:'原渠道跟进人核对反馈、记录初筛结论'}] },
   { name: '二级 · 分析评估', nodes: [{stage:'业务分流',detail:'业务经办人核实影响与处理路径'}, {stage:'专项核实',detail:'支持工程师核对证据与复现条件'}, {stage:'待评估',detail:'产品负责人决定是否进入研发'}] },
   { name: '三级 · 研发交付', nodes: [{stage:'研发修改',detail:'研发按验收标准修复或改进'}, {stage:'测试复验',detail:'测试验证，未通过可退回研发'}, {stage:'待发布',detail:'发布负责人登记版本和适用范围'}] },
-  { name: '验收与回访', nodes: [{stage:'结果回传',detail:'沿来路逐级验收，每次交接重新计时'}, {stage:'渠道回访',detail:'原渠道确认解决或退回重办'}] },
+  { name: '发布结果确认', nodes: [{stage:'待确认发布结果',detail:'交付人核对发布效果，确认并关闭或退回研发'}] },
+  { name: '业务处置与回访', nodes: [{stage:'结果回传',detail:'业务组办理评估意见，完成后交渠道跟进'}, {stage:'渠道回访',detail:'原渠道确认解决或退回重办'}] },
   { name: '跨环节跟进', nodes: [{stage:'待接单',detail:'接收方确认交接，可单独约定期限'}, {stage:'待补充',detail:'材料跟进人补证，交回后沿用原环节期限'}] }
 ]
 const branchNotes = {
@@ -96,7 +97,7 @@ const branchNotes = {
   登记处理办法: '一线已有解决办法，直接进入渠道回访',
   请二级专项协查: '业务核实期间，交支持工程师补充证据',
   转业务处置: '评估后沿来路回传业务处理意见',
-  交付已验证修复: '研发登记已验证的版本，直接进入验收'
+  交付已验证修复: '研发登记已验证的版本，直接进入发布结果确认'
 }
 function teamsFor(stage: HandoffStage) {
   return [...new Set(staff.filter(s => s.job === handoffRoute(stage)!.job).map(s => s.team))]

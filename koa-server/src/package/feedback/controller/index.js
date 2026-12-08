@@ -6,6 +6,8 @@ const Role = require('../../role/model');
 const { check } = require('../commands');
 const store = require('../storage');
 const base = require('../feishu-base');
+const documentImport = require('../feishu-document');
+const { connect } = require('../feishu-client');
 const multipart = koaBody({
   multipart: true,
   formidable: {
@@ -66,8 +68,14 @@ function endpoint(handler) {
 }
 module.exports = {
   name: '反馈工作台',
+  '预览飞书来源@POST /feishu-preview': endpoint(async ctx => {
+    const input = ctx.request.body || {};
+    const conn = await connect(input.url,undefined,(await store.read()).feishuSources);
+    ctx.success(conn.type === 'docx' ? await documentImport.preview(conn) : await base.preview(input, conn));
+  }),
   '飞书导入预览@POST /base-preview': endpoint(async ctx => {
-    ctx.success(await base.preview(ctx.request.body || {}));
+    const input = ctx.request.body || {};
+    ctx.success(await base.preview(input,await connect(input.url,'base',(await store.read()).feishuSources)));
   }),
   '读取工作台@GET /workspace': endpoint(async (ctx, user) => {
     const state = await store.read();
@@ -120,10 +128,11 @@ module.exports = {
           ctx.success({id:result.id,state:await store.workspace(result.state,command.revision)});
         } else ctx.success(result);
       };
-      if (['action', 'assign', 'workflowPolicy', 'channel', 'contact', 'create', 'importSettings', 'baseRecord', 'baseCopy'].includes(command.kind)) user.activeStaff = await activeStaffNames();
+      if (['action', 'assign', 'workflowPolicy', 'channel', 'contact', 'create', 'importSettings', 'baseRecord', 'baseCopy', 'feishuDocument'].includes(command.kind)) user.activeStaff = await activeStaffNames();
       check(command.kind !== 'importedTicket', '无效的办理请求');
-      if (command.kind === 'baseRecord' || command.kind === 'baseCopy') {
+      if (['baseRecord', 'baseCopy', 'feishuDocument'].includes(command.kind)) {
         const p = command.data;
+        const registered = (await store.read()).feishuSources;
         check(!files.length, '飞书导入不接受额外上传');
         const save = (row, origin, attachments) => store.write('importedTicket', {
           channelId: p.channelId, contactOwner: p.contactOwner, row: {
@@ -131,9 +140,10 @@ module.exports = {
             priority: row.priority, kind: row.kind
           }, origin
         }, attachments, command.revision, command.requestId, user);
-        if (command.kind === 'baseRecord') await respond(await base.importRecord(p, save));
+        if (command.kind === 'feishuDocument') await respond(await documentImport.importDocument(p, save, registered));
+        else if (command.kind === 'baseRecord') await respond(await base.importRecord(p, save, registered));
         else {
-          const src = base.source(p.url);
+          const src = base.source(p.url, registered);
           const table = p.table || src.table;
           check(/^tbl[a-zA-Z0-9]{1,60}$/.test(table), '复制导入需要包含 table 的数据表链接');
           check(p.row && typeof p.row === 'object', '请选择要导入的记录');

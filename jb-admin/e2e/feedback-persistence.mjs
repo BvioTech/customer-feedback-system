@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { setTimeout as wait } from 'node:timers/promises'
 import { chromium } from 'playwright-core'
 import { makeCredentials, provisionStaff } from '../../koa-server/design/provision-staff.mjs'
+import { testFeishuImport } from './feishu-import.mjs'
 import { testReviewFixes } from './feedback-review.mjs'
 import { testStaffWorkflow } from './feedback-staff.mjs'
 
@@ -171,31 +172,40 @@ try {
   )
   await run('addTag', { id, name: '账单异常', actor: '冒名' }, worker)
   assert.deepEqual(state.tickets[0].tags[0].authors, ['林悦'])
-  const action = (label, actor, note = label, extra = {}, user = admin) =>
-    run('action', { id, label, actor, note, ...extra }, user)
+  await run('addTag', { id, name: '账单异常', actor: '陈禾' }, admin)
+  assert.deepEqual(state.tickets[0].tags[0].authors, ['林悦', 'admin'])
+  await run('removeTag', { id, key: state.tickets[0].tags[0].key, actor: '林悦' }, admin)
+  assert.deepEqual(state.tickets[0].tags[0].authors, ['林悦'])
+  const action = (label, note = label, extra = {}, user = admin) =>
+    run('action', { id, label, note, ...extra }, user)
   const due = new Date(Date.now() + 3600000).toISOString()
-  await action('请求补充', '林悦', '补订单截图', { collector: '陈禾', due }, worker)
+  await action('请求补充', '补订单截图', { collector: '陈禾', due }, worker)
   assert.equal(
     (await post('action', { id, label: '登记补充结果', actor: '陈禾', note: '冒名' }, worker)).code,
     403
   )
-  await action('登记补充结果', '陈禾', '提供了订单截图')
-  await action('升级到业务组', '林悦', '重复复现', { due, member: '周扬' }, worker)
+  await action('登记补充结果', '提供了订单截图', {actor: '陈禾'})
+  assert.equal(state.tickets[0].logs.at(-1).actor, 'admin')
+  await action('升级到业务组', '重复复现', { due, member: '周扬' }, worker)
   assert.equal(
     (await post('action', { id, label: '接单', actor: '周扬', note: '冒名' }, worker)).code,
     403
   )
-  await action('接单', '周扬')
-  await action('提交评估', '周扬')
-  await action('批准进入研发', '何佳', '同意', { criteria: '正确导出' })
-  await action('提交复验', '吴桐')
-  await action('复验通过', '罗敏')
-  await action('登记发布', '孙昕', '已发布', { version: '3.1', scope: '试点' })
-  while (state.tickets[0].stage === '结果回传') {
-    const actor = { 产品评估组: '何佳', 业务运营组: '周扬' }[state.tickets[0].team]
-    await action('回传下一节点', actor)
-  }
-  await action('确认解决', '林悦', '原渠道复测通过', { category: '版本修复' }, worker)
+  await action('接单', '领取定向工单', {actor: '周扬'})
+  assert.equal(state.tickets[0].owner, 'admin')
+  assert.equal(state.tickets[0].logs.at(-1).actor, 'admin · 业务运营组')
+  await action('提交评估')
+  await action('批准进入研发', '同意', { criteria: '正确导出' })
+  await action('提交复验')
+  await action('复验通过')
+  await action('登记发布', '已发布', { version: '3.1', scope: '试点' })
+  assert.equal(state.tickets[0].stage, '待确认发布结果')
+  assert.equal(state.tickets[0].owner,'admin')
+  const publisher = accounts.find(a => a.username === '孙昕')
+  const publisherToken = (await json('/login', null, {username:publisher.username, password:publisher.password})).data.token
+  assert.equal((await post('action',{id, label:'确认并关闭', actor:'admin', note:'尝试操作他人工单'}, publisherToken)).code,403)
+  assert.equal((await post('action',{id,label:'回传下一节点',actor:'孙昕',note:'旧操作'})).code,422)
+  await action('确认并关闭', '发布后复测通过')
   assert.equal(state.tickets[0].stage, '已结案')
   assert.ok(state.tickets[0].logs.every((e) => e.recordedBy))
   // A well-evidenced report needs one intake decision and one product decision.
@@ -367,11 +377,11 @@ try {
   await delivery.getByLabel('生效范围').fill('两台联调设备')
   await delivery.locator('button[type=submit]').click()
   await delivery.waitFor({state:'hidden'})
-  await page.getByText('交付验收中',{exact:true}).waitFor()
+  await page.getByRole('button',{name:'确认并关闭',exact:true}).waitFor()
   await page.goto(ui + '/feedback/tickets/new')
-  await page.getByRole('button',{name:'从飞书多维表格导入'}).click()
-  const imp = page.getByRole('dialog',{name:'从飞书多维表格导入'})
-  await imp.getByLabel('多维表格链接').fill('https://test.feishu.cn/base/sample?table=tblTest')
+  await page.getByRole('button',{name:'从飞书导入'}).click()
+  const imp = page.getByRole('dialog',{name:'从飞书导入'})
+  await imp.getByLabel('飞书来源链接').fill('https://test.feishu.cn/base/sample?table=tblTest')
   await imp.getByRole('button',{name:'从表格复制导入'}).click()
   await imp.getByLabel('粘贴带表头的记录').fill('需求\tWhy\t优先级\t需求类型\n端侧更新\t更新后无法配对\tP1 优先安排\tBug修复')
   await imp.getByRole('button',{name:'预览复制的记录'}).click()
@@ -437,7 +447,10 @@ try {
   assert.equal(managed().logs.at(-1).timing.version,3)
   console.log('PASS: policy editor, version history, branch enforcement, receiver eligibility, deadlines and reminder window')
   await stop(server)
-  server = launch(serverDir, ['app.js'], env)
+  server = launch(serverDir, ['--require', fileURLToPath(new URL('./feishu-import-provider.cjs',import.meta.url)), 'app.js'], {
+    ...env, FEISHU_APP_ID:'fixture', FEISHU_APP_SECRET:'fixture', FEISHU_FEEDBACK_DOCS:
+      ['docx/docTest','docx/broken','wiki/wikiTest'].map(path => 'https://test.feishu.cn/' + path).join(',')
+  })
   admin = await login()
   const after = (await json('/feedback/workspace', worker)).data.state
   assert.equal(after.workflow.version,3)
@@ -472,7 +485,8 @@ try {
     id
   )
   assert.ok(ticketUrl.includes(uiTicket.id))
-  await testReviewFixes({json, admin, worker, db, mongo, require, create, fileId})
+  await testFeishuImport({page,ui,admin,json,db})
+  await testReviewFixes({json, admin, worker, accounts, db, mongo, require, create, fileId})
   if (process.argv.includes('--full')) {
     await browser.close()
     browser = undefined
@@ -498,6 +512,14 @@ try {
     assert.match(db.databaseName, /^feedback_e2e_[a-f0-9]{32}$/)
     await db.collection('feedback_commits').deleteMany({})
     await db.collection('feedback_ticket_views').deleteMany({})
+    // A release already waiting for a business reviewer keeps its owner and SLA.
+    const oldRelease = tickets.find(t => t.id === 'FB-111')
+    Object.assign(oldRelease,{stage:'结果回传',team:'产品评估组',owner:'何佳'})
+    const oldEvent = oldRelease.logs.findLast(e => e.action === '登记发布')
+    Object.assign(oldEvent.flow.to,{stage:'结果回传',tier:2,team:oldRelease.team,owner:oldRelease.owner})
+    oldEvent.timing.stage = '结果回传'
+    const oldPolicy = require('../shared/feedback/workflow.ts').defaultWorkflow()
+    delete oldPolicy.hours.待确认发布结果
     const changes = tickets.map(({ logs, materials = [], ...fields }) => ({
       id: fields.id,
       fields,
@@ -509,13 +531,20 @@ try {
       .insertOne({
         _id: 1,
         changes,
-        settings: { groups: [{ id: 'P-01', title: '跨账期退款核对', ids: ['FB-101', 'FB-102'] }] },
+        settings: { workflow:oldPolicy, groups: [{ id: 'P-01', title: '跨账期退款核对', ids: ['FB-101', 'FB-102'] }] },
         blobIds,
         kind:'fixture',at:new Date(),principal: 'fixture',
         requestId: randomUUID()
       })
     server = launch(serverDir, ['app.js'], env)
     await login()
+    const migrated = (await json('/feedback/tickets/FB-111', worker)).data.ticket
+    assert.deepEqual([migrated.stage,migrated.team,migrated.owner,migrated.deadline],
+      ['待确认发布结果',oldRelease.team,oldRelease.owner,oldRelease.deadline])
+    assert.equal(migrated.logs.findLast(e => e.action === '登记发布').flow.to.stage,'结果回传')
+    const pending = (await json('/feedback/tickets?' + new URLSearchParams({view:'待确认发布结果'}), worker)).data
+    assert.ok(pending.items.some(t => t.id === oldRelease.id))
+    assert.equal((await json('/feedback/workspace',worker)).data.state.workflow.hours.待确认发布结果,oldPolicy.hours.结果回传)
     const legacy = spawn(process.execPath, ['e2e/feedback-prototype.mjs'], {
       cwd: adminDir,
       env: {

@@ -45,29 +45,7 @@
         ><b>{{ new Date(dueTime(ticket)).toLocaleString('zh-CN', { hour12: false }) }}</b>
       </div>
     </div>
-    <div v-if="ticket.stage === '结果回传'" class="return-route" aria-label="本轮回传路径">
-      <strong>本轮回传路径</strong>
-      <ol>
-        <li
-          v-for="(team, i) in [...ticket.returnPath].reverse()"
-          :key="i"
-          :aria-current="
-            ticket.returnPath.length - 1 - i === ticket.returnStep ? 'step' : undefined
-          "
-        >
-          {{ team
-          }}<small>{{
-            ticket.returnPath.length - 1 - i > ticket.returnStep
-              ? '已验收'
-              : ticket.returnPath.length - 1 - i === ticket.returnStep
-                ? '当前验收'
-                : team === ticket.returnPath[0]
-                  ? '待回访'
-                  : '待验收'
-          }}</small>
-        </li>
-      </ol>
-    </div>
+
   </section>
 </template>
 <script setup lang="ts">
@@ -122,7 +100,8 @@ const visited = computed(() => {
   return stages
 })
 function state(i: number) {
-  if (i === active.value && ['结果回传', '渠道回访'].includes(props.ticket.stage)) return props.ticket.stage === '结果回传' ? '交付验收中' : '渠道回访中'
+  if (i === active.value && props.ticket.stage === '待确认发布结果') return '待确认发布结果'
+  if (i === active.value && ['结果回传', '渠道回访'].includes(props.ticket.stage)) return props.ticket.stage === '结果回传' ? '业务处理中' : '渠道回访中'
   if (i === active.value)
     return props.ticket.stage === '已结案'
       ? stageLabel(props.ticket)
@@ -250,36 +229,6 @@ li[aria-current] strong, li[aria-current] small { color: var(--el-color-primary)
 .handoff b {
   font-size: 13px;
   overflow-wrap: anywhere;
-}
-.return-route {
-  padding: 7px 15px;
-  border-top: 1px solid var(--el-border-color-lighter);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  font-size: 13px;
-}
-.return-route ol {
-  padding: 0;
-  margin: 0;
-  list-style: none;
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-}
-.return-route li {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-}
-.return-route li + li:before {
-  content: '→';
-  color: var(--el-text-color-secondary);
-}
-.return-route li[aria-current],
-.return-route li[aria-current] small {
-  color: var(--el-color-primary);
 }
 header, .track { padding: 12px 15px; }
 header { padding-bottom: 0; flex-wrap: wrap; }

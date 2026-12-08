@@ -13,6 +13,7 @@
       <label v-if="page === 'work'"
         >查看员工
         <select class="feedback-select" v-model="person" :disabled="!session.viewer?.admin">
+          <option v-if="session.viewer && !staff.some(s => s.name === session.viewer?.staffName)">{{ session.viewer.staffName }}</option>
           <option v-for="s in staff" :key="s.name">{{ s.name }}</option>
         </select></label
       >
@@ -59,60 +60,43 @@
         @open="(id, tab) => $emit('open', id, tab)"
         @act="(id, label) => $emit('act', id, label)"
       />
-      <template v-else-if="page === 'tasks'"
-        ><div class="filters">
-          <button
-            v-for="f in ['全部任务', '需返修', '有复验记录']"
-            :key="f"
-            :aria-pressed="taskFilter === f"
-            @click="taskFilter = f"
-          >
-            {{ f }}</button
-          ><el-input
-            aria-label="搜索研发任务"
-            v-model="query"
-            clearable
-            placeholder="任务号、标题、经办人"
-          />
+      <template v-else-if="page === 'tasks'">
+        <div class="filters">
+          <button v-for="filter in taskFilters" :key="filter.label" :aria-pressed="taskFilter === filter.label" @click="taskFilter = filter.label">
+            {{ filter.label }} <small>{{ filter.count }}</small>
+          </button>
+          <el-input aria-label="搜索研发任务" v-model="query" clearable placeholder="搜索工单、任务号或处理人" />
         </div>
         <div class="lanes">
-          <section v-for="lane in lanes" :key="lane">
-            <h3>
-              {{ lane }} <small>{{ laneRows(lane).length }}</small>
-            </h3>
-            <article
-              v-for="t in laneRows(lane)"
-              :key="t.id"
-              class="task ticket-list-row"
-              @click="openTicketRow"
-            >
+          <section v-for="lane in taskLanes" :key="lane.stage">
+            <h3>{{ lane.stage }} <small>{{ lane.tickets.length }}</small></h3>
+            <p class="lane-instruction">{{ lane.hint }}</p>
+            <article v-for="t in lane.tickets" :key="t.id" class="task ticket-list-row" @click="openTicketRow">
               <TicketLink :id="t.id">{{ t.title }}</TicketLink>
-              <small class="task-reference">{{ t.task?.id }} · {{ t.id }}</small>
-              <span><b class="task-label">验收标准</b>{{ t.task?.criteria }}</span>
-              <span v-if="latest(t, ['退回研发', '原范围退回研发', '复验通过', '提交复验'])"
-                ><b class="task-label">最近复验</b>
-                {{
-                  excerpt(
-                    reason(latest(t, ['退回研发', '原范围退回研发', '复验通过', '提交复验'])),
-                    85
-                  )
-                }}</span
-              >
-              <small class="task-owner">当前处置人 · {{ currentHandler(t) }} · {{ fileCount(t) }} 份附件</small>
-              <TicketActions
-                v-if="lane !== '已交付'"
-                :ticket="t"
-                @act="$emit('act', t.id, $event)"
-              />
+              <small class="task-reference">{{ t.id }} · {{ t.task?.id }}</small>
+              <span><b class="task-label">验收标准</b>{{ t.task?.criteria || '见工单详情' }}</span>
+              <span v-if="rework(t)"><b class="task-label">退回原因</b>{{ reason(latest(t, ['退回研发', '原范围退回研发'])) }}</span>
+              <span v-else-if="lane.stage === '测试复验'"><b class="task-label">修改说明</b>{{ reason(latest(t, ['提交复验'])) }}</span>
+              <div class="task-footer">
+                <small>当前处置人 · {{ currentHandler(t) }}</small>
+                <TicketActions :ticket="t" :prominent="lane.actions" @act="$emit('act', t.id, $event)" />
+              </div>
             </article>
-            <p v-if="!laneRows(lane).length" class="empty">暂无任务</p>
+            <p v-if="!lane.tickets.length" class="empty">{{ query || taskFilter === '需返修' ? '没有匹配的任务' : '暂无' + lane.stage + '任务' }}</p>
           </section>
-        </div></template
-      >
+        </div>
+        <div class="handoff-links">
+          <RouterLink to="/feedback/releases">查看待发布工单</RouterLink>
+          <RouterLink to="/feedback/deliveries">查看发布结果</RouterLink>
+        </div>
+      </template>
 
       <template v-else>
-        <ReleaseJournal v-if="page === 'releases'" />
         <div class="filters">
+          <template v-if="page === 'releases'">
+            <button :aria-pressed="!showJournal" @click="showJournal = false">待登记发布 <small>{{ rows.length }}</small></button>
+            <button :aria-pressed="showJournal" @click="showJournal = true">版本发布记录</button>
+          </template>
           <label v-if="page === 'inbox'"
             >收件范围
             <select class="feedback-select" v-model="inboxScope">
@@ -133,10 +117,11 @@
             v-model="query"
             clearable
             aria-label="搜索本页记录"
-            placeholder="标题、编号、经办人或渠道"
+            :placeholder="page === 'releases' || page === 'deliveries' ? '搜索工单、版本或处理人' : '标题、编号、经办人或渠道'"
           />
         </div>
-        <div class="scroll">
+        <ReleaseJournal v-if="page === 'releases' && showJournal" :query="query" />
+        <div v-else class="scroll">
           <table class="case-table">
             <thead>
               <tr>
@@ -159,33 +144,8 @@
                   </button>
                 </td>
                 <td v-for="c in columns" :key="c.label" :data-label="c.label">
-                  <ol
-                    v-if="
-                      page === 'deliveries' &&
-                      c.label === '回传路径 / 回访人' &&
-                      t.stage === '结果回传'
-                    "
-                    class="relay"
-                  >
-                    <li
-                      v-for="(team, i) in [...t.returnPath].reverse()"
-                      :key="i"
-                      :class="{ here: t.returnPath.length - 1 - i === t.returnStep }"
-                    >
-                      {{ team
-                      }}<small>{{
-                        t.returnPath.length - 1 - i > t.returnStep
-                          ? '已验收'
-                          : t.returnPath.length - 1 - i === t.returnStep
-                            ? '当前验收'
-                            : i === t.returnPath.length - 1
-                              ? '待回访'
-                              : '待验收'
-                      }}</small>
-                    </li>
-                  </ol>
                   <span
-                    v-else-if="c.label === '处理阶段' || c.label === '我的责任'"
+                    v-if="c.label === '处理阶段' || c.label === '我的责任'"
                     class="stage-label"
                     >{{ c.value(t) }}</span
                   >
@@ -200,8 +160,8 @@
                   <TicketActions
                     v-if="canActInQueue(t)"
                     :ticket="t"
-                    :person="page === 'work' ? person : undefined"
-                    @act="$emit('act', t.id, $event, page === 'work' ? person : undefined)"
+                    :prominent="page === 'deliveries' ? ['确认并关闭', '退回研发'] : page === 'releases' ? ['登记发布'] : undefined"
+                    @act="$emit('act', t.id, $event)"
                   />
                   <TicketLink v-else :id="t.id">查看原单</TicketLink>
                 </td>
@@ -209,7 +169,7 @@
             </tbody>
           </table>
         </div>
-        <el-empty v-if="!results.length" description="当前条件下没有记录" :image-size="48" />
+        <el-empty v-if="!results.length && !(page === 'releases' && showJournal)" :description="emptyMessage" :image-size="48" />
       </template>
     </div>
     <el-dialog
@@ -273,7 +233,6 @@ import {
   currentHandler,
   workRole,
   rework,
-  returnRoute,
   returnedDelivery
 } from './queueFacts'
 import ReviewDesk from './ReviewDesk.vue'
@@ -284,7 +243,7 @@ const props = defineProps<{ page: Section }>()
 const emit = defineEmits<{
   open: [id: string, tab?: 'materials' | 'history']
   intake: []
-  act: [id: string, label: string, actor?: string]
+  act: [id: string, label: string]
 }>()
 const session = useFeedbackSession()
 const now = ref(new Date())
@@ -295,38 +254,40 @@ const purpose: Record<Section, string> = {
   work: '待我接单、办理或补充材料',
   inbox: '一级 · 判断影响，决定是否送评或核实',
   triage: '二级 · 核实影响、归并同类问题',
-  reviews: '二级 · 明确验收条件和研发优先级',
-  tasks: '三级 · 按验收标准修复、复验',
-  releases: '三级 · 记录交付版本与生效范围',
-  deliveries: '二级验收后，由一级跟进人回访'
+  reviews: '产品评估人核对问题与影响，决定交研发、退回补证或由业务处理。',
+  tasks: '研发提交修改，测试按验收标准复验。通过后交发布组。',
+  releases: '发布组在版本生效后登记版本号和覆盖范围，登记人继续确认发布结果。',
+  deliveries: '交付人按版本和验收标准核对原问题，已解决就关闭，仍可复现就退回研发。'
 }
 const pageTitle = computed(() => feedbackPages.find((p) => p.key === props.page)!.title)
 const { workPerson: person } = storeToRefs(session)
 const compareId = ref(''),
-  taskFilter = ref('全部任务'),
+  taskFilter = ref('进行中'),
   inboxScope = ref('待初筛'),
   query = ref(''),
-  active = ref('全部')
+  active = ref('全部'),
+  showJournal = ref(false)
 
 const groupDialog = ref(false),
   groupTarget = ref(''),
   groupTitle = ref(''),
   groupIds = ref<string[]>([])
-const lanes = ['研发修改', '测试复验', '待发布', '已交付']
-function laneRows(lane: string) {
-  return session.tickets.filter(
-    (t) =>
-      t.task &&
-      searchMatches(t) &&
-      (taskFilter.value === '全部任务' ||
-        (taskFilter.value === '需返修' ? rework(t) : !!latest(t, ['复验通过', '退回研发']))) &&
-      (lane === '已交付'
-        ? !t.resolution?.stoppedAt &&
-          !!t.release &&
-          !['研发修改', '测试复验', '待发布'].includes(t.stage)
-        : t.stage === lane)
-  )
-}
+const lanes = [
+  { stage: '研发修改', hint: '修复后提交测试。已完成验证并可交付的修复，可直接交付。', actions: ['提交复验', '交付已验证修复'] },
+  { stage: '测试复验', hint: '能通过验收就交给发布组，仍可复现就退回研发。', actions: ['复验通过', '退回研发'] }
+]
+const activeTasks = computed(() => session.tickets
+  .filter(t => lanes.some(lane => lane.stage === t.stage) && searchMatches(t))
+  .sort((a, b) => dueTime(a) - dueTime(b)))
+const reworkTasks = computed(() => activeTasks.value.filter(rework))
+const taskFilters = computed(() => [
+  { label: '进行中', count: activeTasks.value.length },
+  { label: '需返修', count: reworkTasks.value.length }
+])
+const taskLanes = computed(() => {
+  const tickets = taskFilter.value === '需返修' ? reworkTasks.value : activeTasks.value
+  return lanes.map(lane => ({ ...lane, tickets: tickets.filter(t => t.stage === lane.stage) }))
+})
 const groupName = (t: Ticket) =>
   session.groups.find((g) => g.ids.includes(t.id))?.title || '尚未归并'
 const freeTickets = computed(() =>
@@ -386,7 +347,10 @@ function searchMatches(t: Ticket) {
 function bucket(t: Ticket) {
   if (props.page === 'inbox') return t.source
   if (props.page === 'work') return relation(t)
-  if (props.page === 'deliveries' && returnedDelivery(t)) return '退回跟进'
+  if (props.page === 'deliveries') {
+    if (t.stage === '已结案') return '已关闭'
+    if (returnedDelivery(t)) return '已退回研发'
+  }
   return stageLabel(t)
 }
 const rows = computed(() =>
@@ -403,27 +367,41 @@ const rows = computed(() =>
       case 'triage':
         return ['待接单', '业务分流', '专项核实'].includes(t.stage)
       case 'releases':
-        return t.stage === '待发布' || !!t.release
+        return t.stage === '待发布'
       case 'deliveries':
-        return (
-          !t.resolution?.stoppedAt &&
-          (['结果回传', '渠道回访', '已结案'].includes(t.stage) || returnedDelivery(t))
-        )
+        return t.stage === '待确认发布结果' || !!t.release
       default:
         return false
     }
   })
 )
-const filters = computed(() => ['全部', ...new Set(rows.value.map(bucket))])
-watch(filters, (items) => {
-  if (!items.includes(active.value)) active.value = '全部'
+const filters = computed(() => {
+  if (props.page === 'releases') return []
+  if (props.page === 'deliveries') return ['待确认发布结果', '已退回研发', '已关闭', '全部']
+  return ['全部', ...new Set(rows.value.map(bucket))]
+})
+watch(() => props.page, page => {
+  active.value = page === 'deliveries' ? '待确认发布结果' : '全部'
+  showJournal.value = false
+  taskFilter.value = '进行中'
+  query.value = ''
+}, { immediate: true })
+watch(filters, items => {
+  if (items.length && !items.includes(active.value)) active.value = items[0]
+})
+const emptyMessage = computed(() => {
+  if (query.value.trim()) return '没有匹配的工单'
+  if (props.page === 'releases') return '暂无待发布工单。测试复验通过后会出现在这里。'
+  if (props.page === 'deliveries' && active.value === '待确认发布结果') return '暂无待确认的工单。登记发布或交付已验证的修复后会出现在这里。'
+  return '当前条件下没有记录'
 })
 const results = computed(() =>
   rows.value
     .filter((t) => (active.value === '全部' || active.value === bucket(t)) && searchMatches(t))
-    .sort((a, b) => (props.page === 'work' ? dueTime(a) - dueTime(b) : 0))
+    .sort((a, b) => (props.page === 'work' || props.page === 'releases' || (props.page === 'deliveries' && active.value === '待确认发布结果') ? dueTime(a) - dueTime(b) : 0))
 )
 type Column = { label: string; value: (t: Ticket) => string }
+const deadline: Column = { label: '处理期限', value: t => dueText(t, now.value.getTime()) }
 const stage: Column = { label: '处理阶段', value: stageLabel }
 const handler: Column = { label: '当前处置人', value: currentHandler }
 const cols: Record<Section, Column[]> = {
@@ -441,7 +419,7 @@ const cols: Record<Section, Column[]> = {
     },
     handler,
     { label: '责任层级 / 阶段', value: (t) => tierNames[currentTier(t)] + ' · ' + stageLabel(t) },
-    { label: '处理期限', value: (t) => dueText(t, now.value.getTime()) }
+    deadline
   ],
   triage: [
     handler,
@@ -463,43 +441,26 @@ const cols: Record<Section, Column[]> = {
   reviews: [],
   tasks: [],
   releases: [
+    { label: '测试结论', value: t => reason(latest(t, ['复验通过'])) || '见测试记录' },
     handler,
-    { label: '研发任务', value: (t) => t.task?.id || '—' },
-    {
-      label: '版本 / 生效范围',
-      value: (t) => (t.release ? t.release.version + ' · ' + t.release.scope : '待登记')
-    },
-    {
-      label: '测试结论',
-      value: (t) => excerpt(reason(latest(t, ['复验通过', '退回研发'])) || '尚无复验结论', 90)
-    },
-    stage
+    deadline
   ],
   deliveries: [
-    handler,
-    {
-      label: '交付内容',
-      value: (t) =>
-        t.release
-          ? t.release.version + ' · ' + t.release.scope
-          : t.logs
-              .filter((e) => ['转业务处置', '登记处理办法'].includes(e.action))
-              .slice(-1)[0]
-              ?.detail.split(' ｜ ')[0] || '待登记'
-    },
-    { label: '回传路径 / 回访人', value: returnRoute },
-    {
-      label: '回访结果',
-      value: (t) =>
-        t.resolution
-          ? t.resolution.category + ' · ' + t.resolution.evidence
-          : returnedDelivery(t)
-            ? '退回跟进 · ' + reason(latest(t, ['仍有问题', '原范围退回研发']))
-            : t.stage
-    }
+    { label: '发布版本与范围', value: t => t.release ? t.release.version + ' · ' + t.release.scope : '未登记版本' },
+    { label: '核对依据', value: t => t.task?.criteria || excerpt(t.quote, 100) },
   ]
 }
-const columns = computed(() => cols[props.page])
+const confirmation: Column = {
+  label: '确认结果',
+  value: t => t.resolution?.evidence || (returnedDelivery(t)
+    ? '已退回研发 · ' + reason(latest(t, ['退回研发', '原范围退回研发']))
+    : stageLabel(t))
+}
+const closedBy: Column = { label: '关闭人', value: t => t.resolution?.actor || latest(t, ['确认并关闭', '确认解决', '终止并关闭', '标记重复登记'])?.actor || '未记录' }
+const columns = computed(() => props.page === 'deliveries'
+  ? [...cols.deliveries, active.value === '已关闭' ? closedBy : handler,
+      active.value === '待确认发布结果' ? deadline : confirmation]
+  : cols[props.page])
 function canActInQueue(t: Ticket) {
   if (!session.actionsFor(t).length) return false
   switch (props.page) {
@@ -510,7 +471,7 @@ function canActInQueue(t: Ticket) {
     case 'releases':
       return t.stage === '待发布'
     case 'deliveries':
-      return ['结果回传', '渠道回访'].includes(t.stage) || returnedDelivery(t)
+      return t.stage === '待确认发布结果'
     case 'triage':
       return true
     default:

@@ -2,19 +2,19 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 
 // Exercise review fixes against the same isolated database and HTTP server as the browser.
-export async function testReviewFixes({ json, admin, worker, db, mongo, require, create, fileId }) {
+export async function testReviewFixes({ json, admin, worker, accounts, db, mongo, require, create, fileId }) {
   const summary = async (since = -1) =>
     (await json('/feedback/workspace?format=summary&since=' + since, admin)).data.state
   let revision = (await summary()).revision
-  const command = (kind, data, at = revision) =>
-    json('/feedback/commands?format=summary', admin, {
+  const command = (kind, data, at = revision, token = admin) =>
+    json('/feedback/commands?format=summary', token, {
       kind,
       data,
       revision: at,
       requestId: randomUUID()
     })
-  async function run(kind, data) {
-    const result = await command(kind, data)
+  async function run(kind, data, token = admin) {
+    const result = await command(kind, data, revision, token)
     assert.equal(result.code, 200, result.message)
     revision = result.data.state.revision
     return result.data
@@ -65,24 +65,29 @@ export async function testReviewFixes({ json, admin, worker, db, mongo, require,
   const employees = db.collection('accounts')
   const active = (username, enabled) =>
     employees.updateOne({ username }, { $set: { status: enabled ? 'active' : 'inactive' } })
-  const act = (label, actor, extra = {}) => ({ id: a, label, actor, note: '现场核实', ...extra })
+  const staffToken = async (name) => {
+    const {username, password} = accounts.find(account => account.username === name)
+    return (await json('/login', null, { username, password })).data.token
+  }
+  const act = (label, extra = {}) => ({ id: a, label, note: '现场核实', ...extra })
   await active('陈禾', false)
   assert.equal((await command('assign', { id: a, member: '陈禾' })).code, 422)
-  assert.equal((await command('action', act('请求补充', '林悦', { collector: '陈禾' }))).code, 422)
+  assert.equal((await command('action', act('请求补充', { collector: '陈禾' }))).code, 422)
   await active('陈禾', true)
-  await run('action', act('请求补充', '林悦', { collector: '陈禾' }))
+  await run('action', act('请求补充', { collector: '陈禾' }))
   await active('陈禾', false)
   await run('assign', { id: a, member: '林悦' })
   assert.equal((await detail(a)).awaitingInfo.collectorStaffId, 'staff-001')
-  await run('action', act('登记补充结果', '林悦'))
+  await run('action', act('登记补充结果'))
   await active('陈禾', true)
   await active('周扬', false)
-  assert.equal((await command('action', act('升级到业务组', '林悦', { member: '周扬' }))).code, 422)
+  assert.equal((await command('action', act('升级到业务组', { member: '周扬' }))).code, 422)
   await active('周扬', true)
-  await run('action', act('升级到业务组', '林悦', { member: '周扬' }))
-  await run('action', act('接单', '周扬'))
-  await run('action', act('提交评估', '周扬'))
-  await run('action', act('转业务处置', '何佳'))
+  await run('action', act('升级到业务组', { member: '周扬' }))
+  const handler = await staffToken('周扬')
+  await run('action', act('接单'), handler)
+  await run('action', act('提交评估'), handler)
+  await run('action', act('转业务处置'), await staffToken('何佳'))
   const returned = await detail(a)
   assert.deepEqual(
     [returned.stage, returned.team, returned.owner, returned.ownerStaffId],
@@ -92,7 +97,7 @@ export async function testReviewFixes({ json, admin, worker, db, mongo, require,
   assert.equal(event.flow.to.ownerStaffId, 'staff-005')
   assert.equal(event.actorStaffId, 'staff-009')
   assert.ok(event.recordedById)
-  await run('action', act('回传下一节点', '周扬'))
+  await run('action', act('回传下一节点'), handler)
   assert.equal((await detail(a)).stage, '渠道回访')
 
   const loggedIn = await employees.findOne({ username: 'worker' })

@@ -33,32 +33,21 @@ export function workRole(t: Ticket, person: string, team: string) {
   if (t.team === team && t.owner === team + '值班') return t.target ? '等待对方接单' : '部门值班'
   return ''
 }
-export function returnRoute(t: Ticket) {
-  if (t.resolution?.stoppedAt) return t.resolution.actor + ' · 已终止'
-  if (t.stage === '渠道回访') return t.source + ' · ' + t.contactOwner + ' 回访'
-  if (t.stage === '已结案') return (t.resolution?.actor || t.owner) + ' · 已确认'
-  if (t.stage === '结果回传')
-    return t.returnPath
-      .slice(0, t.returnStep + 1)
-      .reverse()
-      .join(' → ')
-  return ownerLabel(t)
-}
 export const reviewSubmissions = ['提交产品评估', '提交评估', '仍有问题']
 export const reviewActions = ['提交产品评估', '提交评估', '退回补证', '转业务处置', '批准进入研发']
 export function reviewStatus(t: Ticket) {
-  if (t.awaitingInfo) return '待补充'
   if (t.resolution?.stoppedAt) return '已终止'
+  if (t.stage === '待评估' && t.awaitingInfo) return '待补充'
   const action = latest(t, reviewActions)?.action
   return t.stage === '待评估'
-    ? '待决定'
+    ? '待评估'
     : action === '退回补证'
       ? '待补证'
       : action === '批准进入研发'
         ? '已批准'
         : action === '转业务处置'
           ? '转业务处置'
-          : '待决定'
+          : t.stage
 }
 export function rework(t: Ticket) {
   return (
@@ -69,8 +58,5 @@ export function rework(t: Ticket) {
   )
 }
 export function returnedDelivery(t: Ticket) {
-  return (
-    !['已结案', '渠道回访', '结果回传'].includes(t.stage) &&
-    !!latest(t, ['仍有问题', '原范围退回研发'])
-  )
+  return !!t.release && ['研发修改', '测试复验', '待发布'].includes(t.stage)
 }

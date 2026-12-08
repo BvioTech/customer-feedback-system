@@ -33,7 +33,7 @@ import SideMenu from "@/layout/components/SideMenu.vue";
 import { usePageStore } from "@/stores/page";
 import { useLayoutStore } from "@/stores/layout";
 import { useRouter, useRoute } from "vue-router";
-import { computed, watch, onBeforeUnmount, type ComputedRef } from "vue";
+import { computed, watch, watchEffect, onBeforeUnmount, type ComputedRef } from "vue";
 import { ArrowRight } from "@element-plus/icons-vue";
 import type { MenuItem } from "@/menu";
 
@@ -55,6 +55,17 @@ onBeforeUnmount(() => { window.clearInterval(timer); window.removeEventListener(
 const layoutStore = useLayoutStore();
 
 const pageStore = usePageStore();
+const ticketTitles = computed(() => new Map(feedback.tickets.map(ticket => [ticket.id, ticket.title])))
+watchEffect(() => {
+  if (!feedback.ready || !pageStore.openedLoaded) return
+  const pages = pageStore.opened
+  const updated = pages.map(page => {
+    if (page.name !== 'FeedbackTicket') return page
+    const title = ticketTitles.value.get(page.params?.id)
+    return title && title !== page.title ? { ...page, title } : page
+  })
+  if (updated.some((page, index) => page !== pages[index])) pageStore.openedValueUpdate(updated)
+})
 
 const keepAlive = computed(() => pageStore.keepAlive);
 

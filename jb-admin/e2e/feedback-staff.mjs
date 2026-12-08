@@ -51,6 +51,7 @@ export async function testStaffWorkflow({ browser, ui, api, accounts, title = '�
     const detail = await fetch(api + '/feedback/tickets/' + id, {headers:{Authorization:'Bearer ' + sessions.get(name).token}})
     ticket = (await detail.json()).data.ticket
     assert.equal(ticket.title, title)
+    assert.equal(ticket.logs.at(-1).actor.split(' · ')[0], name)
     expected.push([name, label])
     assert.deepEqual(
       ticket.logs.map((e) => [e.recordedBy, e.action]),
@@ -61,13 +62,7 @@ export async function testStaffWorkflow({ browser, ui, api, accounts, title = '�
     await openAs(name, ticketUrl)
     await openTicketAction(page, label)
     const form = page.getByRole('dialog')
-    assert.deepEqual(
-      await form
-        .getByLabel('操作人员')
-        .locator('option')
-        .evaluateAll((o) => o.map((v) => v.value)),
-      [name]
-    )
+    assert.equal(await form.getByLabel('操作人员').count(), 0)
     await form.locator('textarea').fill(note)
     if (fill) await fill(form)
     const reply = commandResponse()
@@ -151,17 +146,12 @@ export async function testStaffWorkflow({ browser, ui, api, accounts, title = '�
     await act('罗敏', '退回研发', '研发修改', '跨日订单仍漏行')
     await act('吴桐', '提交复验', '测试复验', '修正跨日边界')
     await act('罗敏', '复验通过', '待发布', '跨日订单通过验收')
-    await act('孙昕', '登记发布', '结果回传', '部署已完成', async (f) => {
+    await act('孙昕', '登记发布', '待确认发布结果', '部署已完成', async (f) => {
       await f.getByLabel('发布版本').fill('e2e-1.0')
       await f.getByLabel('生效范围').fill('联调环境')
     })
-    await act('何佳', '回传下一节点', '结果回传', '验收标准达成')
-    await act('李辰', '回传下一节点', '结果回传', '复现样本通过')
-    await act('周扬', '回传下一节点', '渠道回访', '业务账单复核通过')
-    assert.equal(ticket.owner, '林悦')
-    await act('林悦', '确认解决', '已结案', '原渠道确认金额和明细一致', (f) =>
-      f.getByLabel('解决类别').selectOption('版本修复')
-    )
+    assert.equal(ticket.owner, '孙昕')
+    await act('孙昕', '确认并关闭', '已结案', '发布版本复测通过')
     await openAs('陈禾', ticketUrl)
     await page.getByText('关闭依据 · 版本修复').waitFor()
     assert.equal(await page.locator('.current-handler strong').innerText(), '已结案，无待办')
@@ -179,7 +169,7 @@ export async function testStaffWorkflow({ browser, ui, api, accounts, title = '�
         sessions.size +
         ' independent employee logins, ' +
         expected.length +
-        ' audited steps, named handoff, QA retry, return and closure'
+        ' audited steps, named handoff, QA retry, release confirmation and closure'
     )
   } finally {
     await page?.context().close()

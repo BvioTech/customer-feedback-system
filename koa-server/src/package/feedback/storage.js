@@ -67,12 +67,21 @@ function ticketChange(old, ticket, user) {
 function restored(old, change, revision) {
   const fields = change.fields || { ...old, ...change.patch };
   for (const key of change.unset || []) delete fields[key];
-  return {
+  const ticket = {
     ...fields,
     revision,
     logs: [...(old?.logs || []), ...change.entries],
     materials: [...(old?.materials || []), ...change.materials],
   };
+  // Old releases may already be partway through acceptance. Preserve the assigned
+  // person, deadline and original events, including any later non-R&D disposition.
+  if (ticket.stage === '结果回传' || ticket.stage === '渠道回访') {
+    const disposition = ticket.logs.findLast(e =>
+      ['登记发布', '交付已验证修复', '转业务处置', '登记处理办法'].includes(e.action));
+    if (disposition ? ['登记发布', '交付已验证修复'].includes(disposition.action) : ticket.release)
+      ticket.stage = '待确认发布结果';
+  }
+  return ticket;
 }
 const settingsClock = Symbol('settingsClock');
 function replay(state, commit) {
@@ -83,6 +92,9 @@ function replay(state, commit) {
     return t;
   });
   const next = { ...state, ...commit.settings, revision: commit._id };
+  if (commit.settings.workflow && next.workflow.hours.待确认发布结果 === undefined) {
+    next.workflow = { ...next.workflow, hours: { ...next.workflow.hours, 待确认发布结果: next.workflow.hours.结果回传 } };
+  }
   const versions = { ...state[settingsClock] };
   for (const k of Object.keys(commit.settings)) versions[k] = commit._id;
   if (commit.groupUpsert) versions.groups = commit._id;
@@ -201,6 +213,7 @@ async function read() {
   return cache;
 }
 const settingsFor = {
+  feishuSource: ['feishuSources'],
   channel: ['channels'],
   catalog: ['catalog'],
   importSettings: ['channels', 'catalog'],
@@ -339,8 +352,10 @@ async function workspace(state, since) {
   const start = Number(since);
   const all = !Number.isSafeInteger(start) || start < 0 || start > state.revision;
   const settings = { revision: state.revision };
-  for (const key of ['workflow', 'groups', 'channels', 'catalog', 'productDirectory']) {
-    if (all || (state[settingsClock]?.[key] || 0) > start) settings[key] = state[key];
+  for (const key of ['workflow', 'groups', 'channels', 'catalog', 'productDirectory', 'feishuSources']) {
+    if (all || (state[settingsClock]?.[key] || 0) > start) {
+      settings[key] = key === 'feishuSources' ? require('./feishu-client').sourceCatalog(state[key]) : state[key];
+    }
   }
   // Use this exact journal revision even if a concurrent request projects newer rows.
   const items = state.tickets
@@ -361,6 +376,7 @@ async function list(query) {
     待分流: ['一线初筛', '业务分流', '专项核实'],
     待接单: ['待接单'],
     待评估: ['待评估'],
+    待确认发布结果: ['待确认发布结果'],
     待回访: ['渠道回访'],
     已关闭: ['已结案'],
   };

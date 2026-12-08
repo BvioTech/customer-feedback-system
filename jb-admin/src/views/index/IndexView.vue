@@ -176,7 +176,7 @@ const entries = computed(() => [
     path: 'reviews',
     icon: Stamp,
     count: session.tickets.filter((t) => !t.awaitingInfo && t.stage === '待评估').length,
-    unit: '条待决定'
+    unit: '条待评估'
   },
   {
     name: feedbackPage('tasks').title,
@@ -190,8 +190,8 @@ const entries = computed(() => [
     name: feedbackPage('deliveries').title,
     path: 'deliveries',
     icon: Finished,
-    count: session.tickets.filter((t) => ['结果回传', '渠道回访'].includes(t.stage)).length,
-    unit: '条待验收或回访'
+    count: session.tickets.filter((t) => t.stage === '待确认发布结果').length,
+    unit: '条待确认发布结果'
   }
 ])
 const urgent = computed(() =>
@@ -212,7 +212,7 @@ const calendar = computed(() => [
   { key: 'today', highlight: { fillMode: 'outline' }, dates: new Date(now.value) }
 ])
 function go(path: string) {
-  if (path === 'reviews') session.reviewFilter = '待决定'
+  if (path === 'reviews') session.reviewFilter = '待评估'
   router.push('/feedback/' + path)
 }
 function ticketLocation(id: string, tab?: 'history') {

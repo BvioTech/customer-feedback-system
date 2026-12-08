@@ -14,9 +14,11 @@ export interface IntakeChannel {
   members: string[]
   enabled: boolean
 }
+export type FeishuSource = {name:string; url:string; type:'docx'|'base'; enabled:boolean}
 type Tag = { key: string; name: string; enabled: boolean }
 type Group = { id: string; title: string; ids: string[] }
 type Workspace = {
+  feishuSources?: FeishuSource[]
   partial?: boolean
   workflow?: WorkflowPolicy
   productDirectory: ProductDirectory
@@ -30,6 +32,7 @@ type Viewer = { username: string; staffName: string; admin: boolean }
 export const useFeedbackSession = defineStore('feedback', () => {
   const workflow = ref(defaultWorkflow())
   const productDirectory = ref(defaultDirectory())
+  const feishuSources = ref<FeishuSource[]>([])
   const activeStaff = ref<string[]>([])
   const tickets = ref<Ticket[]>([]),
     groups = ref<Group[]>([]),
@@ -45,7 +48,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
     sort = ref('按处理时限')
   const timeScope = ref('全部时限'),
     workPerson = ref(''),
-    reviewFilter = ref('待决定'),
+    reviewFilter = ref('待评估'),
     reviewId = ref('')
   const urgencyFilter = ref<Urgency | ''>(''),
     tagFilter = ref(''),
@@ -93,6 +96,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
     error.value = ''
     viewer.value = undefined
     activeStaff.value = []
+    feishuSources.value = []
     workflow.value = defaultWorkflow()
     productDirectory.value = defaultDirectory()
     tickets.value = []
@@ -111,7 +115,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
     endFilter.value = ''
     urgencyFilter.value = ''
     reviewId.value = ''
-    reviewFilter.value = '待决定'
+    reviewFilter.value = '待评估'
   }
   function apply(state: Workspace) {
     if (state.revision <= revision) return
@@ -120,6 +124,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
       for (const t of state.tickets) if (!merged.has(t.id) || (merged.get(t.id)?.revision || 0) < (t.revision || 0)) merged.set(t.id,t)
       tickets.value = [...merged.values()].sort((a,b) => Number(b.id.slice(3)) - Number(a.id.slice(3)))
     } else tickets.value = state.tickets
+    if (state.feishuSources) feishuSources.value = state.feishuSources
     if (state.groups) groups.value = state.groups
     if (state.channels) channels.value = state.channels
     if (state.catalog) catalog.value = state.catalog
@@ -135,7 +140,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
     )
       .then((reply) => {
         if (epoch !== generation) return
-        if (!viewer.value) workPerson.value = reply.viewer.admin ? '林悦' : reply.viewer.staffName
+        if (!viewer.value) workPerson.value = reply.viewer.staffName
         viewer.value = reply.viewer
         activeStaff.value = reply.activeStaff
         if (reply.state) apply(reply.state)
@@ -150,7 +155,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
       })
     return opening
   }
-  async function perform(kind: string, data: Record<string, unknown>, files: File[] = []) {
+  async function perform(kind: string, data: Record<string, unknown>, files: File[] = [], onError?: (message: string) => void) {
     if (!ready.value || busy.value) return
     const generation = epoch,
       key = JSON.stringify([kind, data])
@@ -183,7 +188,9 @@ export const useFeedbackSession = defineStore('feedback', () => {
         retry = undefined
         if (e.status === 409) await load()
       }
-      ElMessage.error(e instanceof Error ? e.message : '保存失败，请重试')
+      const message = e instanceof Error ? e.message : '保存失败，请重试'
+      if (onError) onError(message)
+      else ElMessage.error(message)
     } finally {
       if (epoch === generation) busy.value = false
     }
@@ -199,8 +206,9 @@ export const useFeedbackSession = defineStore('feedback', () => {
   async function saveCatalogTag(name: string, enabled = true, existingKey?: string) {
     return (await perform('catalog', { name, enabled, existingKey })) ? '' : '词表尚未保存'
   }
-  function actionsFor(t: Ticket, person?: string) {
-    const who = viewer.value?.admin ? person : viewer.value?.staffName
+  function actionsFor(t: Ticket) {
+    if (!viewer.value) return []
+    const who = viewer.value.admin ? undefined : viewer.value.staffName
     return availableActions(t, who, workflow.value).filter(
       (a) => !who || operators(t, a.label).some((s) => s.name === who)
     )
@@ -226,6 +234,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
     workflow,
     productDirectory,
     activeStaff,
+    feishuSources,
     tickets,
     groups,
     channels,

@@ -20,20 +20,6 @@
       destroy-on-close
     >
       <div class="editor">
-        <label
-          >经手人员<select
-            class="feedback-select"
-            v-model="actor"
-            :disabled="!session.viewer?.admin"
-          >
-            <option v-if="actor && !staff.some((s) => s.name === actor)" :value="actor">
-              {{ actor }}
-            </option>
-            <option v-for="member in staff" :key="member.name" :value="member.name">
-              {{ member.name }} · {{ member.team }}
-            </option>
-          </select></label
-        >
         <h3>分类标签</h3>
         <ul v-if="ticket.tags.length">
           <li v-for="tag in ticket.tags" :key="tag.key">
@@ -42,9 +28,9 @@
               ><small>{{ tag.authors.join('、') }}</small>
             </div>
             <el-button
-              v-if="tag.authors.includes(actor)"
+              v-if="tag.authors.includes(session.viewer?.staffName || '')"
               text
-              @click="session.perform('removeTag', { id: ticket.id, key: tag.key, actor })"
+              @click="session.perform('removeTag', { id: ticket.id, key: tag.key })"
               >撤回我的标记</el-button
             >
             <el-button
@@ -96,13 +82,11 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { staff } from './desk'
 import { useFeedbackSession } from './session'
 import { urgencyNames, type Ticket, type Urgency } from './prototype'
 const props = defineProps<{ ticket: Ticket }>()
 const session = useFeedbackSession()
 const editing = ref(false),
-  actor = ref(''),
   input = ref(''),
   reason = ref('')
 const next = ref<Urgency>('unassessed')
@@ -113,13 +97,12 @@ const urgencyColor = {
   critical: 'danger'
 } as const
 function open() {
-  actor.value = session.viewer?.admin ? session.workPerson : session.viewer?.staffName || ''
   input.value = reason.value = ''
   next.value = props.ticket.urgency
   editing.value = true
 }
 async function add(name: string) {
-  if (!(await session.perform('addTag', { id: props.ticket.id, name, actor: actor.value }))) return
+  if (!(await session.perform('addTag', { id: props.ticket.id, name }))) return
   input.value = ''
 }
 async function saveUrgency() {
@@ -127,7 +110,6 @@ async function saveUrgency() {
     !(await session.perform('urgency', {
       id: props.ticket.id,
       value: next.value,
-      actor: actor.value,
       note: reason.value
     }))
   )
