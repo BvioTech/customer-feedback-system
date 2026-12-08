@@ -70,35 +70,16 @@ export async function testReviewFixes({ json, admin, worker, accounts, db, mongo
     return (await json('/login', null, { username, password })).data.token
   }
   const act = (label, extra = {}) => ({ id: a, label, note: '现场核实', ...extra })
-  await active('陈禾', false)
-  assert.equal((await command('assign', { id: a, member: '陈禾' })).code, 422)
-  assert.equal((await command('action', act('请求补充', { collector: '陈禾' }))).code, 422)
-  await active('陈禾', true)
-  await run('action', act('请求补充', { collector: '陈禾' }))
-  await active('陈禾', false)
-  await run('assign', { id: a, member: '林悦' })
-  assert.equal((await detail(a)).awaitingInfo.collectorStaffId, 'staff-001')
-  await run('action', act('登记补充结果'))
-  await active('陈禾', true)
-  await active('周扬', false)
-  assert.equal((await command('action', act('升级到业务组', { member: '周扬' }))).code, 422)
-  await active('周扬', true)
-  await run('action', act('升级到业务组', { member: '周扬' }))
-  const handler = await staffToken('周扬')
-  await run('action', act('接单'), handler)
-  await run('action', act('提交评估'), handler)
-  await run('action', act('转业务处置'), await staffToken('何佳'))
-  const returned = await detail(a)
-  assert.deepEqual(
-    [returned.stage, returned.team, returned.owner, returned.ownerStaffId],
-    ['结果回传', '业务运营组', '周扬', 'staff-005']
-  )
-  const event = returned.logs.at(-1)
-  assert.equal(event.flow.to.ownerStaffId, 'staff-005')
-  assert.equal(event.actorStaffId, 'staff-009')
+  await active('何佳', false)
+  assert.equal((await command('assign',{id:a,member:'何佳'})).code,422)
+  await active('何佳', true)
+  await run('assign',{id:a,member:'何佳'})
+  await run('action',act('批准进入研发'),await staffToken('何佳'))
+  const event = (await detail(a)).logs.at(-1)
+  assert.equal(event.actorStaffId,'staff-009')
   assert.ok(event.recordedById)
-  await run('action', act('回传下一节点'), handler)
-  assert.equal((await detail(a)).stage, '渠道回访')
+  await run('action',act('完成并关闭'),await staffToken('吴桐'))
+  assert.equal((await detail(a)).stage,'已结案')
 
   const loggedIn = await employees.findOne({ username: 'worker' })
   const bind = (feedbackStaffId) =>
@@ -160,6 +141,6 @@ export async function testReviewFixes({ json, admin, worker, accounts, db, mongo
     await mongoose.disconnect()
   }
   console.log(
-    'PASS: per-ticket concurrency, compact journal and list, account binding, reassignment, business handback, replay and GridFS recovery'
+    'PASS: per-ticket concurrency, compact journal and list, account binding, reassignment, product decisions, replay and GridFS recovery'
   )
 }

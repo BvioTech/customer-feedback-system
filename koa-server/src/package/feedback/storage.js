@@ -64,7 +64,11 @@ function ticketChange(old, ticket, user) {
     return null;
   return { ...change, patch, unset };
 }
+// Journal patches are relative to their historical fields. Keep that baseline when
+// projecting an old open ticket or writing its first change under the new workflow.
+const legacyBaseline = new WeakMap();
 function restored(old, change, revision) {
+  old = legacyBaseline.get(old) || old;
   const fields = change.fields || { ...old, ...change.patch };
   for (const key of change.unset || []) delete fields[key];
   const ticket = {
@@ -73,13 +77,25 @@ function restored(old, change, revision) {
     logs: [...(old?.logs || []), ...change.entries],
     materials: [...(old?.materials || []), ...change.materials],
   };
-  // Old releases may already be partway through acceptance. Preserve the assigned
-  // person, deadline and original events, including any later non-R&D disposition.
+  if (ticket.stage === '已结案') return ticket;
+  let engineering = ['研发修改', '测试复验', '待发布', '待确认发布结果'].includes(ticket.stage);
   if (ticket.stage === '结果回传' || ticket.stage === '渠道回访') {
     const disposition = ticket.logs.findLast(e =>
       ['登记发布', '交付已验证修复', '转业务处置', '登记处理办法'].includes(e.action));
-    if (disposition ? ['登记发布', '交付已验证修复'].includes(disposition.action) : ticket.release)
-      ticket.stage = '待确认发布结果';
+    engineering = disposition ? ['登记发布', '交付已验证修复'].includes(disposition.action) : !!ticket.release;
+  }
+  const stage = engineering ? '研发修改' : '待评估';
+  const team = engineering ? '研发组' : '产品评估组';
+  if (ticket.stage !== stage || ticket.team !== team || ticket.target || ticket.awaitingInfo) {
+    const normalized = { ...ticket, stage, team };
+    if (ticket.team !== team) {
+      normalized.owner = team + '值班';
+      normalized.ownerStaffId = null;
+    }
+    delete normalized.target;
+    delete normalized.awaitingInfo;
+    legacyBaseline.set(normalized, ticket);
+    return normalized;
   }
   return ticket;
 }
@@ -138,6 +154,7 @@ function projectRow(t) {
     t.id,
     t.title,
     t.source,
+    t.task?.id,
     t.owner,
     t.team,
     t.awaitingInfo?.collector,
@@ -231,7 +248,7 @@ function prepare(state, kind, p, files, user, revision) {
     tickets: state.tickets.map((t) => {
       if (!touched.has(t.id)) return t;
       check(t.revision <= revision, '工单已更新，请核对最新记录', 409);
-      originals.set(t.id, t);
+      originals.set(t.id, legacyBaseline.get(t) || t);
       return structuredClone(t);
     }),
   };
@@ -369,30 +386,44 @@ async function workspace(state, since) {
 }
 async function list(query) {
   const state = await read();
-  const { views } = require('../../../../shared/feedback/queue.ts');
+  const { views, workflowBuckets } = require('../../../../shared/feedback/queue.ts');
+  const queue = query.queue;
+  check(!queue || Object.hasOwn(workflowBuckets, queue), '工单队列无效');
+  const buckets = queue ? workflowBuckets[queue] : query.tabCounts === '1' ? views : [];
+  const bucket = queue ? query.bucket || buckets[0] : buckets.length ? query.view || views[0] : undefined;
+  check(!bucket || buckets.includes(bucket), '队列状态无效');
   check(!query.view || views.includes(query.view), '工单视图无效');
   const filter = {};
   const stages = {
     待分流: ['一线初筛', '业务分流', '专项核实'],
     待接单: ['待接单'],
+    待产品评审: ['待评估'],
+    研发处理中: ['研发修改'],
     待评估: ['待评估'],
     待确认发布结果: ['待确认发布结果'],
     待回访: ['渠道回访'],
     已关闭: ['已结案'],
   };
-  if (stages[query.view]) {
+  if (!buckets.length && stages[query.view]) {
     filter.stage = { $in: stages[query.view] };
     filter.awaitingInfo = null;
   }
   if (query.view === '待补充') filter.awaitingInfo = { $ne: null };
   const conditions = [filter];
+  if (queue === 'work') {
+    const person = String(query.person || '');
+    const member = staff.find(s => s.name === person);
+    const owners = [{ owner: person }];
+    if (member) owners.push({ team: member.team, owner: member.team + '值班' });
+    conditions.push({ stage: { $ne: '已结案' }, $or: owners });
+  }
   if (query.stage) conditions.push({ stage: String(query.stage) });
   if (query.end) filter['product.targets.id'] = String(query.end);
   if (query.kind)
     filter['product.kind'] =
       query.kind === '待判断' ? { $in: ['待判断', null] } : String(query.kind);
   if (query.tag) filter['tags.key'] = String(query.tag);
-  for (const k of ['priority', 'urgency']) if (query[k]) filter[k] = String(query[k]);
+  for (const k of ['priority', 'urgency', 'source', 'owner']) if (query[k]) filter[k] = String(query[k]);
   if (query.q)
     filter.$expr = {
       $gte: [
@@ -417,12 +448,26 @@ async function list(query) {
           };
   }
   const where = conditions.length === 1 ? filter : { $and: conditions };
-  const sort =
-    query.sort === '按编号'
-      ? { number: 1 }
-      : query.sort === '按优先级'
-        ? { priorityRank: 1, effectiveDue: 1, number: 1 }
-        : { effectiveDue: 1, number: 1 };
+  const sortOptions = {
+    按编号: { number: 1 },
+    最新登记: { number: -1 },
+    按优先级: { priorityRank: 1, effectiveDue: 1, number: 1 },
+  };
+  const sort = Object.hasOwn(sortOptions, query.sort) ? sortOptions[query.sort] : { effectiveDue: 1, number: 1 };
+  const bucketMatch = {
+    全部工单: {}, 已登记: {}, 待办理: {},
+    待产品评审: { stage: '待评估' },
+    处理中: { stage: '研发修改' },
+    研发处理中: { stage: '研发修改' },
+    已关闭: { stage: '已结案' },
+    已交研发: { task: { $ne: null } },
+    不进入研发: { 'resolution.category': '评审不通过' },
+    已完成: { stage: '已结案', task: { $ne: null }, 'resolution.stoppedAt': null },
+  };
+  const countFacets = Object.fromEntries(buckets.map(name => [name, [
+    { $match: bucketMatch[name] }, { $count: 'total' },
+  ]]));
+  if (!buckets.length) countFacets.count = [{ $count: 'total' }];
   const positive = (v, d) => (Number.isSafeInteger(Number(v)) && Number(v) > 0 ? Number(v) : d);
   const size = Math.min(100, positive(query.size, 50));
   let page = Math.min(1000000, positive(query.page, 1));
@@ -435,8 +480,9 @@ async function list(query) {
         { $sort: sort },
         {
           $facet: {
-            count: [{ $count: 'total' }],
+            ...countFacets,
             items: [
+              ...(bucket ? [{ $match: bucketMatch[bucket] }] : []),
               { $skip: (page - 1) * size },
               { $limit: size },
               { $project: projection },
@@ -446,9 +492,10 @@ async function list(query) {
         },
       ])
       .next();
-    const total = result.count[0]?.total || 0;
+    const total = result[bucket || 'count'][0]?.total || 0;
+    const counts = Object.fromEntries(buckets.map(name => [name, result[name][0]?.total || 0]));
     const last = Math.max(1, Math.ceil(total / size));
-    if (page <= last) return { items: result.items, total, page, revision: state.revision };
+    if (page <= last) return { items: result.items, total, page, revision: state.revision, ...(buckets.length > 0 && { counts }) };
     page = last;
   }
 }

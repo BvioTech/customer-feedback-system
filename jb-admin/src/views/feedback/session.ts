@@ -4,7 +4,8 @@ import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { FeedbackError, feedbackJson } from './api'
 import { defaultDirectory, type ProductDirectory, availableActions, type Ticket, type Urgency } from './prototype'
-import { operators, canGroupFeedback } from './desk'
+import { initialQueue, type QueueName } from './ticketList'
+import { operators } from './desk'
 import type { DeskView } from './desk'
 
 export interface IntakeChannel {
@@ -47,14 +48,25 @@ export const useFeedbackSession = defineStore('feedback', () => {
     priority = ref('全部优先级'),
     sort = ref('按处理时限')
   const timeScope = ref('全部时限'),
-    workPerson = ref(''),
-    reviewFilter = ref('待评估'),
-    reviewId = ref('')
+    workPerson = ref('')
   const urgencyFilter = ref<Urgency | ''>(''),
     tagFilter = ref(''),
     kindFilter = ref(''), endFilter = ref('')
+  const sourceFilter = ref(''), ownerFilter = ref('')
+  const queues = ref({
+    inbox: initialQueue('inbox'), reviews: initialQueue('reviews'),
+    tasks: initialQueue('tasks'), work: initialQueue('work')
+  })
+  for (const key of Object.keys(queues.value) as QueueName[]) {
+    watch(() => {
+      const f = queues.value[key]
+      return [f.bucket, f.search, f.priority, f.sort, f.timeScope, f.tagFilter, f.endFilter,
+        f.kindFilter, f.urgencyFilter, f.sourceFilter, f.ownerFilter, f.listSize]
+    }, () => { queues.value[key].listPage = 1 }, { flush: 'sync' })
+  }
+  watch(workPerson, () => { queues.value.work.listPage = 1 }, { flush: 'sync' })
   const listPage = ref(1), listSize = ref(20)
-  watch([view, search, priority, sort, timeScope, tagFilter, endFilter, kindFilter, urgencyFilter, listSize],
+  watch([view, search, priority, sort, timeScope, tagFilter, endFilter, kindFilter, urgencyFilter, sourceFilter, ownerFilter, listSize],
     () => { listPage.value = 1 }, { flush: 'sync' })
   const enabledChannels = computed(() => channels.value.filter((c) => c.enabled).map(c => {
     const members = c.members.filter(name => activeStaff.value.includes(name))
@@ -107,6 +119,9 @@ export const useFeedbackSession = defineStore('feedback', () => {
     listPage.value = 1
     listSize.value = 20
     search.value = ''
+    sourceFilter.value = ''
+    ownerFilter.value = ''
+    for (const key of Object.keys(queues.value) as QueueName[]) queues.value[key] = initialQueue(key)
     priority.value = '全部优先级'
     sort.value = '按处理时限'
     timeScope.value = '全部时限'
@@ -114,8 +129,6 @@ export const useFeedbackSession = defineStore('feedback', () => {
     kindFilter.value = ''
     endFilter.value = ''
     urgencyFilter.value = ''
-    reviewId.value = ''
-    reviewFilter.value = '待评估'
   }
   function apply(state: Workspace) {
     if (state.revision <= revision) return
@@ -207,26 +220,20 @@ export const useFeedbackSession = defineStore('feedback', () => {
     return (await perform('catalog', { name, enabled, existingKey })) ? '' : '词表尚未保存'
   }
   function actionsFor(t: Ticket) {
-    if (!viewer.value) return []
-    const who = viewer.value.admin ? undefined : viewer.value.staffName
-    return availableActions(t, who, workflow.value).filter(
-      (a) => !who || operators(t, a.label).some((s) => s.name === who)
-    )
+    const account = viewer.value
+    if (!account) return []
+    const actions = availableActions(t)
+    if (account.admin) return actions
+    return actions.filter(a => operators(t, a.label).some(s => s.name === account.staffName))
   }
   function canAssign(t: Ticket) {
     const who = viewer.value?.staffName
     return (
       !!viewer.value?.admin ||
       t.owner === who ||
-      t.contactOwner === who ||
       operators(t).some((s) => s.name === who)
     )
   }
-  const canGroup = computed(
-    () =>
-      viewer.value?.admin ||
-      canGroupFeedback(viewer.value?.staffName, workflow.value.handoffs['一线初筛'].team)
-  )
   function channelFor(t: Ticket) {
     return channels.value.find((c) => (t.channelId ? c.id === t.channelId : c.name === t.source))
   }
@@ -255,7 +262,6 @@ export const useFeedbackSession = defineStore('feedback', () => {
     channelFor,
     actionsFor,
     canAssign,
-    canGroup,
     view,
     listPage,
     listSize,
@@ -264,9 +270,10 @@ export const useFeedbackSession = defineStore('feedback', () => {
     sort,
     timeScope,
     workPerson,
-    reviewFilter,
-    reviewId,
     urgencyFilter,
+    queues,
+    sourceFilter,
+    ownerFilter,
     kindFilter,
     endFilter,
     tagFilter

@@ -2,7 +2,7 @@
   <form class="policy" aria-label="流程与时效" @submit.prevent="publish">
     <header class="policy-head">
       <div>
-        <div class="title-line"><h2>三级办理流程</h2><el-tag size="small" :type="draft ? 'warning' : 'info'">{{ draft ? '编辑中' : snapshot ? '历史版本' : '生效中' }} · V{{ shown.version }}</el-tag></div>
+        <div class="title-line"><h2>办理时效</h2><el-tag size="small" :type="draft ? 'warning' : 'info'">{{ draft ? '编辑中' : snapshot ? '历史版本' : '生效中' }} · V{{ shown.version }}</el-tag></div>
         <p>{{ shown.updatedAt ? shown.updatedBy + ' 发布于 ' + stamp(shown.updatedAt) : '系统初始规则' }}</p>
       </div>
       <div class="buttons">
@@ -44,38 +44,12 @@
       </div>
     </section>
 
-    <div class="rule-grid">
-      <section class="panel">
-        <div class="section-head"><div><h3>可选流转分支</h3><p>关闭后，该入口从下一次办理起停用。已发出的交接仍可接单。</p></div></div>
-        <div v-for="branch in branches" :key="branch" class="branch">
-          <div><strong>{{ branch }}</strong><small>{{ branchNotes[branch] }}</small></div>
-          <button v-if="draft" type="button" class="branch-switch" role="switch" :aria-label="branch" :aria-checked="!draft.disabledBranches.includes(branch)" @click="setBranch(branch, draft.disabledBranches.includes(branch))"><span /></button>
-          <el-tag v-else size="small" :type="shown.disabledBranches.includes(branch) ? 'info' : 'success'">{{ shown.disabledBranches.includes(branch) ? '停用' : '启用' }}</el-tag>
-        </div>
-      </section>
-      <section class="panel">
-        <div class="section-head"><div><h3>交接与接单条件</h3><p>发起交接时可指定符合条件的成员。接单前由原经办人跟进。</p></div></div>
-        <div v-for="stage in handoffStages" :key="stage" class="handoff">
-          <strong>{{ stage }} → {{ handoffRoute(stage)!.stage }}</strong>
-          <template v-if="draft">
-            <div class="fields">
-              <label>接收部门<select v-model="draft.handoffs[stage].team" :aria-label="stage + '接收部门'"><option v-for="team in teamsFor(stage)" :key="team">{{ team }}</option></select></label>
-              <label>岗位职级<select v-model="draft.handoffs[stage].grade" :aria-label="stage + '接单职级'"><option v-for="grade in ['不限', '中级', '高级']" :key="grade">{{ grade }}</option></select></label>
-            </div>
-            <label class="outcome">期望产出<input v-model.trim="draft.handoffs[stage].expectedOutcome" required maxlength="200" :aria-label="stage + '期望产出'"></label>
-          </template>
-          <p v-else>{{ shown.handoffs[stage].team }} · {{ handoffRoute(stage)!.job }} · {{ shown.handoffs[stage].grade === '不限' ? '职级不限' : shown.handoffs[stage].grade }}<small>{{ shown.handoffs[stage].expectedOutcome }}</small></p>
-        </div>
-      </section>
-    </div>
   </form>
 </template>
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { branches, defaultWorkflow, handoffStages, type HandoffStage, type TimedStage, type WorkflowPolicy } from '../../../../shared/feedback/workflow.ts'
-import { handoffRoute } from './prototype'
-import { staff } from './desk'
+import { defaultWorkflow, type TimedStage, type WorkflowPolicy } from '../../../../shared/feedback/workflow.ts'
 import { feedbackJson } from './api'
 import { useFeedbackSession } from './session'
 const session = useFeedbackSession()
@@ -85,31 +59,14 @@ const stale = computed(() => !!draft.value && draft.value.version !== session.wo
 const changed = computed(() => !!draft.value && JSON.stringify(draft.value) !== JSON.stringify(session.workflow))
 const historyOpen = ref(false), history = ref<WorkflowPolicy[]>([]), more = ref(false), loading = ref(false), historyError = ref('')
 const groups: { name: string; nodes: {stage: TimedStage; detail: string}[] }[] = [
-  { name: '一级 · 渠道初筛', nodes: [{stage:'一线初筛',detail:'原渠道跟进人核对反馈、记录初筛结论'}] },
-  { name: '二级 · 分析评估', nodes: [{stage:'业务分流',detail:'业务经办人核实影响与处理路径'}, {stage:'专项核实',detail:'支持工程师核对证据与复现条件'}, {stage:'待评估',detail:'产品负责人决定是否进入研发'}] },
-  { name: '三级 · 研发交付', nodes: [{stage:'研发修改',detail:'研发按验收标准修复或改进'}, {stage:'测试复验',detail:'测试验证，未通过可退回研发'}, {stage:'待发布',detail:'发布负责人登记版本和适用范围'}] },
-  { name: '发布结果确认', nodes: [{stage:'待确认发布结果',detail:'交付人核对发布效果，确认并关闭或退回研发'}] },
-  { name: '业务处置与回访', nodes: [{stage:'结果回传',detail:'业务组办理评估意见，完成后交渠道跟进'}, {stage:'渠道回访',detail:'原渠道确认解决或退回重办'}] },
-  { name: '跨环节跟进', nodes: [{stage:'待接单',detail:'接收方确认交接，可单独约定期限'}, {stage:'待补充',detail:'材料跟进人补证，交回后沿用原环节期限'}] }
+  {name:'产品评审', nodes:[{stage:'待评估', detail:'客服建单后开始计时，产品决定是否交研发'}]},
+  {name:'研发处理', nodes:[{stage:'研发修改', detail:'产品批准后开始计时，研发填写结果并关闭'}]}
 ]
-const branchNotes = {
-  提交产品评估: '初筛证据充分时，直接交产品评估',
-  登记处理办法: '一线已有解决办法，直接进入渠道回访',
-  请二级专项协查: '业务核实期间，交支持工程师补充证据',
-  转业务处置: '评估后沿来路回传业务处理意见',
-  交付已验证修复: '研发登记已验证的版本，直接进入发布结果确认'
-}
-function teamsFor(stage: HandoffStage) {
-  return [...new Set(staff.filter(s => s.job === handoffRoute(stage)!.job).map(s => s.team))]
-}
 function stamp(date: string) { return date ? new Date(date).toLocaleString('zh-CN', {hour12:false}) : '' }
 function editCurrent() {
   historyOpen.value = false
   snapshot.value = undefined
   draft.value = JSON.parse(JSON.stringify(session.workflow))
-}
-function setBranch(label: string, enabled: boolean) {
-  if (draft.value) draft.value.disabledBranches = branches.filter(b => b === label ? !enabled : draft.value!.disabledBranches.includes(b))
 }
 async function publish() {
   if (!draft.value || stale.value || !changed.value) return

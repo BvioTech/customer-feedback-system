@@ -1,5 +1,5 @@
 <template>
-  <main class="bench" :class="{ 'ticket-view': selected }">
+  <main class="bench" :class="{ 'ticket-view': selected, 'list-view': !isTicket && (section === 'workbench' || workflowSection) }">
     <DeskQueue
       v-if="!isTicket && section === 'workbench'"
       :tickets="tickets"
@@ -77,8 +77,7 @@
                 <small>收到材料后，由 {{ selected.owner }} 继续{{ selected.stage }}。</small>
               </section>
               <p v-if="session.viewer && selected.stage !== '已结案' && !session.actionsFor(selected).length" class="routing-hint">{{ handlingHint }}</p>
-              <p v-else-if="selected.stage === '一线初筛' && !selected.awaitingInfo" class="routing-hint">{{ session.workflow.disabledBranches.includes('提交产品评估') ? '请记录初筛依据，交业务组核实。' : '影响明确时可交产品评估，需要复现时交业务组核实。' }}</p>
-              <p v-else-if="selected.stage === '待评估' && !selected.awaitingInfo" class="routing-hint">交研发前，请写明可验证的验收标准。</p>
+              <p v-else-if="selected.stage === '待评估' && !selected.awaitingInfo" class="routing-hint">产品评审后可交给研发，也可说明原因并关闭。</p>
               <div v-if="selected.target" class="pending">
                 <strong>接单要求</strong>
                 <p>{{ selected.target.job }} · {{ selected.target.grade }}</p>
@@ -130,7 +129,7 @@
                     </p>
                     <section v-if="selected.release" class="pending">
                       <strong>最近发布　{{ selected.release.version }}</strong>
-                      <p>生效范围　{{ selected.release.scope }}</p>
+                      <p v-if="selected.release.scope">生效范围　{{ selected.release.scope }}</p>
                     </section>
                     <section v-if="selected.task" class="pending">
                       <strong>关联研发工作项　{{ selected.task.id }}</strong>
@@ -227,126 +226,22 @@
         </template>
         <template v-else-if="mode === 'action' && activeAction && actionTicket">
           <p class="context">{{ actionTicket.id }} · {{ actionTicket.title }}</p>
-          <details v-if="activeAction.label === '提交产品评估'" class="context-fields" open>
-            <summary>初筛依据</summary>
-            <p>{{ excerpt(actionTicket.quote, 360) || '原始反馈见附件。' }}</p>
-            <p v-if="actionTicket.context?.impact">实际影响　{{ actionTicket.context.impact }}</p>
-            <RouterLink v-if="fileCount(actionTicket)" :to="{name: 'FeedbackTicket', params: { id: actionTicket.id }, query: {tab: 'materials'}}" target="_blank" rel="noopener">
-              查看 {{ fileCount(actionTicket) }} 份附件（新窗口）
-            </RouterLink>
-          </details>
-          <p v-if="activeAction.label === '提交产品评估'" class="routing-hint">
-            下一站：产品评估组。请说明已确认的现象或使用场景，产品负责人将据此判断是否投入研发。
-          </p>
-          <p v-if="activeAction.label === '批准进入研发'" class="routing-hint">
-            <strong>提交依据</strong>　{{ reason(latest(actionTicket, reviewSubmissions)) || actionTicket.quote }}<br />
-            下一站：研发组。验收标准会随工单一起交付。
-          </p>
-          <label
-            >{{ activeAction.label === '批准进入研发' ? '批准理由' : activeAction.prompt
-            }}<textarea v-model.trim="note" required rows="3" maxlength="1200"></textarea>
-          </label>
-          <div v-if="activeAction.label === '请求补充'" class="form-grid">
-            <label
-              >材料跟进人<select class="feedback-select" v-model="collector" required>
-                <option v-for="s in staff.filter(s => session.activeStaff.includes(s.name))" :key="s.name" :value="s.name">
-                  {{ s.name }} · {{ s.team }}
-                </option>
-              </select></label
-            >
-            <label>下次跟进时间<input type="datetime-local" v-model="due" required /></label>
-          </div>
-          <p
-            class="context"
-            v-if="actionTicket.awaitingInfo && activeAction.label === '登记补充结果'"
-          >
-            待补材料　{{ actionTicket.awaitingInfo.question }}<br />登记后交回
-            {{ actionTicket.owner }} 继续{{ actionTicket.stage }}。
-          </p>
-          <template v-if="activeAction.label === '标记重复登记'">
-            <label
-              >同一次反馈的原单
-              <el-select
-                v-model="originalId"
-                filterable
-                aria-label="选择原单"
-                placeholder="搜索工单编号或标题"
-              >
-                <el-option
-                  v-for="t in originals"
-                  :key="t.id"
-                  :value="t.id"
-                  :label="t.id + ' · ' + t.title"
-                />
-              </el-select>
-            </label>
-            <p class="context">
-              {{
-                originals.length
-                  ? '确认后关闭本次登记，两张工单保留各自的原始材料。不同客户遇到相同问题，可在二级核实中关联同类反馈。'
-                  : '暂无可关联原单。已作为其他登记原单的工单会保留独立记录。'
-              }}
-            </p>
-          </template>
-          <template v-if="activeAction.next === '待接单' && nextRoute">
-            <p class="context">下一站：{{ nextRoute.team }} · {{ nextRoute.stage }}</p>
-            <label
-              >接收人<select class="feedback-select" v-model="person">
-                <option value="">由团队接单</option>
-                <option
-                  v-for="s in members(nextRoute.team, nextRoute.job, nextRoute.grade).filter(s => session.activeStaff.includes(s.name))"
-                  :key="s.name"
-                >
-                  {{ s.name }}
-                </option>
-              </select></label
-            >
-            <details class="context-fields">
-              <summary>交接期限与期望结果</summary>
-              <label>接单期限<input v-model="due" type="datetime-local" required /></label>
-              <label
-                >期望接收方完成什么<input
-                  v-model.trim="expectedOutcome"
-                  maxlength="200"
-                  :placeholder="nextRoute.expectedOutcome"
-              /></label>
-            </details>
-          </template>
-          <label v-if="activeAction.label === '批准进入研发'"
-            >可验证的验收标准<input v-model.trim="criteria" required maxlength="320"
-          /></label>
-          <div v-if="['登记发布', '交付已验证修复'].includes(activeAction.label)" class="form-grid">
-            <label>发布版本<input v-model.trim="version" required maxlength="80" /></label
-            ><label>生效范围<input v-model.trim="scope" required maxlength="200" /></label>
-          </div>
-          <p v-if="actionTicket.task && actionTicket.stage === '测试复验'" class="context">
-            原验收标准　{{ actionTicket.task.criteria }}
-          </p>
-          <label v-if="activeAction.label === '确认解决'"
-            >解决类别<select class="feedback-select" v-model="category">
-              <option>版本修复</option>
-              <option>配置调整</option>
-              <option>操作指导</option>
-            </select></label
-          >
+          <p v-if="activeAction.label === '批准进入研发'" class="routing-hint">评审通过后由研发组直接处理。</p>
+          <p v-if="activeAction.label === '完成并关闭' && actionTicket.task" class="context">{{ actionTicket.task.criteria }}</p>
+          <label>{{ activeAction.prompt }}<textarea v-model.trim="note" required rows="3" maxlength="1200"></textarea></label>
+          <label v-if="activeAction.label === '完成并关闭'">交付版本（选填）<input v-model.trim="version" maxlength="80" /></label>
           <FilePicker v-model="draftFiles" />
         </template>
         <div class="buttons footer">
           <el-button @click="dialog = false">取消</el-button
           ><el-button
-            :type="terminating ? 'danger' : 'primary'"
+            :type="mode === 'action' && activeAction?.label === '不进入研发' ? 'danger' : 'primary'"
             native-type="submit"
             :loading="session.busy"
             >{{
               mode === 'assign'
                 ? '确认指派'
-                : terminating
-                  ? activeAction?.label === '标记重复登记'
-                    ? '确认重复并关闭'
-                    : '确认终止并关闭'
-                  : mode === 'action' && activeAction && decisionButtons[activeAction.label]
-                    ? decisionButtons[activeAction.label]
-                    : '保存记录'
+                : mode === 'action' ? activeAction?.label : '保存记录'
             }}</el-button
           >
         </div>
@@ -355,7 +250,6 @@
   </main>
 </template>
 <script setup lang="ts">
-import { deadlineFor } from '../../../../shared/feedback/workflow.ts'
 
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { ElMessage } from 'element-plus'
@@ -373,24 +267,17 @@ import CaseEvents from './CaseEvents.vue'
 import CaseMaterials from './CaseMaterials.vue'
 import TicketLabels from './TicketLabels.vue'
 import FilePicker from './FilePicker.vue'
-import { excerpt, fileCount } from './materials'
 import ProblemDescription from './ProblemDescription.vue'
 import { useIntersectionObserver } from '@vueuse/core'
-import { currentHandler, latest, reason, reviewSubmissions } from './queueFacts'
-const decisionButtons: Record<string, string> = {
-  确认并关闭: '确认并关闭', 提交产品评估: '交给产品评估组', 提交评估: '交给产品评估组', 批准进入研发: '交给研发组',
-  升级到业务组: '交给业务组核实'
-}
+import { currentHandler, reason } from './queueFacts'
 import TicketLink from './TicketLink.vue'
 import TicketStage from './TicketStage.vue'
 import TicketActionBar from './TicketActionBar.vue'
 import { ArrowLeft, Document, Paperclip, User } from '@element-plus/icons-vue'
-import { assignable, members, staff, dueTime } from './desk'
+import { assignable, staff, dueTime } from './desk'
 import {
-  duplicateCandidates,
   isFeature,
   currentTier,
-  handoffRoute,
   tierNames,
   type Ticket,
   type Action
@@ -491,26 +378,10 @@ const dialog = ref(false),
   mode = ref<'assign' | 'action' | 'contact'>('action'),
   activeAction = shallowRef<Action>()
 const note = ref(''),
-  due = ref(''),
-  expectedOutcome = ref(''),
   person = ref(''),
-  criteria = ref(''),
-  version = ref(''),
-  scope = ref(''),
-  category = ref('版本修复')
-const originalId = ref(''),
-  collector = ref('')
-const terminating = computed(
-  () =>
-    mode.value === 'action' &&
-    ['终止并关闭', '标记重复登记'].includes(activeAction.value?.label || '')
-)
+  version = ref('')
 const actionTicketId = ref('')
 const actionTicket = computed(() => tickets.value.find((t) => t.id === actionTicketId.value))
-const originals = computed(() =>
-  actionTicket.value ? duplicateCandidates(actionTicket.value, tickets.value) : []
-)
-const nextRoute = computed(() => actionTicket.value && handoffRoute(actionTicket.value.stage, session.workflow))
 function openTicket(id: string, tab?: 'materials' | 'history') {
   router.push({ name: 'FeedbackTicket', params: { id }, query: { origin: section.value, tab } })
 }
@@ -543,23 +414,13 @@ function openContact() {
 }
 function openAction(a: Action, t: Ticket | undefined = selected.value) {
   if (!t) return
-  originalId.value = ''
-  collector.value = t.contactOwner
   actionTicketId.value = t.id
   draftFiles.value = []
   activeAction.value = a
   mode.value = 'action'
   note.value = ''
-  criteria.value = ''
   version.value = ''
-  scope.value = ''
   person.value = ''
-  expectedOutcome.value = nextRoute.value?.expectedOutcome || ''
-  category.value = t.task ? '版本修复' : '操作指导'
-  const defaultDate = new Date(deadlineFor(session.workflow, a.next === '待接单' ? '待接单' : '待补充'))
-  due.value = new Date(defaultDate.getTime() - defaultDate.getTimezoneOffset() * 60000)
-    .toISOString()
-    .slice(0, 16)
   dialog.value = true
 }
 async function addNote() {
@@ -583,16 +444,7 @@ async function submit() {
         id: actionTicket.value.id,
         label: activeAction.value.label,
         note: note.value,
-        due: due.value && (activeAction.value.next === '待接单' || activeAction.value.label === '请求补充')
-          ? new Date(due.value).toISOString() : undefined,
-        member: person.value,
-        expectedOutcome: expectedOutcome.value,
-        collector: collector.value,
-        originalId: originalId.value,
-        version: version.value,
-        scope: scope.value,
-        criteria: criteria.value,
-        category: category.value
+        version: version.value
       },
       draftFiles.value
     )
@@ -620,6 +472,7 @@ async function submit() {
   background: var(--el-bg-color-page);
   color: var(--el-text-color-primary);
 }
+.bench.list-view { overflow: hidden; }
 .bench.ticket-view { overflow: hidden; padding: 0; }
 .case { height: 100%; display: flex; flex-direction: column; --case-edge: var(--panel-radius); }
 .case-scroll {
@@ -827,4 +680,8 @@ form textarea { resize: vertical; }
 }
 
 .case-tier {color:var(--el-text-color-secondary);font-size:12px}
+@container ticket-bench (max-width: 460px) {
+  .case-toolbar { display: grid; grid-template-columns: 1fr; }
+  .case-toolbar :deep(.ticket-bar) { margin-inline-start: 0; justify-content: flex-end; }
+}
 </style>

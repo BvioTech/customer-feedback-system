@@ -1,26 +1,4 @@
-import { attachMaterials } from '../../shared/feedback/materials.ts'
-import {
-  applyAction,
-  markTag,
-  changeUrgency,
-  availableActions,
-  makeTicket,
-  currentTier,
-  eventTime,
-  type Ticket,
-  type HandoffInput
-} from '../../shared/feedback/prototype.ts'
-
-function seedStep(
-  t: Ticket,
-  label: string,
-  actor: string,
-  note: string,
-  target?: HandoffInput & { collector?: string }
-) {
-  const action = availableActions(t).find((a) => a.label === label)
-  if (!action || !applyAction(t, action, actor, note, target)) throw new Error('无效的演练阶段')
-}
+import { makeTicket, changeUrgency } from '../../shared/feedback/prototype.ts'
 export function seedTickets() {
   const samples = [
     ['批量导出后，退款日期错位', '客服会话', '导出上月退款明细后，跨日订单的日期比页面晚一天。'],
@@ -55,134 +33,17 @@ export function seedTickets() {
     t.priority = i === 1 || i === 7 ? '高' : i === 5 ? '低' : '中'
     t.deadline = Date.now() + [4, 1, 5, 6, 12, 24, 2, -1, 6, 12, 4, 8, 5, 2, 9, 8][i] * 3600000
   }
-  for (const i of [1, 3, 4, 5, 8, 9, 10, 12, 14, 15]) {
-    const t = tickets[i]
-    const due = new Date(t.deadline)
-    const local = new Date(due.getTime() - due.getTimezoneOffset() * 60000)
-      .toISOString()
-      .slice(0, 16)
-    seedStep(t, '升级到业务组', t.owner, '已核对原渠道的操作记录，需业务人员核实。', {
-      due: local,
-      expectedOutcome: '核对业务场景并提供处理结论'
-    })
-    if (i === 1) continue
-    seedStep(t, '接单', '周扬', '核对原始资料')
-    if (i === 3) continue
-    seedStep(t, '提交评估', '周扬', '多个环境复现，需确定处理范围')
-    if (i === 12) {
-      seedStep(t, '退回补证', '何佳', '缺少离线队列重试日志，请核对两张小票是否对应同一流水。')
-      continue
-    }
-    if (i === 15) {
-      seedStep(t, '转业务处置', '何佳', '归档查询已具备，由运营组补充操作指引并安排回访。')
-      continue
-    }
-    if (i === 14) {
-      const criteria = '撤销后主商品和赠品库存均恢复到下单前的数量'
-      seedStep(t, '批准进入研发', '何佳', criteria)
-      t.task = { id: 'DEV-115', criteria, approvedBy: '何佳' }
-      seedStep(t, '提交复验', '吴桐', '已处理主商品与赠品的库存回滚')
-      seedStep(t, '退回研发', '罗敏', '同一订单含两种赠品时，第二种仍少一件。')
-      continue
-    }
-    if (i === 5 || i >= 8) {
-      const criteria = [
-        '重新登录后可恢复已保存的门店条件',
-        '同一笔退款仅发送一次通知',
-        '切换门店时重新加载账期',
-        '导出编码与原始门店编码逐字一致'
-      ][i === 5 ? 0 : i - 7]
-      seedStep(t, '批准进入研发', '何佳', criteria)
-      t.task = { id: 'DEV-' + t.id.slice(3), criteria, approvedBy: '何佳' }
-      if (i >= 8) seedStep(t, '提交复验', '吴桐', '修改完成，按原反馈样本复验')
-      if (i === 10) {
-        seedStep(t, '退回研发', '罗敏', '重新导入导出文件时，门店编码 0018 仍显示为 18。')
-        seedStep(t, '提交复验', '吴桐', '改用文本写入编码列，补测重新导入的场景。')
-      }
-      if (i >= 9) seedStep(t, '复验通过', '罗敏', criteria)
-      if (i === 10) {
-        t.release = { version: '2.4.1', scope: '试点门店 · Windows' }
-        seedStep(t, '登记发布', '孙昕', '2.4.1 已在 Windows 试点门店生效')
-        t.logs[t.logs.length - 1].release = { ...t.release }
-      }
-    }
-  }
-  seedStep(tickets[6], '登记处理办法', tickets[6].owner, '重新同步账号的账单读取权限后复测')
-  seedStep(tickets[13], '登记处理办法', tickets[13].owner, '重新保存通知邮箱，补发一份账单。')
-  seedStep(
-    tickets[13],
-    '仍有问题',
-    tickets[13].contactOwner,
-    '门店复测时仍投递到旧邮箱，请业务组核实补发任务读取的地址。'
-  )
-  tickets[4].context = {
-    environment: '收银台打印长企业名称的退款回单。',
-    impact: '两家试点门店需要手工补写抬头，财务无法直接归档。',
-    expectation: '长企业名称自动换行，完整保留抬头。'
-  }
-  seedStep(tickets[11], '登记处理办法', tickets[11].owner, '更新订阅时区后重新发送日报')
-  seedStep(tickets[11], '确认解决', tickets[11].contactOwner, '已按原时间收到日报')
-  tickets[11].resolution = {
-    category: '配置调整',
-    evidence: '原邮件确认日报已按时收到',
-    actor: tickets[11].contactOwner
-  }
-  // Spread the sample history over a shift so individual rounds can be read chronologically.
-  markTag(tickets[0], '账单对账', '林悦')
-  markTag(tickets[0], '账单对账', '张宁')
-  markTag(tickets[7], '数据导出', '陈禾')
-  changeUrgency(tickets[7], 'urgent', '陈禾', '门店需要在本次对账前取得明细。')
-  const now = Date.now()
-  const followUp = new Date(now + 90 * 60_000)
-  seedStep(
-    tickets[2],
-    '请求补充',
-    tickets[2].owner,
-    '请提供门店账号看到的导航截图，标明平时查找导出入口的位置。',
-    {
-      collector: '林悦',
-      due: new Date(followUp.getTime() - followUp.getTimezoneOffset() * 60_000)
-        .toISOString()
-        .slice(0, 16)
-    }
-  )
-  for (const [index, ticket] of tickets.entries()) {
-    const lastUpdate = now - (8 + index) * 60_000
-    ticket.logs.forEach((entry, step) => {
-      entry.at = eventTime(lastUpdate - (ticket.logs.length - 1 - step) * 45 * 60_000)
-    })
-  }
-  const sample = tickets[10]
-  attachMaterials(tickets[4], tickets[4].logs[0], '两家门店上报的打印对照结果。', [
-    new File(
-      ['案例 A：抬头末尾缺少四个字。\n案例 B：开启紧凑打印后缺少六个字。'],
-      '回单打印核对.txt',
-      { type: 'text/plain' }
-    )
-  ])
-  sample.context = {
-    environment: 'Windows 门店终端。导出月度明细，在表格软件中打开，再导入对账工具。',
-    impact: '试点两家门店的月末核对转为手工处理。',
-    expectation: '导出和重新导入后均保留四位门店编码。'
-  }
-  attachMaterials(sample, sample.logs[0], '电话回访后收到两家门店的脱敏样本。', [
-    new File(['门店编码,页面值,导出后显示值\n0018,0018,18\n0007,0007,7\n'], '门店对照样本.csv', {
-      type: 'text/csv'
-    }),
-    new File(
-      [
-        '现场操作记录\n1. 打开月度门店明细。\n2. 导出文件并在表格软件中打开。\n3. 重新导入后提示未匹配到门店。'
-      ],
-      '现场操作记录.txt',
-      { type: 'text/plain' }
-    )
-  ])
-  const retry = sample.logs.find((e) => e.action === '退回研发')
-  if (retry)
-    attachMaterials(sample, retry, '测试组复验时保留的导入结果。', [
-      new File(['样本: 0018\n导入值: 18\n校验: 未匹配到门店\n'], '重新导入结果.log', {
-        type: 'text/plain'
-      })
-    ])
+  // Legacy snapshots exercise journal replay independently of the active state machine.
+  const pending = tickets[1]
+  Object.assign(pending,{stage:'待接单',team:'渠道组',owner:'林悦',target:{
+    stage:'业务分流',team:'业务运营组',job:'运营专员',grade:'不限',due:new Date(pending.deadline).toISOString(),expectedOutcome:'核对差异'
+  }})
+  const release = tickets[10]
+  release.release = {version:'2.4.1',scope:'试点'}
+  release.task = {id:'DEV-111',criteria:'保留门店编码',approvedBy:'何佳'}
+  release.logs.push({action:'登记发布',actor:'孙昕',at:new Date().toISOString(),detail:'已发布',tier:3,
+    timing:{version:1,stage:'结果回传',dueAt:release.deadline},
+    flow:{from:{tier:3,stage:'待发布',team:'发布组',owner:'孙昕'},to:{tier:2,stage:'结果回传',team:'产品评估组',owner:'何佳'},reason:'已发布'}})
+  changeUrgency(tickets[7],'urgent','陈禾','月结前需要导出')
   return tickets
 }

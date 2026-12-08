@@ -1,75 +1,23 @@
 <template>
-  <div class="desk">
-    <section class="board" aria-label="工单列表">
-      <header>
-        <div class="board-title">
-          <span class="queue-symbol" aria-hidden="true"><el-icon><Tickets /></el-icon></span>
-          <h1>全部工单</h1>
-          <p v-if="total !== null">共 {{ total }} 条工单</p>
+  <div class="desk list-page">
+    <section class="board list-card" aria-label="工单列表">
+      <div class="list-tools">
+        <header>
+          <div class="board-title">
+            <span class="queue-symbol" aria-hidden="true"><el-icon><Tickets /></el-icon></span>
+            <h1>全部工单</h1>
+            <p v-if="total !== null">共 {{ total }} 条工单</p>
+          </div>
+          <el-button type="primary" :icon="Plus" @click="$emit('intake')">新建工单</el-button>
+        </header>
+        <div class="state-filter" role="group" aria-label="工单状态筛选">
+          <button v-for="v in views" :key="v" :aria-pressed="view === v" @click="view = v">
+            {{ v }} <b>{{ counts[v] ?? '…' }}</b>
+          </button>
         </div>
-        <el-button type="primary" :icon="Plus" @click="$emit('intake')">新建工单</el-button>
-      </header>
-      <div class="state-filter" role="group" aria-label="工单状态筛选">
-        <button v-for="v in views" :key="v" :aria-pressed="view === v" @click="view = v">
-          {{ v }} <b>{{ tickets.filter((t) => inView(t, v)).length }}</b>
-        </button>
+        <TicketListFilters :filters="session" />
       </div>
-      <div class="toolbar">
-        <el-input
-          v-model="search"
-          clearable
-          :prefix-icon="Search"
-          aria-label="搜索反馈"
-          placeholder="搜索产品、型号、反馈或经办人"
-        />
-        <select class="feedback-select" v-model="priority" aria-label="优先级筛选">
-          <option>全部优先级</option>
-          <option v-for="p in ['高', '中', '低']" :key="p">{{ p }}</option>
-        </select>
-        <select class="feedback-select" v-model="sort" aria-label="排序">
-          <option>按处理时限</option>
-          <option>按优先级</option>
-          <option>按编号</option>
-        </select>
-        <select class="feedback-select" v-model="timeScope" aria-label="时限筛选">
-          <option>全部时限</option>
-          <option>已超时</option>
-          <option value="临期">即将到期（{{ session.workflow.warningMinutes }} 分钟内）</option>
-        </select>
-      </div>
-      <details class="label-filter">
-        <summary>
-          按类型与标签筛选<span v-if="endFilter || kindFilter || tagFilter || urgencyFilter">
-            ·
-            {{
-              [endFilter, kindFilter, activeTagName, urgencyFilter && urgencyNames[urgencyFilter]]
-                .filter(Boolean)
-                .join(' / ')
-            }}</span
-          >
-        </summary>
-        <div class="toolbar">
-          <select class="feedback-select" v-model="endFilter" aria-label="产品端筛选">
-            <option value="">全部产品端</option>
-            <option v-for="end in productEnds" :key="end.id" :value="end.id">{{ end.label }} · {{ end.id }}</option>
-          </select>
-          <select class="feedback-select" v-model="kindFilter" aria-label="反馈类型筛选">
-            <option value="">全部反馈类型</option>
-            <option v-for="kind in feedbackKinds" :key="kind">{{ kind }}</option>
-          </select>
-          <select class="feedback-select" v-model="tagFilter" aria-label="分类标签筛选">
-            <option value="">全部分类标签</option>
-            <option v-for="tag in tagOptions" :key="tag.key" :value="tag.key">
-              {{ tag.name }}
-            </option>
-          </select>
-          <select class="feedback-select" v-model="urgencyFilter" aria-label="紧急程度筛选">
-            <option value="">全部紧急程度</option>
-            <option v-for="(name, key) in urgencyNames" :key="key" :value="key">{{ name }}</option>
-          </select>
-        </div>
-      </details>
-      <div class="scroll" :aria-busy="loading">
+      <div :key="pageQuery" class="scroll list-content" :aria-busy="loading" role="region" aria-label="可滚动的工单内容" tabindex="0">
         <table>
           <thead>
             <tr>
@@ -145,19 +93,11 @@
             </tr>
           </tbody>
         </table>
+        <div v-if="error" class="pagination" role="alert">{{ error }} <el-button @click="retry++">重试</el-button></div>
+        <p v-else-if="loading" class="pagination" role="status">正在加载工单…</p>
+        <el-empty v-else-if="total === 0" description="没有匹配的反馈" :image-size="60" />
       </div>
-      <div v-if="error" class="pagination" role="alert">{{ error }} <el-button @click="retry++">重试</el-button></div>
-      <p v-else-if="loading" class="pagination" role="status">正在加载工单…</p>
-      <el-empty v-else-if="total === 0" description="没有匹配的反馈" :image-size="60" />
-      <nav v-if="total !== null && total > 0" class="pagination" aria-label="工单分页">
-        <label>每页条数
-          <select v-model.number="listSize" class="feedback-select" aria-label="每页条数">
-            <option v-for="n in [10, 20, 50, 100]" :key="n" :value="n">{{ n }} 条</option>
-          </select>
-        </label>
-        <el-pagination v-model:current-page="listPage" :page-size="listSize" :total="total"
-          :pager-count="5" layout="prev, pager, next" prev-text="上一页" next-text="下一页" />
-      </nav>
+      <TicketPagination v-if="total !== null && total > 0" v-model:page="listPage" v-model:size="listSize" :total="total" />
     </section>
     <TicketPeek v-model="peekOpen" :ticket="peekTicket" :index="peekIndex" :count="rows.length"
       @step="stepPeek" @detail="openPeekDetail" @closed="closePeek" />
@@ -167,17 +107,19 @@
 import TicketLink from './TicketLink.vue'
 import TicketPeek from './TicketPeek.vue'
 import TicketStage from './TicketStage.vue'
-import { productEnds, feedbackKinds, productSummary } from './prototype'
+import { productSummary } from './prototype'
 import { openTicketRow } from './ticketRow'
 import TicketActions from './TicketActions.vue'
 
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
-import { feedbackJson } from './api'
-import { ArrowDown, CircleCheck, Plus, Search, Tickets, User, View } from '@element-plus/icons-vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import TicketListFilters from './TicketListFilters.vue'
+import TicketPagination from './TicketPagination.vue'
+import { listParams, useTicketPage } from './ticketList'
+import { ArrowDown, CircleCheck, Plus, Tickets, User, View } from '@element-plus/icons-vue'
 import { currentTier, urgencyNames, tierNames, type Ticket } from './prototype'
 import { currentHandler, latest, ownerLabel } from './queueFacts'
 import { fileCount } from './materials'
-import { dueText, dueTime, inView, views } from './desk'
+import { dueText, dueTime, views } from './desk'
 import { storeToRefs } from 'pinia'
 import { useFeedbackSession } from './session'
 const props = defineProps<{ tickets: Ticket[] }>()
@@ -188,30 +130,20 @@ const emit = defineEmits<{
   intake: []
 }>()
 const session = useFeedbackSession()
-const {
-  view,
-  listPage,
-  listSize,
-  search,
-  priority,
-  sort,
-  timeScope,
-  tagFilter,
-  endFilter,
-  kindFilter,
-  urgencyFilter,
-  catalog: tagOptions
-} = storeToRefs(session)
-const activeTagName = computed(
-  () => tagOptions.value.find((tag) => tag.key === tagFilter.value)?.name || tagFilter.value
-)
+const { view, listPage, listSize } = storeToRefs(session)
 const now = ref(Date.now())
 let timer: ReturnType<typeof setInterval>
 onMounted(() => {
   timer = setInterval(() => (now.value = Date.now()), 30000)
 })
 onUnmounted(() => clearInterval(timer))
-const rows = shallowRef<Ticket[]>([])
+const pageQuery = computed(() => {
+  const params = listParams(session)
+  params.set('view', view.value)
+  params.set('tabCounts', '1')
+  return params.toString()
+})
+const { rows, total, counts, loading, error, retry } = useTicketPage(pageQuery, listPage, now, session)
 const peekOpen = ref(false)
 const peekId = ref('')
 const peekIndex = computed(() => rows.value.findIndex(t => t.id === peekId.value))
@@ -240,53 +172,8 @@ function openPeekDetail() {
   emit('open', peekTicket.value.id)
 }
 watch(peekIndex, index => { if (index < 0) peekOpen.value = false })
-const total = ref<number | null>(null)
-const loading = ref(false), error = ref(''), retry = ref(0)
-const pageQuery = computed(() => new URLSearchParams({
-  view: view.value, page: String(listPage.value), size: String(listSize.value),
-  q: search.value.trim(), priority: priority.value === '全部优先级' ? '' : priority.value,
-  time: timeScope.value, sort: sort.value, end: endFilter.value, kind: kindFilter.value,
-  urgency: urgencyFilter.value, tag: tagFilter.value
-}).toString())
-
-watch([pageQuery, () => props.tickets, now, retry], async ([query], previous, onCleanup) => {
-  const request = new AbortController()
-  onCleanup(() => request.abort())
-  if (query !== previous?.[0]) rows.value = []
-  loading.value = true
-  error.value = ''
-  try {
-    const reply = await feedbackJson<{ items: Ticket[]; total: number; page: number; revision: number }>(
-      'tickets?' + query, { signal: request.signal }
-    )
-    if (request.signal.aborted) return
-    if (reply.revision > session.getRevision()) {
-      await session.load()
-      if (request.signal.aborted) return
-      if (session.error) throw new Error(session.error)
-    }
-    rows.value = reply.items
-    total.value = reply.total
-    listPage.value = reply.page
-  } catch (cause) {
-    if (request.signal.aborted) return
-    error.value = cause instanceof Error ? cause.message : '加载列表失败'
-    rows.value = []
-    total.value = null
-  } finally {
-    if (!request.signal.aborted) loading.value = false
-  }
-}, { immediate: true })
 </script>
 <style scoped>
-.label-filter {
-  margin: 0 16px 5px;
-  font-size: 13px;
-}
-.label-filter summary {
-  cursor: pointer;
-  color: var(--el-color-primary);
-}
 .urgency {
   display: block;
   margin-bottom: 2px;
@@ -339,8 +226,7 @@ watch([pageQuery, () => props.tickets, now, retry], async ([query], previous, on
 .board {
   overflow: hidden;
 }
-.board header,
-.toolbar {
+.board header {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -358,16 +244,6 @@ watch([pageQuery, () => props.tickets, now, retry], async ([query], previous, on
   font-size: 12px;
   color: var(--el-text-color-secondary);
 }
-.toolbar {
-  border-top: 1px solid var(--el-border-color-lighter);
-  padding-block: 7px;
-  flex-wrap: wrap;
-}
-.toolbar .el-input {
-  max-width: 320px;
-  min-width: 180px;
-  flex: 1;
-}
 .pagination {
   display: flex;
   align-items: center;
@@ -378,8 +254,6 @@ watch([pageQuery, () => props.tickets, now, retry], async ([query], previous, on
   border-top: 1px solid var(--el-border-color-lighter);
   font-size: 13px;
 }
-.pagination label { display: flex; align-items: center; gap: 3px; }
-.pagination :deep(.el-pagination) { flex-wrap: wrap; }
 .scroll {
   overflow: auto;
 }
@@ -477,8 +351,7 @@ small {
   .state-filter {
     padding: 4px 9px;
   }
-  .board header,
-  .toolbar {
+  .board header {
     padding: 7px;
   }
 }
@@ -544,10 +417,6 @@ small {
     font-size: 11px;
     color: var(--el-text-color-secondary);
   }
-  .toolbar .el-input {
-    min-width: 0;
-    flex: 1 1 100%;
-  }
 }
 .board-title { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 9px; }
 .board-title p { margin: 0; }
@@ -589,7 +458,6 @@ small {
   font-weight: 600;
 }
 .state-filter b { font-size: 11px; font-variant-numeric: tabular-nums; opacity: .9; }
-.toolbar { border-top: 0; }
 .issue-meta { align-items: center; }
 .issue-meta > span:first-child { font-variant-numeric: tabular-nums; }
 @container (min-width: 760px) {
@@ -605,9 +473,6 @@ small {
 .board .issue strong { color: var(--heading-color); font-weight: 600; }
 .board tr:is(:hover, :focus-within) .issue strong { color: var(--primary-color); }
 .board .priority { color: var(--el-text-color-secondary); font-size: 12px; }
-.board .toolbar { gap: 7px; }
-.board .label-filter { margin-bottom: 8px; color: var(--el-text-color-secondary); }
-.label-filter summary { width: fit-content; color: inherit; }
 @media (max-width: 640px) {
   .board header { padding: 10px; }
   .board .state-filter { margin-inline: 8px; max-width: calc(100% - 16px); }
@@ -616,3 +481,4 @@ small {
 }
 
 </style>
+<style scoped src="./ticketListLayout.css"></style>

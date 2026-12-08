@@ -158,6 +158,12 @@ function headline(entry: LogEntry) {
     )
   }
   switch (entry.action) {
+    case '收件登记':
+      return '客服建单，交产品评审'
+    case '不进入研发':
+      return '产品决定不进入研发，关闭工单'
+    case '完成并关闭':
+      return '研发完成处理，关闭工单'
     case '接单':
       return assignee(to) + '已接单，开始' + (to.stage === '专项核实' ? '专项核实' : '业务核实')
     case '提交产品评估':

@@ -166,7 +166,7 @@
         <div class="footer-inner">
           <div class="submission-info">
             <strong>{{ completeness }}</strong
-            ><span>提交后进入一级渠道初筛</span>
+            ><span>提交后自动交给产品评审</span>
           </div>
           <div class="actions">
             <el-button @click="finish(originPath)">取消</el-button>
