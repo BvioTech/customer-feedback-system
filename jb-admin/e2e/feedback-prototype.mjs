@@ -132,6 +132,26 @@ try {
   }
   await goToModule('产品评审');
   const reviewQueue=page.getByRole('region',{name:'产品评审',exact:true});
+  const reviewPages = reviewQueue.getByRole('navigation', {name:'工单分页'});
+  await reviewPages.getByLabel('每页条数').selectOption('10');
+  await reviewQueue.getByLabel('排序').selectOption('按编号');
+  await reviewQueue.locator('tbody tr:first-child').filter({hasText:'FB-101'}).waitFor();
+  assert.equal(await reviewQueue.locator('tbody tr').count(), 10);
+  await reviewPages.getByText('下一页', {exact:true}).click();
+  const secondPageRow = reviewQueue.locator('tbody tr:first-child').filter({hasText:'FB-112'});
+  await secondPageRow.getByRole('link').first().click();
+  await detail.getByRole('button',{name:'返回产品评审'}).click();
+  await secondPageRow.waitFor();
+  await reviewQueue.locator('summary').click();
+  await reviewQueue.getByLabel('来源渠道筛选').selectOption('邮件');
+  await reviewQueue.getByLabel('优先级筛选').selectOption('高');
+  await reviewQueue.getByRole('button',{name:/^待产品评审\s*1$/}).waitFor();
+  await reviewQueue.locator('tbody tr:first-child').filter({hasText:'FB-102'}).waitFor();
+  assert.equal(await reviewQueue.locator('tbody tr').count(), 1);
+  await reviewQueue.getByLabel('搜索工单').fill('不会匹配任何反馈');
+  await reviewQueue.getByText('没有匹配的工单', {exact:true}).waitFor();
+  await reviewQueue.getByRole('button', {name:'清除筛选'}).click();
+  await reviewQueue.locator('tbody tr:first-child').filter({hasText:'FB-101'}).waitFor();
   const row=reviewQueue.locator('tbody tr').filter({hasText:'FB-102'});
   await row.getByRole('button',{name:'不进入研发',exact:true}).click();
   const verdict=page.getByRole('dialog',{name:'不进入研发'});
@@ -141,6 +161,11 @@ try {
   await reviewQueue.getByRole('button',{name:/^不进入研发/}).first().click();
   await row.getByRole('link',{name:'查看详情'}).waitFor();
   await goToModule('客服建单');
+  const intake = page.getByRole('region',{name:'客服建单',exact:true});
+  await intake.getByRole('button',{name:/^已关闭/}).click();
+  await intake.locator('tbody tr').filter({hasText:'FB-102'}).waitFor();
+  assert.equal(await intake.getByLabel('每页条数').inputValue(),'20');
+  await intake.getByRole('button',{name:/^已登记/}).click();
   await page.getByRole('button',{name:'新建工单'}).click();
   const createPage = page.getByRole('main',{name:'新建工单'});
   await createPage.waitFor();
@@ -236,7 +261,7 @@ try {
   assert.equal(await detail.locator('dt').filter({hasText:'优先级'}).locator('+ dd').innerText(),'高');
   await detail.getByText('紧急 → 非常紧急。月结今天截止',{exact:true}).waitFor();
   await detail.getByRole('button',{name:/返回全部工单/}).click();
-  await board.locator('summary').filter({hasText:'按类型与标签筛选'}).click();
+  await board.locator('summary').filter({hasText:'更多筛选'}).click();
   await board.getByLabel('分类标签筛选').selectOption('月结阻塞');
   await board.getByLabel('紧急程度筛选').selectOption('critical');
   await board.locator('.scroll[aria-busy=false]').waitFor();
