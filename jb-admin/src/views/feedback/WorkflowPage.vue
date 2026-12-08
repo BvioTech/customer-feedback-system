@@ -13,6 +13,7 @@
       <label v-if="page === 'work'"
         >查看员工
         <select class="feedback-select" v-model="person" :disabled="!session.viewer?.admin">
+          <option v-if="session.viewer && !staff.some(s => s.name === session.viewer?.staffName)">{{ session.viewer.staffName }}</option>
           <option v-for="s in staff" :key="s.name">{{ s.name }}</option>
         </select></label
       >
@@ -175,8 +176,7 @@
                   <TicketActions
                     v-if="canActInQueue(t)"
                     :ticket="t"
-                    :person="page === 'work' ? person : undefined"
-                    @act="$emit('act', t.id, $event, page === 'work' ? person : undefined)"
+                    @act="$emit('act', t.id, $event)"
                   />
                   <TicketLink v-else :id="t.id">查看原单</TicketLink>
                 </td>
@@ -258,7 +258,7 @@ const props = defineProps<{ page: Section }>()
 const emit = defineEmits<{
   open: [id: string, tab?: 'materials' | 'history']
   intake: []
-  act: [id: string, label: string, actor?: string]
+  act: [id: string, label: string]
 }>()
 const session = useFeedbackSession()
 const now = ref(new Date())

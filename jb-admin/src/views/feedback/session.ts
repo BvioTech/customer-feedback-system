@@ -140,7 +140,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
     )
       .then((reply) => {
         if (epoch !== generation) return
-        if (!viewer.value) workPerson.value = reply.viewer.admin ? '林悦' : reply.viewer.staffName
+        if (!viewer.value) workPerson.value = reply.viewer.staffName
         viewer.value = reply.viewer
         activeStaff.value = reply.activeStaff
         if (reply.state) apply(reply.state)
@@ -206,8 +206,9 @@ export const useFeedbackSession = defineStore('feedback', () => {
   async function saveCatalogTag(name: string, enabled = true, existingKey?: string) {
     return (await perform('catalog', { name, enabled, existingKey })) ? '' : '词表尚未保存'
   }
-  function actionsFor(t: Ticket, person?: string) {
-    const who = viewer.value?.admin ? person : viewer.value?.staffName
+  function actionsFor(t: Ticket) {
+    if (!viewer.value) return []
+    const who = viewer.value.admin ? undefined : viewer.value.staffName
     return availableActions(t, who, workflow.value).filter(
       (a) => !who || operators(t, a.label).some((s) => s.name === who)
     )

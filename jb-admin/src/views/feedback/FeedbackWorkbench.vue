@@ -243,13 +243,6 @@
             下一站：研发组。验收标准会随工单一起交付。
           </p>
           <label
-            >操作人员<select class="feedback-select" v-model="actor" required>
-              <option v-for="s in operators" :value="s.name" :key="s.name">
-                {{ s.name }} · {{ s.team }} · {{ s.job }}
-              </option>
-            </select></label
-          >
-          <label
             >{{ activeAction.label === '批准进入研发' ? '批准理由' : activeAction.prompt
             }}<textarea v-model.trim="note" required rows="3" maxlength="1200"></textarea>
           </label>
@@ -392,7 +385,7 @@ import TicketLink from './TicketLink.vue'
 import TicketStage from './TicketStage.vue'
 import TicketActionBar from './TicketActionBar.vue'
 import { ArrowLeft, Document, Paperclip, User } from '@element-plus/icons-vue'
-import { operators as eligibleOperators, assignable, members, staff, dueTime } from './desk'
+import { assignable, members, staff, dueTime } from './desk'
 import {
   duplicateCandidates,
   isFeature,
@@ -498,7 +491,6 @@ const dialog = ref(false),
   mode = ref<'assign' | 'action' | 'contact'>('action'),
   activeAction = shallowRef<Action>()
 const note = ref(''),
-  actor = ref(''),
   due = ref(''),
   expectedOutcome = ref(''),
   person = ref(''),
@@ -519,21 +511,13 @@ const originals = computed(() =>
   actionTicket.value ? duplicateCandidates(actionTicket.value, tickets.value) : []
 )
 const nextRoute = computed(() => actionTicket.value && handoffRoute(actionTicket.value.stage, session.workflow))
-const operators = computed(() => {
-  const choices = actionTicket.value
-    ? eligibleOperators(actionTicket.value, activeAction.value?.label)
-    : []
-  return session.viewer?.admin
-    ? choices
-    : choices.filter((s) => s.name === session.viewer?.staffName)
-})
 function openTicket(id: string, tab?: 'materials' | 'history') {
   router.push({ name: 'FeedbackTicket', params: { id }, query: { origin: section.value, tab } })
 }
-async function startFromQueue(id: string, label: string, operator?: string) {
+async function startFromQueue(id: string, label: string) {
   const ticket = await session.loadTicket(id)
   const action = ticket && session.actionsFor(ticket).find((a) => a.label === label)
-  if (ticket && action) openAction(action, ticket, operator)
+  if (ticket && action) openAction(action, ticket)
 }
 function backToSource() {
   router.push(origin.value.key === 'home' ? '/index' : '/feedback/' + origin.value.key)
@@ -557,7 +541,7 @@ function openContact() {
   person.value = ''
   dialog.value = true
 }
-function openAction(a: Action, t: Ticket | undefined = selected.value, operator?: string) {
+function openAction(a: Action, t: Ticket | undefined = selected.value) {
   if (!t) return
   originalId.value = ''
   collector.value = t.contactOwner
@@ -572,10 +556,6 @@ function openAction(a: Action, t: Ticket | undefined = selected.value, operator?
   person.value = ''
   expectedOutcome.value = nextRoute.value?.expectedOutcome || ''
   category.value = t.task ? '版本修复' : '操作指导'
-  actor.value =
-    operators.value.find((s) => s.name === (operator || t.owner))?.name ||
-    operators.value[0]?.name ||
-    ''
   const defaultDate = new Date(deadlineFor(session.workflow, a.next === '待接单' ? '待接单' : '待补充'))
   due.value = new Date(defaultDate.getTime() - defaultDate.getTimezoneOffset() * 60000)
     .toISOString()
@@ -602,7 +582,6 @@ async function submit() {
       {
         id: actionTicket.value.id,
         label: activeAction.value.label,
-        actor: actor.value,
         note: note.value,
         due: due.value && (activeAction.value.next === '待接单' || activeAction.value.label === '请求补充')
           ? new Date(due.value).toISOString() : undefined,

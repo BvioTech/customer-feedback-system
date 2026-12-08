@@ -195,6 +195,10 @@ try {
   }
   for (const name of ['我的待办','登记与初筛','核实与分流','评估是否交研发','修复与测试','登记发布','发布结果确认','工单统计','办理流程']) {
     await goToModule(name);
+    if (name === '我的待办') {
+      assert.equal(await page.getByLabel('查看员工').inputValue(),'admin');
+      await page.getByLabel('查看员工').selectOption('林悦');
+    }
     assert.ok(await page.locator('.module tbody tr, .module .task, .module .review-item').count(), name);
     await page.setViewportSize({width:650,height:800});
     assert.ok(await page.locator('.bench').filter({has:page.getByRole('heading',{name,exact:true})}).evaluate(el=>el.scrollWidth<=el.clientWidth+1),name+' at 650px');
@@ -208,7 +212,7 @@ try {
   await page.locator('.module tbody tr').filter({hasText:'FB-102'}).getByRole('button',{name:'接单',exact:true}).click();
   await page.getByRole('dialog').waitFor();
   assert.equal(new URL(page.url()).pathname, '/admin/feedback/work');
-  assert.equal(await page.getByLabel('操作人员').inputValue(),'宋岚');
+  assert.equal(await page.getByLabel('操作人员').count(),0);
   await page.getByRole('button',{name:'取消',exact:true}).click();
   await goToModule('登记与初筛');
   await page.getByRole('button',{name:'提交产品评估',exact:true}).first().click();
@@ -336,8 +340,7 @@ try {
   await board.getByRole('link', { name: /月底对账时/ }).click();
   await progress.getByText('业务运营组 · 周扬', { exact:true }).waitFor();
   await detail.getByRole('button', {name:'接单',exact:true}).click();
-  assert.equal(await page.getByLabel('操作人员').locator('option').count(),1);
-  assert.equal(await page.getByLabel('操作人员').inputValue(),'周扬');
+  assert.equal(await page.getByLabel('操作人员').count(),0);
   await page.getByRole('button',{name:'取消',exact:true}).click();
   await detail.getByLabel('调查记录或待核事项').fill('核对原渠道凭证');
   await detail.getByRole('button', {name:'记录备注'}).click();
@@ -362,7 +365,7 @@ try {
   async function act(label, note, handoff = false) {
     await openTicketAction(page, label);
     form = page.getByRole('dialog');
-    assert.ok(await form.getByLabel('操作人员').inputValue());
+    assert.equal(await form.getByLabel('操作人员').count(),0);
     await form.locator('textarea').fill(note);
     if(label==='退回研发') await form.getByLabel('选择附件').setInputFiles(sampleFile('失败样本.txt','复验失败'));
     if (handoff) {
@@ -395,7 +398,7 @@ try {
   await act('退回研发', '一笔跨年样本仍失败');
   await detail.getByRole('heading',{name:'材料与附件',exact:true}).waitFor();
   const retryBatch = materials.locator('article').filter({hasText:'失败样本.txt'});
-  await retryBatch.getByText(/三级研发 · 测试复验 · 罗敏/).waitFor();
+  await retryBatch.getByText(/三级研发 · 测试复验 · admin/).waitFor();
   await detail.getByRole('heading',{name:'问题描述'}).waitFor();
   await act('提交复验', '修正跨年边界');
   await act('复验通过', '三笔样本均符合验收标准');
@@ -449,15 +452,11 @@ try {
   await board.getByRole('link',{name:/下载明细时提示超时/}).click();
   await detail.getByRole('button',{name:'编辑标签'}).click();
   const labelEditor = page.getByRole('dialog',{name:'标签与紧急程度'});
-  await labelEditor.getByLabel('经手人员').selectOption('林悦');
+  assert.equal(await labelEditor.getByLabel('经手人员').count(),0);
   await labelEditor.getByLabel('标签名称').selectOption('月结阻塞');
   await labelEditor.getByRole('button',{name:'添加标签'}).click();
   const shared = labelEditor.getByRole('listitem').filter({hasText:'月结阻塞'});
-  await labelEditor.getByLabel('经手人员').selectOption('张宁');
-  await shared.getByRole('button',{name:'我也标记'}).click();
-  await shared.getByText('林悦、张宁',{exact:true}).waitFor();
-  await shared.getByRole('button',{name:'撤回我的标记'}).click();
-  await shared.getByText('林悦',{exact:true}).waitFor();
+  await shared.getByText('admin',{exact:true}).waitFor();
   await labelEditor.getByLabel('客户需要多快得到响应').selectOption('critical');
   await labelEditor.getByLabel('调整依据').fill('月结今天截止');
   await labelEditor.getByRole('button',{name:'保存紧急程度'}).click();
@@ -474,7 +473,7 @@ try {
   await board.locator('tbody tr').filter({hasText:'FB-108'}).waitFor();
   await board.getByRole('link',{name:/下载明细时提示超时/}).click();
   await detail.getByRole('button',{name:'编辑标签'}).click();
-  await labelEditor.getByLabel('经手人员').selectOption('林悦');
+  assert.equal(await labelEditor.getByLabel('经手人员').count(),0);
   await shared.getByRole('button',{name:'撤回我的标记'}).click();
   await shared.waitFor({state:'detached'});
   assert.equal(await labelEditor.getByLabel('标签名称').locator('option[value="月结阻塞"]').count(),1);
@@ -536,7 +535,7 @@ try {
   assert.equal(await currentContact.innerText(),'吴桐');
   await detail.locator('#record-流转历史 .timeline').getByText('林悦 → 吴桐。由本周值班人继续回访',{exact:true}).waitFor();
   await openTicketAction(page, '升级到业务组');
-  assert.equal(await page.getByLabel('操作人员').inputValue(),'吴桐');
+  assert.equal(await page.getByLabel('操作人员').count(),0);
   await page.getByRole('dialog').locator('textarea').fill('需要业务核实');
   await page.getByRole('button',{name:'交给业务组核实'}).click();
   await page.getByRole('dialog',{name:'升级到业务组'}).waitFor({state:'hidden'});
@@ -634,16 +633,16 @@ try {
   const collectionRow = page.locator('.case-table tbody tr').filter({hasText:'FB-104'});
   await collectionRow.getByRole('button',{name:'登记补充结果'}).click();
   const replyForm = page.getByRole('dialog',{name:'登记补充结果'});
-  assert.equal(await replyForm.getByLabel('操作人员').inputValue(),'陈禾');
+  assert.equal(await replyForm.getByLabel('操作人员').count(),0);
   await replyForm.getByLabel('收到的材料或答复').fill('客户提供了导出时间和截图');
   await replyForm.getByLabel('选择附件').setInputFiles(sampleFile('导出记录.txt','导出时间'));
   await replyForm.getByRole('button',{name:'保存记录'}).click();
   await replyForm.waitFor({state:'hidden'});
-  await page.getByLabel('查看员工').selectOption('周扬');
+  await page.getByLabel('查看员工').selectOption('admin');
   await collectionRow.getByRole('link').first().click();
   await detail.getByRole('button',{name:'提交评估',exact:true}).waitFor();
   const answerEvent = detail.locator('#record-流转历史 .timeline li').filter({hasText:'客户提供了导出时间和截图'});
-  await answerEvent.getByText(/经手人 陈禾/).waitFor();
+  await answerEvent.getByText(/经手人 admin/).waitFor();
   await answerEvent.getByRole('button',{name:'查看关联材料'}).click();
   await materials.getByText('导出记录.txt',{exact:true}).waitFor();
   await side.getByRole('link',{name:'全部工单',exact:true}).click();

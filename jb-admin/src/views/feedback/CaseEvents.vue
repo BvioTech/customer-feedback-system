@@ -50,7 +50,7 @@
       </header>
       <div class="who">
         {{ entry.tier ? levels[entry.tier] + ' · ' : '' }}经手人 {{ entry.actor
-        }}<span v-if="entry.recordedBy && entry.recordedBy !== entry.actor">
+        }}<span v-if="entry.recordedBy && entry.recordedBy !== entry.actor.split(' · ')[0]">
           · 登录账号 {{ entry.recordedBy }}</span
         >
       </div>
@@ -169,7 +169,7 @@ function headline(entry: LogEntry) {
     case '提交复验':
       return from.team + '提交修改，由' + to.team + '复验'
     case '退回研发':
-      if (from.stage === '待确认发布结果') return assignee(from) + '确认发布结果时发现问题，退回研发修改'
+      if (from.stage === '待确认发布结果') return entry.actor.split(' · ')[0] + '确认发布结果时发现问题，退回研发修改'
       return from.team + '复验未通过，退回' + to.team + '修改'
     case '原范围退回研发':
       return from.team + '按原批准范围退回' + to.team + '修改'
@@ -201,7 +201,7 @@ function headline(entry: LogEntry) {
     case '请求补充':
       return from.team + '请求补充材料'
     case '确认并关闭':
-      return assignee(from) + '确认发布结果，关闭工单'
+      return entry.actor.split(' · ')[0] + '确认发布结果，关闭工单'
     case '确认解决':
       return '原渠道回访确认解决，工单关闭'
     case '转业务处置':

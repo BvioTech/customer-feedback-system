@@ -172,30 +172,40 @@ try {
   )
   await run('addTag', { id, name: '账单异常', actor: '冒名' }, worker)
   assert.deepEqual(state.tickets[0].tags[0].authors, ['林悦'])
-  const action = (label, actor, note = label, extra = {}, user = admin) =>
-    run('action', { id, label, actor, note, ...extra }, user)
+  await run('addTag', { id, name: '账单异常', actor: '陈禾' }, admin)
+  assert.deepEqual(state.tickets[0].tags[0].authors, ['林悦', 'admin'])
+  await run('removeTag', { id, key: state.tickets[0].tags[0].key, actor: '林悦' }, admin)
+  assert.deepEqual(state.tickets[0].tags[0].authors, ['林悦'])
+  const action = (label, note = label, extra = {}, user = admin) =>
+    run('action', { id, label, note, ...extra }, user)
   const due = new Date(Date.now() + 3600000).toISOString()
-  await action('请求补充', '林悦', '补订单截图', { collector: '陈禾', due }, worker)
+  await action('请求补充', '补订单截图', { collector: '陈禾', due }, worker)
   assert.equal(
     (await post('action', { id, label: '登记补充结果', actor: '陈禾', note: '冒名' }, worker)).code,
     403
   )
-  await action('登记补充结果', '陈禾', '提供了订单截图')
-  await action('升级到业务组', '林悦', '重复复现', { due, member: '周扬' }, worker)
+  await action('登记补充结果', '提供了订单截图', {actor: '陈禾'})
+  assert.equal(state.tickets[0].logs.at(-1).actor, 'admin')
+  await action('升级到业务组', '重复复现', { due, member: '周扬' }, worker)
   assert.equal(
     (await post('action', { id, label: '接单', actor: '周扬', note: '冒名' }, worker)).code,
     403
   )
-  await action('接单', '周扬')
-  await action('提交评估', '周扬')
-  await action('批准进入研发', '何佳', '同意', { criteria: '正确导出' })
-  await action('提交复验', '吴桐')
-  await action('复验通过', '罗敏')
-  await action('登记发布', '孙昕', '已发布', { version: '3.1', scope: '试点' })
+  await action('接单', '领取定向工单', {actor: '周扬'})
+  assert.equal(state.tickets[0].owner, 'admin')
+  assert.equal(state.tickets[0].logs.at(-1).actor, 'admin · 业务运营组')
+  await action('提交评估')
+  await action('批准进入研发', '同意', { criteria: '正确导出' })
+  await action('提交复验')
+  await action('复验通过')
+  await action('登记发布', '已发布', { version: '3.1', scope: '试点' })
   assert.equal(state.tickets[0].stage, '待确认发布结果')
-  assert.equal(state.tickets[0].owner,'孙昕')
+  assert.equal(state.tickets[0].owner,'admin')
+  const publisher = accounts.find(a => a.username === '孙昕')
+  const publisherToken = (await json('/login', null, {username:publisher.username, password:publisher.password})).data.token
+  assert.equal((await post('action',{id, label:'确认并关闭', actor:'admin', note:'尝试操作他人工单'}, publisherToken)).code,403)
   assert.equal((await post('action',{id,label:'回传下一节点',actor:'孙昕',note:'旧操作'})).code,422)
-  await action('确认并关闭', '孙昕', '发布后复测通过')
+  await action('确认并关闭', '发布后复测通过')
   assert.equal(state.tickets[0].stage, '已结案')
   assert.ok(state.tickets[0].logs.every((e) => e.recordedBy))
   // A well-evidenced report needs one intake decision and one product decision.
@@ -476,7 +486,7 @@ try {
   )
   assert.ok(ticketUrl.includes(uiTicket.id))
   await testFeishuImport({page,ui,admin,json,db})
-  await testReviewFixes({json, admin, worker, db, mongo, require, create, fileId})
+  await testReviewFixes({json, admin, worker, accounts, db, mongo, require, create, fileId})
   if (process.argv.includes('--full')) {
     await browser.close()
     browser = undefined

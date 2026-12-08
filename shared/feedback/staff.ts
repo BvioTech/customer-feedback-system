@@ -72,6 +72,7 @@ export function operators(ticket: Ticket, label?: string) {
   if (ticket.team === "渠道组" && ticket.owner === ticket.contactOwner)
     return staff.filter((s) => s.name === ticket.contactOwner);
   const pool = members(ticket.team);
-  const owner = pool.find((s) => s.name === ticket.owner);
-  return owner ? [owner] : pool;
+  return ticket.owner === ticket.team + "值班"
+    ? pool
+    : pool.filter((s) => s.name === ticket.owner);
 }

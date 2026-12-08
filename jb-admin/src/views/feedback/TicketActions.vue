@@ -31,10 +31,10 @@ import { computed } from 'vue'
 import { MoreFilled } from '@element-plus/icons-vue'
 import { useFeedbackSession } from './session'
 import { type Ticket } from './prototype'
-const props = defineProps<{ ticket: Ticket; person?: string }>()
+const props = defineProps<{ ticket: Ticket }>()
 defineEmits<{ act: [label: string] }>()
 const session = useFeedbackSession()
-const actions = computed(() => session.actionsFor(props.ticket, props.person))
+const actions = computed(() => session.actionsFor(props.ticket))
 </script>
 <style scoped>
 .ticket-actions {

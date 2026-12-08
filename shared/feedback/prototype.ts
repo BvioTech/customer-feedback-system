@@ -377,10 +377,10 @@ export function applyAction(
   action: Action,
   actor: string,
   note: string,
-  input?: HandoffInput & { collector?: string; originalId?: string; tickets?: Ticket[]; activeStaff?: string[] },
+  input?: HandoffInput & { admin?: boolean; collector?: string; originalId?: string; tickets?: Ticket[]; activeStaff?: string[] },
   policy = defaultWorkflow()
 ) {
-  if (!availableActions(ticket, actor.trim(), policy).includes(action) || !actor.trim() || !note.trim()) return false
+  if (!availableActions(ticket, input?.admin ? undefined : actor.trim(), policy).includes(action) || !actor.trim() || !note.trim()) return false
   const previousTeam = ticket.team
   const from = responsibility(ticket)
   if (action === askInfo || action === receiveInfo) {
@@ -402,7 +402,7 @@ export function applyAction(
         '。下次跟进：' +
         eventTime(Date.parse(input.due))
     } else {
-      if (!waiting || waiting.collector !== actor.trim()) return false
+      if (!waiting) return false
       detail =
         '针对「' +
         waiting.question +
@@ -463,7 +463,7 @@ export function applyAction(
       ' ｜ 期望产出 ' +
       target.expectedOutcome
   } else if (ticket.stage === '待接单') {
-    if (!ticket.target || (ticket.target.member && ticket.target.member !== actor.trim()))
+    if (!ticket.target || (!input?.admin && ticket.target.member && ticket.target.member !== actor.trim()))
       return false
     destination = ticket.target.stage
     nextTeam = ticket.target.team

@@ -51,6 +51,7 @@ export async function testStaffWorkflow({ browser, ui, api, accounts, title = '�
     const detail = await fetch(api + '/feedback/tickets/' + id, {headers:{Authorization:'Bearer ' + sessions.get(name).token}})
     ticket = (await detail.json()).data.ticket
     assert.equal(ticket.title, title)
+    assert.equal(ticket.logs.at(-1).actor.split(' · ')[0], name)
     expected.push([name, label])
     assert.deepEqual(
       ticket.logs.map((e) => [e.recordedBy, e.action]),
@@ -61,13 +62,7 @@ export async function testStaffWorkflow({ browser, ui, api, accounts, title = '�
     await openAs(name, ticketUrl)
     await openTicketAction(page, label)
     const form = page.getByRole('dialog')
-    assert.deepEqual(
-      await form
-        .getByLabel('操作人员')
-        .locator('option')
-        .evaluateAll((o) => o.map((v) => v.value)),
-      [name]
-    )
+    assert.equal(await form.getByLabel('操作人员').count(), 0)
     await form.locator('textarea').fill(note)
     if (fill) await fill(form)
     const reply = commandResponse()

@@ -26,7 +26,6 @@ const {
   supplement,
 } = require('../../../../shared/feedback/materials.ts');
 const {
-  staff,
   assign,
   members,
   operators,
@@ -76,9 +75,6 @@ function names(value, max = 100) {
   );
   return [...new Set(value)];
 }
-function isStaff(name) {
-  return staff.some((s) => s.name === name);
-}
 function emptyWorkspace() {
   return {
     revision: 0,
@@ -100,13 +96,13 @@ function emptyWorkspace() {
   };
 }
 function workflow(t, p, files, workspace, user) {
-  const actor = user.admin ? field(p.actor, 100) : user.staffName;
+  const actor = user.staffName;
   check(
-    operators(t, p.label).some((s) => s.name === actor),
+    user.admin || operators(t, p.label).some((s) => s.name === actor),
     '当前账号不能办理此节点',
     403,
   );
-  const a = availableActions(t, actor, workspace.workflow).find(
+  const a = availableActions(t, user.admin ? undefined : actor, workspace.workflow).find(
     (option) => option.label === p.label,
   );
   check(a, '该工单当前不能执行此操作');
@@ -150,6 +146,7 @@ function workflow(t, p, files, workspace, user) {
   }
   check(
     applyAction(t, a, actor, evidence, {
+      admin: user.admin,
       due,
       member: p.member || undefined,
       expectedOutcome: field(p.expectedOutcome, 200, true),
@@ -183,14 +180,6 @@ function workflow(t, p, files, workspace, user) {
 
 function execute(w, kind, p, files, user) {
   const operator = user.username;
-  const roleActor = user.admin ? p.actor || operator : user.staffName;
-  if (['addTag', 'removeTag', 'urgency'].includes(kind))
-    check(
-      roleActor === user.username ||
-        roleActor === user.staffName ||
-        isStaff(roleActor),
-      '经手人员无效',
-    );
   const find = (id) => w.tickets.find((t) => t.id === id);
   const channel = (id) => w.channels.find((c) => c.id === id);
   const enabledTag = (name) =>
@@ -284,7 +273,7 @@ function execute(w, kind, p, files, user) {
     for (const name of names(p.tags || [])) {
       const tag = enabledTag(name);
       check(tag, '分类标签已停用');
-      markTag(t, tag.name, operator);
+      markTag(t, tag.name, user.staffName);
     }
     w.tickets.unshift(t);
     return t.id;
@@ -514,23 +503,23 @@ function execute(w, kind, p, files, user) {
     case 'addTag': {
       const tag = enabledTag(field(p.name, 32));
       check(tag, '请选择启用的标签');
-      const error = markTag(t, tag.name, field(roleActor, 100));
+      const error = markTag(t, tag.name, user.staffName);
       check(!error, error);
       break;
     }
     case 'removeTag':
       check(
-        t.tags.some((x) => x.key === p.key && x.authors.includes(roleActor)),
+        t.tags.some((x) => x.key === p.key && x.authors.includes(user.staffName)),
         '只能撤回自己的标记',
       );
-      withdrawTag(t, p.key, roleActor);
+      withdrawTag(t, p.key, user.staffName);
       break;
     case 'urgency':
       check(
         Object.hasOwn(urgencyNames, p.value) && t.urgency !== p.value,
         '紧急程度无效',
       );
-      changeUrgency(t, p.value, roleActor, field(p.note, 240));
+      changeUrgency(t, p.value, user.staffName, field(p.note, 240));
       break;
     default:
       check(false, '不支持此操作');
