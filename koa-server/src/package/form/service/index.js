@@ -1,7 +1,7 @@
 /* eslint-disable max-len */
 const path = require('path');
 const fs = require('fs');
-const request = require('request').defaults({ encoding: null });
+const request = require('@cypress/request').defaults({ encoding: null });
 const dayjs = require('dayjs');
 
 // 工具函数：将时间字符串或Date对象转为北京时间（UTC+8）格式

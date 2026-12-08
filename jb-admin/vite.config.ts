@@ -40,7 +40,7 @@ export default defineConfig({
         // "manualChunks is not a function"。
         manualChunks(id: string) {
           const p = id.split('\\').join('/')
-          if (p.includes('/node_modules/xlsx/') || p.includes('/node_modules/exceljs/')) {
+          if (p.includes('/node_modules/xlsx/')) {
             return 'vendor-sheet'
           }
           if (p.includes('/node_modules/vue-json-pretty/')) {

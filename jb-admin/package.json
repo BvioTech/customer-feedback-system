@@ -15,15 +15,13 @@
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.2",
     "@fast-crud/fast-crud": "^1.19.2",
-    "@fast-crud/fast-extends": "^1.19.2",
     "@fast-crud/ui-element": "^1.19.2",
     "@fast-crud/ui-interface": "^1.19.2",
     "@popperjs/core": "^2.11.8",
     "@vueuse/core": "^15.0.0",
-    "axios": "^1.20.0",
+    "axios": "^1.22.0",
     "dayjs": "^1.11.23",
     "element-plus": "^2.14.6",
-    "exceljs": "^4.4.0",
     "hotkeys-js": "^4.0.8",
     "js-cookie": "^3.0.8",
     "lodash": "^4.18.1",
@@ -35,7 +33,7 @@
     "vue-json-pretty": "^2.6.0",
     "vue-router": "^5.3.1",
     "vuedraggable": "^4.1.0",
-    "xlsx": "^0.18.5"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "@tsconfig/node22": "^22.0.6",
@@ -57,11 +55,17 @@
     "playwright-core": "^1.63.0",
     "prettier": "^3.9.9",
     "typescript": "5.9.3",
-    "vite": "^8.3.1",
+    "vite": "^8.4.1",
     "vitest": "^5.0.1",
     "vue-tsc": "^3.3.11"
   },
   "engines": {
     "node": ">=22"
+  },
+  "resolutions": {
+    "**/xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+  },
+  "overrides": {
+    "xlsx": "$xlsx"
   }
 }
