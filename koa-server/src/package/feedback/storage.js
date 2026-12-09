@@ -195,26 +195,16 @@ function projectRow(t) {
 }
 async function project(changed) {
   if (!changed.length) return;
-  await tickets().bulkWrite(
-    changed.map((t) => ({
-      updateOne: {
-        filter: { _id: t.id },
-        upsert: true,
-        update: [
-          {
-            $replaceWith: {
-              $cond: [
-                { $lte: [{ $ifNull: ['$revision', 0] }, t.revision] },
-                { $literal: projectRow(t) },
-                '$$ROOT',
-              ],
-            },
-          },
-        ],
-      },
-    })),
-    { ordered: false },
-  );
+  const rows = changed.map(projectRow);
+  const collection = tickets();
+  // Create missing rows first. An equal revision can refresh a legacy projection,
+  // but a slower replay must never overwrite a newer revision.
+  await collection.bulkWrite(rows.map(row => ({
+    updateOne: { filter: { _id: row._id }, update: { $setOnInsert: row }, upsert: true },
+  })), { ordered: false });
+  await collection.bulkWrite(rows.map(row => ({
+    replaceOne: { filter: { _id: row._id, revision: { $lte: row.revision } }, replacement: row },
+  })), { ordered: false });
 }
 async function read() {
   await indexes();
@@ -464,39 +454,50 @@ async function list(query) {
     不进入研发: { 'resolution.category': '评审不通过' },
     已完成: { stage: '已结案', task: { $ne: null }, 'resolution.stoppedAt': null },
   };
-  const countFacets = Object.fromEntries(buckets.map(name => [name, [
-    { $match: bucketMatch[name] }, { $count: 'total' },
-  ]]));
-  if (!buckets.length) countFacets.count = [{ $count: 'total' }];
+  const inBucket = name => name && Object.keys(bucketMatch[name]).length
+    ? { $and: [where, bucketMatch[name]] }
+    : where;
+  const collection = tickets();
+  const selected = inBucket(bucket);
   const positive = (v, d) => (Number.isSafeInteger(Number(v)) && Number(v) > 0 ? Number(v) : d);
   const size = Math.min(100, positive(query.size, 50));
   let page = Math.min(1000000, positive(query.page, 1));
-  // Count and page come from the same stream, even when a concurrent handoff
-  // moves a ticket out of this queue. Clamp an obsolete page and query it again.
   for (;;) {
-    const result = await tickets()
-      .aggregate([
-        { $match: where },
-        { $sort: sort },
-        {
-          $facet: {
-            ...countFacets,
-            items: [
-              ...(bucket ? [{ $match: bucketMatch[bucket] }] : []),
-              { $skip: (page - 1) * size },
-              { $limit: size },
-              { $project: projection },
-              { $set: { logs: { $slice: ['$logs', -1] } } },
-            ],
-          },
-        },
-      ])
-      .next();
-    const total = result[bucket || 'count'][0]?.total || 0;
-    const counts = Object.fromEntries(buckets.map(name => [name, result[name][0]?.total || 0]));
-    const last = Math.max(1, Math.ceil(total / size));
-    if (page <= last) return { items: result.items, total, page, revision: state.revision, ...(buckets.length > 0 && { counts }) };
-    page = last;
+    const counts = Object.fromEntries(await Promise.all(buckets.map(async name =>
+      [name, await collection.countDocuments(inBucket(name))],
+    )));
+    const total = bucket ? counts[bucket] : await collection.countDocuments(selected);
+    page = Math.min(page, Math.max(1, Math.ceil(total / size)));
+    const items = await collection.find(selected, { projection: { ...projection, logs: { $slice: -1 } } })
+      .sort(sort).skip((page - 1) * size).limit(size).toArray();
+    if (items.length || page === 1) {
+      return { items, total, page, revision: state.revision, ...(buckets.length > 0 && { counts }) };
+    }
+    // A concurrent handoff emptied this page after the count.
+    page--;
+  }
+}
+// Scan by file ID so a prefix of referenced files cannot hide older orphans.
+// The chunk index starts with files_id; advancing past the last ID also skips
+// the rest of a large file's chunks. Only IDs cross the database connection.
+async function collectOrphans(collection, key, cutoff, candidates) {
+  const limit = 200;
+  let after;
+  while (candidates.size < limit) {
+    const range = { $lt: cutoff };
+    if (after) range.$gt = after;
+    const rows = await collection.find({ [key]: range }, { projection: { _id: 0, [key]: 1 } })
+      .sort({ [key]: 1 }).limit(limit).toArray();
+    if (!rows.length) break;
+    const ids = new Map(rows.map(row => [row[key].toHexString(), row[key]]));
+    const refs = await journal().distinct('blobIds', { blobIds: { $in: [...ids.keys()] } });
+    for (const ref of refs) ids.delete(ref);
+    for (const [hex, id] of ids) {
+      candidates.set(hex, id);
+      if (candidates.size === limit) break;
+    }
+    if (rows.length < limit) break;
+    after = rows.at(-1)[key];
   }
 }
 // The journal revision fences cleanup against an upload committing in another
@@ -506,43 +507,18 @@ async function reapAttachments(now = Date.now()) {
   const cutoff = mongoose.Types.ObjectId.createFromTime(Math.floor((now - 24 * 3600000) / 1000));
   const chunks = db.collection('feedback_files.chunks'),
     files = db.collection('feedback_files.files');
-  const candidates = await chunks
-    .aggregate(
-      [
-        { $match: { files_id: { $type: 'objectId', $lt: cutoff } } },
-        { $group: { _id: '$files_id' } },
-        {
-          $unionWith: {
-            coll: 'feedback_files.files',
-            pipeline: [{ $match: { _id: { $lt: cutoff } } }, { $project: { _id: 1 } }],
-          },
-        },
-        { $group: { _id: '$_id' } },
-        { $set: { hex: { $toString: '$_id' } } },
-        {
-          $lookup: {
-            from: 'feedback_commits',
-            localField: 'hex',
-            foreignField: 'blobIds',
-            pipeline: [{ $project: { _id: 1 } }, { $limit: 1 }],
-            as: 'refs',
-          },
-        },
-        { $match: { refs: { $size: 0 } } },
-        { $limit: 200 },
-      ],
-      { allowDiskUse: true },
-    )
-    .toArray();
-  if (!candidates.length) return 0;
-  const ids = candidates.map((c) => c.hex);
+  const candidates = new Map();
+  await collectOrphans(files, '_id', cutoff, candidates);
+  await collectOrphans(chunks, 'files_id', cutoff, candidates);
+  if (!candidates.size) return 0;
+  const ids = [...candidates.keys()];
   for (;;) {
     const state = await read();
     const refs = await journal().distinct('blobIds', { blobIds: { $in: ids } });
-    const unused = candidates.filter((c) => !refs.includes(c.hex));
+    const unused = ids.filter(id => !refs.includes(id));
     if (!unused.length) return 0;
     const marked = await journal().distinct('retiredBlobIds', { retiredBlobIds: { $in: ids } });
-    const retiredBlobIds = unused.map((c) => c.hex).filter((id) => !marked.includes(id));
+    const retiredBlobIds = unused.filter(id => !marked.includes(id));
     if (retiredBlobIds.length) {
       try {
         await journal().insertOne(
@@ -564,7 +540,7 @@ async function reapAttachments(now = Date.now()) {
         throw error;
       }
     }
-    const objects = unused.map((c) => c._id);
+    const objects = unused.map(id => candidates.get(id));
     await files.deleteMany({ _id: { $in: objects } });
     await chunks.deleteMany({ files_id: { $in: objects } });
     return objects.length;
