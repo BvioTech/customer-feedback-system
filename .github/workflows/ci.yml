@@ -1,0 +1,152 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # 一体化镜像：后台构建产物打进后端的 public/admin，一个容器同时提供 API 和 /admin/
+  build-image:
+    name: 构建镜像并验证启动
+    runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:6
+        ports:
+          - 27017:27017
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: 构建
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          # GitHub 的 runner 不在国内，走官方源比 npmmirror 快
+          build-args: |
+            NPM_REGISTRY=https://registry.yarnpkg.com
+          tags: |
+            customer-feedback-system:ci
+            customer-feedback-system:${{ github.sha }}
+          # 先验证本地镜像，再将同一镜像交给发布作业
+          push: false
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: 启动容器并等待接口就绪
+        run: |
+          docker run -d --name app \
+            --network "${{ job.services.mongo.network }}" \
+            -p 8080:80 \
+            -e MONGO_URL=mongodb://mongo:27017/ci_feedback \
+            -e JWT_SECRET="$(openssl rand -hex 32)" \
+            -e ADMIN_PASSWORD="$(openssl rand -hex 24)" \
+            -e PORT=80 \
+            customer-feedback-system:ci
+          # /dict 不需要鉴权，用来等 initDbData 建好内置角色
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/dict > /dev/null; then
+              echo "服务就绪"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::容器 120 秒内没有就绪"
+          docker logs app
+          exit 1
+
+      - name: 校验后台静态产物已打进镜像
+        run: |
+          curl -fsS http://127.0.0.1:8080/admin/ | grep -q '<div id="app">'
+          docker run --rm --entrypoint sh customer-feedback-system:ci \
+            -c 'test -f /app/public/admin/index.html && echo "public/admin/index.html 存在"'
+
+      - name: 失败时打印容器日志
+        if: failure()
+        run: docker logs app || true
+
+      - name: 保存验证通过的镜像
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        run: docker save customer-feedback-system:ci | gzip -1 > "$RUNNER_TEMP/feedback-image.tar.gz"
+
+      - name: 将镜像交给发布作业
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        uses: actions/upload-artifact@v4
+        with:
+          name: feedback-image
+          path: ${{ runner.temp }}/feedback-image.tar.gz
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
+  publish-image:
+    name: 发布到 Amazon ECR
+    needs: build-image
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+    steps:
+      - name: 确定镜像标签和仓库
+        id: target
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$ECR_REPOSITORY" in
+            customer-feedback-system|*/customer-feedback-system) ;;
+            *) echo "::error::ECR_REPOSITORY 必须指向 customer-feedback-system 专用仓库"; exit 1 ;;
+          esac
+          tag="$GITHUB_SHA"
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            tag="${GITHUB_REF_NAME#v}"
+          fi
+          if [[ ! "$tag" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
+            echo "::error::无效的 Docker 标签"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: feedback-image
+          path: ${{ runner.temp }}
+
+      - name: 加载已验证的镜像
+        run: docker load -i "$RUNNER_TEMP/feedback-image.tar.gz"
+
+      - name: 通过 GitHub OIDC 登录 AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - uses: aws-actions/amazon-ecr-login@v2
+        id: ecr
+
+      - name: 推送镜像
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          IMAGE_TAG: ${{ steps.target.outputs.tag }}
+        run: |
+          set -euo pipefail
+          image="$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
+          docker tag customer-feedback-system:ci "$image"
+          docker push "$image"
+          echo "Published \`$image\`" >> "$GITHUB_STEP_SUMMARY"
