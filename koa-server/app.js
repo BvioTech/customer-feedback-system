@@ -38,6 +38,14 @@ const port = process.env.PORT || 16000;
 
 const redis = new Redis().getInstance();
 
+// The listener opens only after database initialization. Keep routine probes
+// out of the business authentication and request logging middleware.
+app.use((ctx, next) => {
+  if (ctx.method !== 'GET' || ctx.path !== '/healthz') return next();
+  ctx.set('Cache-Control', 'no-store');
+  ctx.body = { status: 'ok' };
+});
+
 // Middlevare
 app.use(cors());
 

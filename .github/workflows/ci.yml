@@ -56,9 +56,8 @@ jobs:
             -e ADMIN_PASSWORD="$(openssl rand -hex 24)" \
             -e PORT=80 \
             customer-feedback-system:ci
-          # /dict 不需要鉴权，用来等 initDbData 建好内置角色
           for i in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:8080/dict > /dev/null; then
+            if curl -fsS http://127.0.0.1:8080/healthz | jq -e '.status == "ok"' > /dev/null; then
               echo "服务就绪"
               exit 0
             fi
@@ -67,6 +66,9 @@ jobs:
           echo "::error::容器 120 秒内没有就绪"
           docker logs app
           exit 1
+
+      - name: 验证管理员工单查询及附件清理兼容性
+        run: docker exec -i app node < .github/scripts/check-feedback-storage.cjs
 
       - name: 校验后台静态产物已打进镜像
         run: |

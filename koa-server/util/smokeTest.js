@@ -68,12 +68,10 @@ async function waitUp(timeoutMs = 25000) {
   while (Date.now() < deadline) {
     try {
       // eslint-disable-next-line no-await-in-loop
-      await fetch(`${BASE}/dict`, { signal: AbortSignal.timeout(2000) });
-      return true;
-    } catch (e) {
-      // eslint-disable-next-line no-await-in-loop
-      await sleep(400);
-    }
+      const res = await fetch(`${BASE}/healthz`, { signal: AbortSignal.timeout(2000) });
+      if (res.status === 200 && (await res.json()).status === 'ok') return true;
+    } catch { /* The listener may still be starting. */ }
+    await sleep(400);
   }
   return false;
 }
@@ -83,7 +81,7 @@ async function main() {
   const up = await waitUp();
   check('服务启动并监听端口', up, up ? BASE : serverLog.slice(-600));
   if (!up) return;
-  await sleep(2500); // 等 initDbData 建好内置角色和 admin
+  check('匿名字典请求仍需鉴权', (await GET('/dict')).code === 401);
 
   // ============ 登录与鉴权 ============
   group('登录与鉴权');
