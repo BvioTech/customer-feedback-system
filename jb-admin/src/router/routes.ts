@@ -71,7 +71,8 @@ export const routes = [
   { path: '/feedback/deliveries', redirect: '/feedback/tasks' },
   { path: '/feedback/channels', redirect: { path: '/feedback/management', query: { tab: 'channels' } } },
   { path: '/feedback/management', name: 'Feedback_management', meta: {key: 'Feedback_management', title: '业务管理', auth: true}, component: () => import('@/views/feedback/BusinessManagement.vue') },
-  ...feedbackPages.filter(p => p.key !== 'workbench' && p.key !== 'management').map(p => ({
+  { path: '/feedback/insights', name: 'Feedback_insights', meta: {title: '数据分析', auth: true, section: 'insights'}, component: () => import('@/views/feedback/AgentInsights.vue') },
+  ...feedbackPages.filter(p => p.key !== 'workbench' && p.key !== 'management' && p.key !== 'insights').map(p => ({
     path: '/feedback/' + p.key, name: 'Feedback_' + p.key,
     meta: {title: p.title, auth: true, section: p.key},
     component: () => import('@/views/feedback/FeedbackWorkbench.vue')

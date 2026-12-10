@@ -8,6 +8,7 @@ const store = require('../storage');
 const base = require('../feishu-base');
 const documentImport = require('../feishu-document');
 const org = require('../feishu-org');
+const analyst = require('../agent');
 const { connect } = require('../feishu-client');
 const multipart = koaBody({
   multipart: true,
@@ -181,6 +182,15 @@ module.exports = {
   '重建检索@POST /reindex': endpoint(async (ctx, user) => {
     check(user.admin, '需要管理员权限', 403);
     ctx.success(await store.reindex());
+  }),
+  '数据分析@POST /agent': endpoint(async (ctx, user) => {
+    const body = ctx.request.body || {};
+    ctx.success(await analyst.ask({
+      question: body.question,
+      history: body.history,
+      model: body.model,
+      userId: user.id,
+    }));
   }),
   '下载材料@GET /files/:id': endpoint(async (ctx) => {
     const { item, stream } = await store.file(ctx.params.id);
