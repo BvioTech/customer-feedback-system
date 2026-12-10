@@ -22,7 +22,7 @@ function configuredModel(model = chatModels()[0]) {
       outputTokenField: 'max_tokens',
       route: {
         key: 'atlascloud/' + model, provider: 'atlascloud', channel: 'default', model,
-        protocol: 'chat_completions', contextWindow: 131072, maxOutputTokens: 8192,
+        protocol: 'chat_completions', contextWindow: 1048576, maxOutputTokens: 131072,
         capabilities: { images: false, files: false, tools: true, structuredOutput: false },
       },
     });
