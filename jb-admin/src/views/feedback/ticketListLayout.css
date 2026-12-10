@@ -43,3 +43,15 @@
     box-shadow: inset 0 -1px var(--el-border-color-light);
   }
 }
+
+.last-note {
+  display: block;
+  margin-top: 2px;
+  font-style: normal;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 190px;
+}

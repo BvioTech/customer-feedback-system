@@ -6,7 +6,7 @@
         clearable
         :prefix-icon="Search"
         :aria-label="searchLabel"
-        placeholder="搜索编号、标题、产品或经办人"
+        placeholder="搜索编号、标题、原话、备注或经办人"
       />
       <select class="feedback-select" v-model="filters.priority" aria-label="优先级筛选">
         <option>全部优先级</option>

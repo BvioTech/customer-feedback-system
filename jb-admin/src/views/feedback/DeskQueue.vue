@@ -79,6 +79,7 @@
               </td>
               <td data-label="最近处置">
                 {{ latest(t)?.action || '待登记' }}<small>{{ latest(t)?.at }}</small>
+                <em v-if="lastNote(t)" class="last-note">{{ lastNote(t) }}</em>
               </td>
               <td data-label="处理时限" :class="{ late: t.stage !== '已结案' && dueTime(t) < now }">
                 {{ dueText(t, now) }}
@@ -130,6 +131,10 @@ const emit = defineEmits<{
   intake: []
 }>()
 const session = useFeedbackSession()
+function lastNote(t: Ticket) {
+  const entry = latest(t, ['内部备注'])
+  return entry ? entry.detail.split('\n')[0].slice(0, 42) : ''
+}
 const { view, listPage, listSize } = storeToRefs(session)
 const now = ref(Date.now())
 let timer: ReturnType<typeof setInterval>
