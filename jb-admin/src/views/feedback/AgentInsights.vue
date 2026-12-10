@@ -77,7 +77,7 @@ async function ask(question: string) {
       url: '/feedback/agent',
       method: 'post',
       data: { question: text, history },
-      timeout: 120000
+      timeout: 0
     })) as unknown as { text: string }
     messages.value = [...messages.value, { role: 'assistant', text: data.text || '（没有返回内容）' }]
   } catch (e) {

@@ -22,7 +22,7 @@ function configuredModel(model = chatModels()[0]) {
       outputTokenField: 'max_tokens',
       route: {
         key: 'atlascloud/' + model, provider: 'atlascloud', channel: 'default', model,
-        protocol: 'chat_completions', contextWindow: 32768, maxOutputTokens: 4096,
+        protocol: 'chat_completions', contextWindow: 131072, maxOutputTokens: 8192,
         capabilities: { images: false, files: false, tools: true, structuredOutput: false },
       },
     });
@@ -35,16 +35,21 @@ function configuredModel(model = chatModels()[0]) {
 }
 
 // One business action owns its agent, caller identity and in-memory session.
-async function runBusinessAgent(definition, { input, userId, context = {}, model, signal, sessionId, onEvent, timeoutMs = 60000 }) {
+async function runBusinessAgent(definition, { input, userId, context = {}, model, signal, sessionId, onEvent, limits, timeoutMs = 0 }) {
   if (!userId) throw Object.assign(new Error('请先登录'), { status: 401 });
-  const deadline = AbortSignal.timeout(timeoutMs);
+  const signals = [signal, timeoutMs > 0 ? AbortSignal.timeout(timeoutMs) : null].filter(Boolean);
   const agent = createAgent({
     ...definition,
     model: model || configuredModel(),
     principal: { principalKey: String(userId), scopeKey: definition.id },
   });
   try {
-    const options = { context, sessionId, signal: signal ? AbortSignal.any([signal, deadline]) : deadline };
+    const options = {
+      context,
+      sessionId,
+      ...(limits ? { limits } : {}),
+      signal: signals.length ? (signals.length > 1 ? AbortSignal.any(signals) : signals[0]) : undefined,
+    };
     let result;
     if (onEvent) {
       const handle = await agent.send({ ...options, input });
