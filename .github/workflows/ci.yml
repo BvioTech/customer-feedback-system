@@ -27,6 +27,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: 验证生产镜像更新脚本
+        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'
+
       - uses: docker/setup-buildx-action@v3
 
       - name: 构建
@@ -100,6 +103,8 @@ jobs:
     needs: build-image
     if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.publish.outputs.digest }}
     permissions:
       contents: read
       id-token: write
@@ -143,6 +148,7 @@ jobs:
         id: ecr
 
       - name: 推送镜像
+        id: publish
         env:
           REGISTRY: ${{ steps.ecr.outputs.registry }}
           IMAGE_TAG: ${{ steps.target.outputs.tag }}
@@ -151,4 +157,106 @@ jobs:
           image="$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
           docker tag customer-feedback-system:ci "$image"
           docker push "$image"
+          digest="$(aws ecr batch-get-image --repository-name "$ECR_REPOSITORY" \
+            --image-ids "imageTag=$IMAGE_TAG" --query 'images[0].imageId.imageDigest' --output text)"
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::无法读取已发布镜像的 digest"
+            exit 1
+          fi
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
           echo "Published \`$image\`" >> "$GITHUB_STEP_SUMMARY"
+
+  update-infra:
+    name: 更新生产 GitOps 镜像
+    needs: publish-image
+    # main 自动部署；PR 只验证，版本标签仍只发布镜像。
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: app
+
+      - name: 检查跨仓库写入凭据
+        env:
+          INFRA_TOKEN: ${{ secrets.HELM_REPO_TOKEN }}
+        run: |
+          if [[ -z "$INFRA_TOKEN" ]]; then
+            echo "::error::请配置 HELM_REPO_TOKEN，授予 BvioTech/violoop-terraform-infra Contents 读写权限"
+            exit 1
+          fi
+
+      - name: 仅部署仍为 main 最新版本的构建
+        id: current
+        run: |
+          set -euo pipefail
+          latest="$(git -C app ls-remote origin refs/heads/main | cut -f1)"
+          if [[ "$latest" == "$GITHUB_SHA" ]]; then
+            echo 'deploy=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'deploy=false' >> "$GITHUB_OUTPUT"
+            echo 'Skipped superseded application commit.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: 检出生产资源清单
+        if: steps.current.outputs.deploy == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: BvioTech/violoop-terraform-infra
+          ref: main
+          token: ${{ secrets.HELM_REPO_TOKEN }}
+          path: infra
+          fetch-depth: 0
+
+      - name: 更新固定 digest 与源提交
+        if: steps.current.outputs.deploy == 'true'
+        env:
+          IMAGE_DIGEST: ${{ needs.publish-image.outputs.digest }}
+        run: python3 app/.github/scripts/update_infra_image.py infra "$IMAGE_DIGEST" "$GITHUB_SHA"
+
+      - name: 验证生产清单
+        if: steps.current.outputs.deploy == 'true'
+        uses: azure/setup-kubectl@v4
+        with:
+          version: 'v1.34.1'
+
+      - name: 渲染生产清单
+        if: steps.current.outputs.deploy == 'true'
+        run: |
+          git -C infra diff --check
+          kubectl kustomize infra/argocd/manifests/customer-feedback-system-prod > "$RUNNER_TEMP/feedback-prod.yaml"
+
+      - name: 提交并推送生产镜像变更
+        if: steps.current.outputs.deploy == 'true'
+        working-directory: infra
+        env:
+          IMAGE_DIGEST: ${{ needs.publish-image.outputs.digest }}
+        run: |
+          set -euo pipefail
+          manifest=argocd/manifests/customer-feedback-system-prod/kustomization.yaml
+          if git diff --quiet -- "$manifest"; then
+            echo 'Production image is already current.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- "$manifest"
+          git commit -m "chore(feedback): deploy ${GITHUB_SHA:0:12}"
+          for attempt in 1 2 3; do
+            latest="$(git -C ../app ls-remote origin refs/heads/main | cut -f1)"
+            if [[ "$latest" != "$GITHUB_SHA" ]]; then
+              echo 'Skipped superseded application commit.' >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if git push origin HEAD:main; then
+              echo "Updated production to \`$IMAGE_DIGEST\`; Argo CD will sync automatically." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if [[ "$attempt" -lt 3 ]]; then
+              git pull --rebase origin main
+            fi
+          done
+          echo '::error::无法推送生产资源清单'
+          exit 1
