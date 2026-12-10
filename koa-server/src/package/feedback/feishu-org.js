@@ -49,7 +49,7 @@ async function allDepartments() {
       if (seen.has(item.open_department_id)) continue;
       seen.set(item.open_department_id, {
         id: item.open_department_id,
-        name: item.name,
+        name: item.name || '部门 ' + String(item.open_department_id).slice(-4),
         members: item.member_count || 0,
         parent,
       });

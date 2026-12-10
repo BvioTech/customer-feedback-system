@@ -39,7 +39,7 @@
         <label v-for="item in departments" :key="item.id" :class="{ on: selected.includes(item.id) }">
           <input type="checkbox" :checked="selected.includes(item.id)" @change="toggle(item.id)" />
           <span>{{ item.name }}</span>
-          <em>{{ item.members }} 人</em>
+          <em>{{ item.members ? item.members + ' 人' : '人数待同步' }}</em>
         </label>
       </div>
       <p v-else class="hint">读取通讯录后可选择部门；默认同步全部部门。</p>
