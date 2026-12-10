@@ -34,12 +34,24 @@ type Workspace = {
   groups?: Group[]
   catalog?: Tag[]
   channels?: IntakeChannel[]
+  notify?: NotifySettings
 }
 type Viewer = { username: string; staffName: string; admin: boolean }
+export type NotifySettings = {
+  assign: boolean
+  mention: boolean
+  due: boolean
+  inapp: boolean
+  feishu: boolean
+  dueMinutes: number
+}
 export const useFeedbackSession = defineStore('feedback', () => {
   const workflow = ref(defaultWorkflow())
   const productDirectory = ref(defaultDirectory())
   const feishuSources = ref<FeishuSource[]>([])
+  const notify = ref<NotifySettings>({
+    assign: true, mention: true, due: true, inapp: true, feishu: true, dueMinutes: 120
+  })
   const activeStaff = ref<string[]>([])
   const tickets = ref<Ticket[]>([]),
     groups = ref<Group[]>([]),
@@ -115,6 +127,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
     viewer.value = undefined
     activeStaff.value = []
     feishuSources.value = []
+    notify.value = { assign: true, mention: true, due: true, inapp: true, feishu: true, dueMinutes: 120 }
     workflow.value = defaultWorkflow()
     productDirectory.value = defaultDirectory()
     tickets.value = []
@@ -148,6 +161,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
     if (state.channels) channels.value = state.channels
     if (state.catalog) catalog.value = state.catalog
     if (state.workflow) workflow.value = state.workflow
+    if (state.notify) notify.value = state.notify
     if (state.productDirectory) productDirectory.value = state.productDirectory
     revision = state.revision
   }
@@ -248,6 +262,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
     productDirectory,
     activeStaff,
     feishuSources,
+    notify,
     tickets,
     groups,
     channels,
