@@ -330,7 +330,13 @@ async function write(kind, p, uploads, revision, requestId, user) {
       try {
         await journal().insertOne(commit, { writeConcern: { w: 'majority' } });
         ambiguous = true; // projection/read failures must never remove committed attachments
-        return { state: await read(), id: payload.resultId };
+        const next = await read();
+        try {
+          await require('./feishu-sync').enqueue(payload.resultId, next);
+        } catch (error) {
+          require('../../../util/log').error('Feedback Feishu writeback enqueue: ' + error.message);
+        }
+        return { state: next, id: payload.resultId };
       } catch (error) {
         if (error.code === 11000 && !ambiguous) continue; // revalidate on the winning revision
         ambiguous = true;

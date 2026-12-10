@@ -127,4 +127,4 @@ async function importRecord(p, save, registered) {
   };
   return withMaterials(row.attachments, conn.headers, (files) => save(row, origin, files));
 }
-module.exports = { preview, importRecord, source };
+module.exports = { preview, importRecord, source, mapRecord };
