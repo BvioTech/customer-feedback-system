@@ -13,6 +13,10 @@
               })
             }}
             · {{ session.tickets.length }} 张工单
+            <button class="meta-link" type="button" @click="go('work')">我的待办 {{ myWork.length }}</button>
+            <button v-if="urgent.length" class="meta-link warn" type="button" @click="showUrgent">
+              临期与超时 {{ urgent.length }}
+            </button>
           </p>
         </div>
         <div class="home-actions">
@@ -97,6 +101,7 @@
                 <span class="ticket-summary">
                   <strong>{{ row.ticket.title }}</strong>
                   <span class="ticket-meta"><small>{{ row.event.action }} · {{ row.event.actor }}</small><time>{{ row.event.at }}</time></span>
+                  <small v-if="clip(row.event.detail)" class="note-line">{{ clip(row.event.detail) }}</small>
                   <small>当前处置人 · {{ currentHandler(row.ticket) }}</small>
                 </span>
                 <el-icon class="row-arrow" aria-hidden="true"><ArrowRight /></el-icon>
@@ -206,6 +211,26 @@ const calendar = computed(() => [
 ])
 function go(path: string) {
   router.push('/feedback/' + path)
+}
+function clip(text?: string, max = 52) {
+  const line = String(text || '').split('\n')[0].trim()
+  return line.length > max ? line.slice(0, max) + '…' : line
+}
+const myWork = computed(() => {
+  const me = session.viewer?.staffName || ''
+  if (!me) return []
+  return session.tickets.filter((t) => {
+    if (t.stage === '已结案') return false
+    if (t.awaitingInfo) return t.awaitingInfo.collector === me
+    if (t.target?.member) return t.target.member === me
+    return t.owner === me
+  })
+})
+function showUrgent() {
+  session.search = ''
+  session.view = '全部工单'
+  session.timeScope = '临期'
+  go('workbench')
 }
 function ticketLocation(id: string, tab?: 'history') {
   return { name: 'FeedbackTicket', params: { id }, query: { origin: 'home', tab } }
@@ -404,6 +429,27 @@ time {
   overflow-wrap: anywhere;
 }
 .ticket-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 12px; }
+.meta-link {
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-regular);
+  font-size: 12px;
+  line-height: 20px;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.meta-link:hover { background: var(--el-fill-color); }
+.meta-link.warn { color: var(--el-color-warning); background: var(--el-color-warning-light-9); }
+.note-line {
+  color: var(--el-text-color-regular);
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
 .ticket-meta time { font-variant-numeric: tabular-nums; }
 .ticket-summary strong {
   font-weight: 600;

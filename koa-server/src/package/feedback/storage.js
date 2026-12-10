@@ -153,6 +153,10 @@ function projectRow(t) {
   const text = [
     t.id,
     t.title,
+    quote,
+    ...Object.values(context || {}),
+    ...logs.flatMap((entry) => [entry.action, entry.actor, entry.detail, entry.flow?.reason]),
+    ...materials.flatMap((m) => [m.description, ...(m.files || []).map((f) => f.name)]),
     t.source,
     t.task?.id,
     t.owner,
@@ -569,4 +573,17 @@ async function workflowHistory(before) {
     .toArray();
   return { items: records.slice(0, 10).map((r) => r.settings.workflow), more: records.length > 10 };
 }
-module.exports = { read, write, file, list, workspace, workflowHistory, reapAttachments };
+async function reindex() {
+  await indexes();
+  let state = emptyWorkspace();
+  for await (const commit of journal().find({}).sort({ _id: 1 })) {
+    state = replay(state, commit).next;
+  }
+  await tickets().deleteMany({
+    _id: { $nin: state.tickets.map((t) => t.id) },
+  });
+  await project(state.tickets);
+  cache = state;
+  return { tickets: state.tickets.length, revision: state.revision };
+}
+module.exports = { read, write, file, list, workspace, workflowHistory, reapAttachments, reindex };
