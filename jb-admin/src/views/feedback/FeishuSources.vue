@@ -13,7 +13,7 @@
           <strong>{{ item.name }}</strong
           ><small
             >{{ item.type === 'base' ? '多维表格' : '云文档' }} ·
-            {{ item.enabled ? '已启用' : '已停用' }}</small
+            {{ item.enabled ? '已启用' : '已停用' }} · {{ syncLabel(item) }}</small
           >
         </div>
         <a :href="item.url" target="_blank" rel="noopener noreferrer">打开飞书</a>
@@ -50,6 +50,16 @@
           </select></label
         >
         <small v-if="type === 'base'">登记范围是整个多维表格，包括其中各个数据表。</small>
+        <label v-if="type === 'base'"
+          >同步方式<select v-model="sync" class="feedback-select">
+            <option value="off">不自动同步（只手动导入）</option>
+            <option value="in">自动接入新记录</option>
+            <option value="both">自动接入并回写工单进度</option>
+          </select></label
+        >
+        <small v-if="type === 'base'"
+          >自动接入每 15 分钟扫描一次新记录；回写在工单办理后 30 秒内推送到多维表格。</small
+        >
         <label class="enabled"><input v-model="enabled" type="checkbox" />允许员工从此来源导入</label>
         <p v-if="error" role="alert">{{ error }}</p>
         <footer>
@@ -76,6 +86,7 @@ const name = ref(''),
   url = ref(''),
   type = ref<FeishuSource['type']>('docx'),
   enabled = ref(true),
+  sync = ref<NonNullable<FeishuSource['sync']>>('off'),
   error = ref('')
 watch(url, (value) => {
   try {
@@ -86,12 +97,17 @@ watch(url, (value) => {
     /* The address is still being entered. */
   }
 })
+function syncLabel(item: FeishuSource) {
+  if (item.type !== 'base') return '不参与同步'
+  return item.sync === 'both' ? '接入并回写' : item.sync === 'in' ? '仅自动接入' : '不自动同步'
+}
 function edit(item?: FeishuSource) {
   original.value = item ? { ...item } : null
   name.value = item?.name || ''
   url.value = item?.url || ''
   type.value = item?.type || 'docx'
   enabled.value = item?.enabled ?? true
+  sync.value = item?.sync || 'off'
   error.value = ''
   open.value = true
 }
@@ -103,6 +119,7 @@ async function save() {
       url: url.value,
       type: type.value,
       enabled: enabled.value,
+      sync: type.value === 'base' ? sync.value : 'off',
       original: original.value
     },
     [],

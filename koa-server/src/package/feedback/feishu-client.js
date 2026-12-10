@@ -41,13 +41,13 @@ function sourceCatalog(registered = []) {
       try {
         const link = parseLink(raw.trim());
         const name = (type === 'base' ? '多维表格' : '文档') + ' · ' + link.token.slice(-6);
-        entries.set(link.url, { url: link.url, type, name, enabled: true });
+        entries.set(link.url, { url: link.url, type, name, enabled: true, sync: 'off' });
       } catch {
         /* Ignore malformed deployment entries. */
       }
     }
   }
-  for (const item of registered) entries.set(item.url, item);
+  for (const item of registered) entries.set(item.url, { sync: 'off', ...item });
   return [...entries.values()];
 }
 function allowedTypes(link, registered) {

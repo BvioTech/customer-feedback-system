@@ -15,7 +15,13 @@ export interface IntakeChannel {
   members: string[]
   enabled: boolean
 }
-export type FeishuSource = {name:string; url:string; type:'docx'|'base'; enabled:boolean}
+export type FeishuSource = {
+  name: string
+  url: string
+  type: 'docx' | 'base'
+  enabled: boolean
+  sync?: 'off' | 'in' | 'both'
+}
 type Tag = { key: string; name: string; enabled: boolean }
 type Group = { id: string; title: string; ids: string[] }
 type Workspace = {
