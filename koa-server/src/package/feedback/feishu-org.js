@@ -112,6 +112,46 @@ async function preview(departmentIds) {
     existing,
   };
 }
+async function importMembers(list) {
+  const appId = String(process.env.FEISHU_APP_ID || '').trim();
+  const tenant = String(process.env.FEISHU_TENANT_KEY || '').trim();
+  check(appId && tenant, '工作台尚未配置飞书企业标识', 503);
+  check(Array.isArray(list) && list.length > 0, '没有需要导入的成员', 400);
+  check(list.length <= 500, '一次最多导入 500 人', 400);
+  let created = 0;
+  let skipped = 0;
+  for (const item of list) {
+    const openId = String(item?.openId || '').trim();
+    const name = String(item?.name || '').trim();
+    if (!openId || !name) {
+      skipped += 1;
+      continue;
+    }
+    const key = identity(appId, tenant, openId);
+    if (await Account.findOne({ feishuIdentity: key })) {
+      skipped += 1;
+      continue;
+    }
+    const roster = staff.find((person) => person.name === name);
+    try {
+      await Account.create({
+        username: 'fs_' + key.slice(0, 24),
+        name,
+        email: String(item?.email || '').trim() || undefined,
+        role: 'user',
+        status: 'active',
+        openid: openId,
+        feishuIdentity: key,
+        ...(roster ? { feedbackStaffId: roster.id } : {}),
+      });
+      created += 1;
+    } catch (error) {
+      if (error.code === 11000) skipped += 1;
+      else throw error;
+    }
+  }
+  return { created, skipped, total: list.length };
+}
 async function provision(departmentIds) {
   const appId = process.env.FEISHU_APP_ID;
   const tenant = process.env.FEISHU_TENANT_KEY;
@@ -151,4 +191,4 @@ async function provision(departmentIds) {
   }
   return { created, skipped, total: members.length };
 }
-module.exports = { preview, provision, allDepartments, identity };
+module.exports = { preview, provision, importMembers, allDepartments, identity };
