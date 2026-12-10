@@ -152,6 +152,22 @@ function execute(w, kind, p, files, user) {
     w.feishuSources = [...w.feishuSources.filter(s => s.url !== item.url),item];
     return;
   }
+  if (kind === 'notifySettings') {
+    check(user.admin, '需要管理员权限', 403);
+    const minutes = Number(p.dueMinutes);
+    const next = {
+      assign: !!p.assign,
+      mention: !!p.mention,
+      due: !!p.due,
+      inapp: !!p.inapp,
+      feishu: !!p.feishu,
+      dueMinutes: minutes,
+    };
+    check(Number.isInteger(minutes) && minutes >= 15 && minutes <= 10080, '到期提醒需在 15 分钟到 7 天之间');
+    check(!isDeepStrictEqual(next, w.notify), '提醒设置没有变化');
+    w.notify = next;
+    return;
+  }
   if (kind === 'importedTicket') {
     const { row, origin } = p;
     const title = field(row?.title, 30000);
