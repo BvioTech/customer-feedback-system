@@ -73,8 +73,9 @@ async function json(path, init) {
 }
 let cachedAuth;
 function tenantToken() {
-  const appId = process.env.FEISHU_APP_ID,
-    secret = process.env.FEISHU_APP_SECRET;
+  // 环境变量可能带尾随空白（例如 Vault 写入时多出的换行），飞书会直接判为 app secret invalid。
+  const appId = String(process.env.FEISHU_APP_ID || '').trim(),
+    secret = String(process.env.FEISHU_APP_SECRET || '').trim();
   check(appId && secret, '工作台尚未配置飞书应用凭据', 503);
   if (cachedAuth?.appId === appId && cachedAuth.secret === secret && cachedAuth.until > Date.now())
     return cachedAuth.token;
