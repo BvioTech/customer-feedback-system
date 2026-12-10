@@ -174,6 +174,10 @@ module.exports = {
     check(user.admin, '需要管理员权限', 403);
     ctx.success(await org.provision(ctx.request.body?.departmentIds));
   }),
+  '导入飞书成员@POST /feishu-org-import': endpoint(async (ctx, user) => {
+    check(user.admin, '需要管理员权限', 403);
+    ctx.success(await org.importMembers(ctx.request.body?.members));
+  }),
   '下载材料@GET /files/:id': endpoint(async (ctx) => {
     const { item, stream } = await store.file(ctx.params.id);
     ctx.attachment(item.filename);
