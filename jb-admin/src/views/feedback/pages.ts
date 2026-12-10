@@ -42,6 +42,13 @@ export const feedbackPages = [
     hint: '按渠道和部门查看积压、超时和关闭情况'
   },
   {
+    key: 'insights',
+    title: '数据分析',
+    group: '统计与流程',
+    stage: '',
+    hint: '用对话的方式问数据，回答带工单编号'
+  },
+  {
     key: 'management',
     title: '业务管理',
     group: '管理',

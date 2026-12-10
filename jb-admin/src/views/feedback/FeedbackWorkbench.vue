@@ -290,7 +290,7 @@ const { tickets } = storeToRefs(session)
 const section = computed(() => (route.meta.section as FeedbackPage) || 'workbench')
 const workflowSection = computed(() => {
   const key = section.value
-  return key === 'settings' || key === 'reports' || key === 'management' || key === 'workbench'
+  return key === 'settings' || key === 'reports' || key === 'management' || key === 'workbench' || key === 'insights'
     ? undefined
     : key
 })
