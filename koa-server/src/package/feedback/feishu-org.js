@@ -63,7 +63,12 @@ async function usersOf(departmentId) {
   const rows = [];
   let page = '';
   do {
-    const params = new URLSearchParams({ department_id: departmentId, page_size: '50', user_id_type: 'open_id' });
+    const params = new URLSearchParams({
+      department_id: departmentId,
+      page_size: '50',
+      user_id_type: 'open_id',
+      department_id_type: 'open_department_id',
+    });
     if (page) params.set('page_token', page);
     const data = await api('/contact/v3/users/find_by_department?' + params);
     rows.push(...(data.items || []).map((user) => ({
@@ -91,9 +96,21 @@ async function collect(departmentIds) {
 async function preview(departmentIds) {
   const departments = await allDepartments();
   const targets = departmentIds?.length ? departmentIds : departments.map((d) => d.id);
-  const members = await collect(targets);
+  const members = new Map();
+  const counts = new Map();
+  const groups = await Promise.all(targets.map(async (id) => ({ id, rows: await usersOf(id) })));
+  for (const { id, rows } of groups) {
+    counts.set(id, rows.length);
+    for (const user of rows) if (!members.has(user.openId)) members.set(user.openId, user);
+  }
+  const list = [...members.values()];
   const existing = await Account.countDocuments({ feishuIdentity: { $exists: true, $ne: null } });
-  return { departments, members: members.length, sample: members.slice(0, 10).map((m) => m.name), existing };
+  return {
+    departments: departments.map((item) => ({ ...item, members: counts.get(item.id) || item.members || 0 })),
+    members: list.length,
+    sample: list.slice(0, 10).map((m) => m.name),
+    existing,
+  };
 }
 async function provision(departmentIds) {
   const appId = process.env.FEISHU_APP_ID;

@@ -72,11 +72,13 @@ function eventsFor(ticket) {
 async function enqueue(staffName, ticket, kind, detail) {
   if (!staffName || !ticket?.id) return;
   const title = kind === 'due' ? '工单即将到期' : kind === 'mention' ? '有人在工单里 @ 了你' : '有工单指派给你';
+  const summary = (ticket.id + ' · ' + (ticket.title || '').slice(0, 60)).replace(/\s*·\s*$/, '');
+  const extra = detail ? String(detail).replace(/\s*·\s*$/, '').slice(0, 200) : '';
   await outbox().insertOne({
     staffName,
     ticketId: ticket.id,
     title,
-    content: ticket.id + ' · ' + (ticket.title || '').slice(0, 60) + (detail ? '\n' + String(detail).slice(0, 200) : ''),
+    content: summary + (extra ? '\n' + extra : ''),
     link: '/feedback/tickets/' + ticket.id,
     at: new Date(),
     nextAt: new Date(),

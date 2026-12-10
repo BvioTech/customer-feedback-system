@@ -42,8 +42,8 @@
         <span class="icon" :class="iconOf(item)">{{ letterOf(item) }}</span>
         <div class="body">
           <div class="title">
-            {{ item.title }}
             <span v-if="item.status === 'unread'" class="dot" />
+            <span class="text">{{ item.title }}</span>
           </div>
           <p class="content">{{ item.content }}</p>
           <time>{{ human(item.createdAt) }}</time>
@@ -182,7 +182,8 @@ defineExpose({ open })
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 16px 10px;
+  padding: 15px 16px 11px;
+  border-bottom: 1px solid var(--el-border-color-extra-light);
 }
 .head strong {
   font-size: 15px;
@@ -237,25 +238,33 @@ defineExpose({ open })
 .list {
   flex: 1;
   overflow-y: auto;
-  padding: 6px 8px 16px;
+  padding: 10px 10px 18px;
 }
 .item {
   display: flex;
-  gap: 10px;
-  padding: 10px;
-  border-radius: 8px;
+  gap: 11px;
+  padding: 11px 12px;
+  border-radius: 10px;
   cursor: pointer;
+  transition: background 0.15s ease, box-shadow 0.15s ease;
+}
+.item + .item {
+  margin-top: 6px;
 }
 .item:hover {
   background: var(--el-fill-color-light);
 }
 .item.unread {
   background: var(--el-color-primary-light-9);
+  box-shadow: inset 2px 0 0 var(--el-color-primary);
+}
+.item.unread:hover {
+  background: var(--el-color-primary-light-8);
 }
 .icon {
   flex: none;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -263,21 +272,23 @@ defineExpose({ open })
   font-weight: 600;
   background: var(--el-fill-color);
   color: var(--el-text-color-secondary);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04);
 }
 .icon.mention {
-  background: #eef2ff;
-  color: #4f46e5;
+  background: #e6e8ff;
+  color: #4338ca;
 }
 .icon.assign {
-  background: #ecfdf5;
-  color: #047857;
+  background: #dcfce7;
+  color: #15803d;
 }
 .icon.due {
-  background: #fff7ed;
+  background: #ffedd5;
   color: #c2410c;
 }
 .body {
   min-width: 0;
+  flex: 1;
 }
 .title {
   font-size: 13px;
@@ -285,6 +296,13 @@ defineExpose({ open })
   display: flex;
   align-items: center;
   gap: 6px;
+  line-height: 1.5;
+}
+.title .text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .dot {
   width: 6px;
@@ -293,12 +311,16 @@ defineExpose({ open })
   background: var(--el-color-primary);
 }
 .content {
-  margin: 3px 0 4px;
+  margin: 4px 0 5px;
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 1.6;
   color: var(--el-text-color-regular);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 time {
   font-size: 11px;
