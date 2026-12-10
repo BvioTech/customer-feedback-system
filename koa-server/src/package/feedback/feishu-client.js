@@ -181,4 +181,4 @@ async function withMaterials(attachments, headers, save) {
     await rm(dir, { recursive: true, force: true });
   }
 }
-module.exports = { parseLink, sourceCatalog, allowedTypes, connect, json, withMaterials };
+module.exports = { parseLink, sourceCatalog, allowedTypes, connect, json, withMaterials, tenantToken };
