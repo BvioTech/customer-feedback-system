@@ -4,9 +4,16 @@ const createSession = require('../../home/session');
 const log = require('../../../../util/log');
 
 function configuration() {
+  const clean = (value) => String(value || '').trim();
   const { FEISHU_APP_ID: appId, FEISHU_APP_SECRET: secret, FEISHU_TENANT_KEY: tenant,
     FEISHU_REDIRECT_URI: redirectUri } = process.env;
-  return appId && secret && tenant && redirectUri ? { appId, secret, tenant, redirectUri } : null;
+  const config = {
+    appId: clean(appId),
+    secret: clean(secret),
+    tenant: clean(tenant),
+    redirectUri: clean(redirectUri),
+  };
+  return config.appId && config.secret && config.tenant && config.redirectUri ? config : null;
 }
 
 async function requestFeishu(stage, url, options) {
