@@ -26,25 +26,27 @@
       <strong>{{ productEnds.find((e) => e.id === env.id)?.label }} · {{ env.id }}</strong>
       <div class="inputs">
         <label v-if="env.id === 'device'"
-          >硬件版本<input
-            v-model.trim="env.hardwareVersion"
-            :list="uid + env.id + 'hw'"
-            maxlength="80"
+          >硬件版本<ComboField
+            v-model="env.hardwareVersion"
+            label="硬件版本"
+            :options="directory[env.id].hardwareVersions"
             placeholder="设备标注的硬件修订号"
+            hint="可输入设备标注的新修订号"
         /></label>
         <label
           >{{ env.id === 'device' ? '设备软件 / 固件版本' : '软件版本'
-          }}<input
-            v-model.trim="env.softwareVersion"
-            :list="uid + env.id + 'sw'"
-            maxlength="80"
-            placeholder="选择或填写实际版本"
+          }}<ComboField
+            v-model="env.softwareVersion"
+            :label="env.id === 'device' ? '设备软件 / 固件版本' : '软件版本'"
+            :options="directory[env.id].softwareVersions"
+            placeholder="选择或输入实际版本"
         /></label>
         <label
-          >系统及版本<input
-            v-model.trim="env.system"
-            :list="uid + env.id + 'os'"
-            maxlength="100"
+          >系统及版本<ComboField
+            v-model="env.system"
+            label="系统及版本"
+            :options="directory[env.id].systems"
+            :maxlength="100"
             :placeholder="
               env.id === 'mobile'
                 ? '例如 Android 15'
@@ -55,21 +57,13 @@
         /></label>
       </div>
       <p v-if="missing(env).length" class="pending">待补充：{{ missing(env).join('、') }}</p>
-      <datalist :id="uid + env.id + 'sw'">
-        <option v-for="v in directory[env.id].softwareVersions" :key="v" :value="v" />
-      </datalist>
-      <datalist :id="uid + env.id + 'hw'">
-        <option v-for="v in directory[env.id].hardwareVersions" :key="v" :value="v" />
-      </datalist>
-      <datalist :id="uid + env.id + 'os'">
-        <option v-for="v in directory[env.id].systems" :key="v" :value="v" />
-      </datalist>
     </section>
     <p v-if="legacy" class="hint">原登记信息：{{ legacy }}</p>
   </div>
 </template>
 <script setup lang="ts">
-import { computed, useId } from 'vue'
+import { computed } from 'vue'
+import ComboField from './ComboField.vue'
 import {
   feedbackKinds,
   productEnds,
@@ -81,7 +75,6 @@ import { useFeedbackSession } from './session'
 const product = defineModel<ProductFeedback>({ required: true })
 const session = useFeedbackSession()
 const directory = computed(() => session.productDirectory)
-const uid = useId()
 const legacy = computed(() =>
   [
     product.value.name,
@@ -176,20 +169,14 @@ legend {
   font-size: 13px;
 }
 .inputs {
-  display: grid;
-  gap: 5px;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   margin-top: 4px;
 }
-.inputs input {
-  font: inherit;
-  font-weight: 400;
-  min-width: 0;
-  padding: 4px;
-  color: inherit;
-  border: 1px solid var(--el-border-color);
-  border-radius: 5px;
-  background: var(--el-bg-color);
+.inputs > label {
+  flex: 1 1 180px;
+  max-width: 260px;
 }
 @container (min-width: 700px) {
   .product-fields {
