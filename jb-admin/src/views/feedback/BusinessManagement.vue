@@ -98,6 +98,7 @@
         </section>
       </el-tab-pane>
       <el-tab-pane label="飞书来源" name="feishu" lazy><FeishuSources /></el-tab-pane>
+      <el-tab-pane label="成员与提醒" name="notify" lazy><TeamNotify /></el-tab-pane>
       <el-tab-pane label="流程与时效" name="workflow" lazy><WorkflowManagement /></el-tab-pane>
     </el-tabs>
     <el-dialog
@@ -134,6 +135,7 @@ import { ElMessage } from 'element-plus'
 import ChannelDirectory from './ChannelDirectory.vue'
 import ProductDirectory from './ProductDirectory.vue'
 import FeishuSources from './FeishuSources.vue'
+import TeamNotify from './TeamNotify.vue'
 import WorkflowManagement from './WorkflowManagement.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useFeedbackSession, type IntakeChannel } from './session'
@@ -175,7 +177,7 @@ async function importSettings() {
 
 const route = useRoute(), router = useRouter()
 const active = computed({
-  get: () => ['channels', 'tags', 'workflow','feishu'].includes(String(route.query.tab)) ? String(route.query.tab) : 'products',
+  get: () => ['channels', 'tags', 'workflow', 'feishu', 'notify'].includes(String(route.query.tab)) ? String(route.query.tab) : 'products',
   set: (tab: string) => { void router.replace({ query: { ...route.query, tab } }) }
 })
 const tagQuery = ref('')

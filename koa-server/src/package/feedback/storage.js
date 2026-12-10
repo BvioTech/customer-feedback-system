@@ -226,6 +226,7 @@ const settingsFor = {
   importSettings: ['channels', 'catalog'],
   productOptions: ['productDirectory'],
   workflowPolicy: ['workflow'],
+  notifySettings: ['notify'],
 };
 function prepare(state, kind, p, files, user, revision) {
   const touched = new Set([p.id, p.originalId]);
@@ -333,8 +334,9 @@ async function write(kind, p, uploads, revision, requestId, user) {
         const next = await read();
         try {
           await require('./feishu-sync').enqueue(payload.resultId, next);
+          await require('./notify').afterCommit(next, payload.resultId);
         } catch (error) {
-          require('../../../util/log').error('Feedback Feishu writeback enqueue: ' + error.message);
+          require('../../../util/log').error('Feedback writeback enqueue: ' + error.message);
         }
         return { state: next, id: payload.resultId };
       } catch (error) {
@@ -365,7 +367,7 @@ async function workspace(state, since) {
   const start = Number(since);
   const all = !Number.isSafeInteger(start) || start < 0 || start > state.revision;
   const settings = { revision: state.revision };
-  for (const key of ['workflow', 'groups', 'channels', 'catalog', 'productDirectory', 'feishuSources']) {
+  for (const key of ['workflow', 'groups', 'channels', 'catalog', 'productDirectory', 'feishuSources', 'notify']) {
     if (all || (state[settingsClock]?.[key] || 0) > start) {
       settings[key] = key === 'feishuSources' ? require('./feishu-client').sourceCatalog(state[key]) : state[key];
     }

@@ -119,6 +119,18 @@ function entryChannel(state, active) {
   }
   return null;
 }
+// 同步开关存放在来源配置里，管理员在「业务管理 → 飞书来源」逐条控制。
+function syncMode(sources, base) {
+  for (const item of sources || []) {
+    if (item.type !== 'base') continue;
+    try {
+      if (parseLink(item.url).token === base) return item.sync || 'off';
+    } catch {
+      // Ignore malformed entries.
+    }
+  }
+  return 'off';
+}
 async function systemUser(active) {
   const account = await Account.findOne({ username: 'feishu-sync' }).lean();
   return {
@@ -136,6 +148,7 @@ async function enqueue(ticketId, workspace) {
   const ticket = state.tickets.find((t) => t.id === ticketId);
   const source = ticket?.feishuSource;
   if (!source?.base || !source.table || !source.record) return;
+  if (syncMode(state.feishuSources, source.base) !== 'both') return;
   await outbox().updateOne(
     { ticketId, record: source.record, status: 'pending' },
     {
@@ -211,9 +224,18 @@ async function flush(limit = 20) {
     latest.set(key, job);
   }
   // 整批共用一次工作区快照，而不是每个任务各读一次。
-  const tickets = new Map((await store().read()).tickets.map((t) => [t.id, t]));
+  const state = await store().read();
+  const tickets = new Map(state.tickets.map((t) => [t.id, t]));
   for (const job of latest.values()) {
     try {
+      // 管理员关掉回写后，排队中的任务直接作废，不再打飞书接口。
+      if (syncMode(state.feishuSources, job.base) !== 'both') {
+        await outbox().updateOne(
+          { _id: job._id },
+          { $set: { status: 'done', doneAt: new Date(), note: 'sync off' }, $unset: { nextAt: '' } },
+        );
+        continue;
+      }
       await push(job, tickets.get(job.ticketId));
       await outbox().updateOne(
         { _id: job._id },
@@ -295,7 +317,9 @@ async function ingest(source, tableId, record, user, mapping) {
 }
 async function poll() {
   const state = await store().read();
-  const sources = sourceCatalog(state.feishuSources).filter((s) => s.enabled && s.type === 'base');
+  const sources = sourceCatalog(state.feishuSources).filter(
+    (s) => s.enabled && s.type === 'base' && (s.sync === 'in' || s.sync === 'both'),
+  );
   if (!sources.length) return { created: 0, updated: 0, scanned: 0 };
   const active = await activeStaffNames();
   if (!active.length) throw new Error('没有可用的工单经办账号，跳过飞书同步');
@@ -336,7 +360,6 @@ async function poll() {
   return result;
 }
 function start() {
-  if (process.env.FEISHU_SYNC !== 'on') return;
   const inbound = async () => {
     try {
       const result = await poll();

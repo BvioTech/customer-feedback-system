@@ -144,8 +144,28 @@ function execute(w, kind, p, files, user) {
     check(typeof p.enabled === 'boolean','请选择来源状态');
     const current = sourceCatalog(w.feishuSources).find(item => item.url === link.url);
     check(isDeepStrictEqual(current || null,p.original), '来源已存在或已经更新，请重新打开',409);
-    const item = {type,name,url:link.url,enabled:p.enabled};
+    const item = {
+      type, name, url: link.url, enabled: p.enabled,
+      // 同步开关：off 只做手动导入，in 自动接入新记录，both 另外回写工单进度。
+      sync: type === 'base' && ['off', 'in', 'both'].includes(p.sync) ? p.sync : 'off',
+    };
     w.feishuSources = [...w.feishuSources.filter(s => s.url !== item.url),item];
+    return;
+  }
+  if (kind === 'notifySettings') {
+    check(user.admin, '需要管理员权限', 403);
+    const minutes = Number(p.dueMinutes);
+    const next = {
+      assign: !!p.assign,
+      mention: !!p.mention,
+      due: !!p.due,
+      inapp: !!p.inapp,
+      feishu: !!p.feishu,
+      dueMinutes: minutes,
+    };
+    check(Number.isInteger(minutes) && minutes >= 15 && minutes <= 10080, '到期提醒需在 15 分钟到 7 天之间');
+    check(!isDeepStrictEqual(next, w.notify), '提醒设置没有变化');
+    w.notify = next;
     return;
   }
   if (kind === 'importedTicket') {
