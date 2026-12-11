@@ -12,6 +12,7 @@ export const staff = [
   { id: "staff-010", name: "吴桐", team: "研发组", job: "开发工程师", grade: "高级" },
   { id: "staff-011", name: "罗敏", team: "测试组", job: "测试工程师", grade: "高级" },
   { id: "staff-012", name: "孙昕", team: "发布组", job: "发布负责人", grade: "高级" },
+  { id: "staff-013", name: "Charlie", team: "产品评估组", job: "产品经理", grade: "高级" },
 ];
 export function members(team: string, job?: string, grade?: string) {
   return staff.filter(
