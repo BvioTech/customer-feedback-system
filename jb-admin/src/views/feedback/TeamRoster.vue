@@ -3,9 +3,12 @@
     <header>
       <div>
         <h2>团队与名册</h2>
-        <p>在这里维护组、岗位和等级；工单流转、指派和统计都按这份名册计算。</p>
+        <p>成员来自飞书：登录即自动入册，也可以在「成员与提醒」里从通讯录导入。这里维护组、岗位和等级。</p>
       </div>
-      <el-button v-if="session.viewer?.admin" type="primary" @click="edit()">新增成员</el-button>
+      <div class="head-actions">
+        <el-button v-if="session.viewer?.admin" :loading="syncing" @click="syncAccounts">补齐已有账号</el-button>
+        <el-button v-if="session.viewer?.admin" type="primary" @click="edit()">预创建成员</el-button>
+      </div>
     </header>
     <div class="teams">
       <span v-for="team in teams" :key="team" class="team-chip">{{ team }} · {{ countOf(team) }}</span>
@@ -29,7 +32,7 @@
           <td data-label="等级">{{ person.grade }}</td>
           <td data-label="账号">
             <el-tag size="small" :type="session.activeStaff.includes(person.name) ? 'success' : 'info'">
-              {{ session.activeStaff.includes(person.name) ? '已接入' : '未绑定账号' }}
+              {{ session.activeStaff.includes(person.name) ? '已接入' : '待接入' }}
             </el-tag>
           </td>
           <td v-if="session.viewer?.admin" data-label="操作">
@@ -65,7 +68,7 @@
             <option value="不限">不限</option>
           </select>
         </label>
-        <small>姓名需与飞书账号姓名一致，导入成员时才会自动绑定；改名或移除前要先交接在跟工单。</small>
+        <small>姓名需与飞书姓名一致，登录或从通讯录导入时才会自动绑定。预创建用于人还没登录的情况；改名或移除前要先交接在跟工单。</small>
         <p v-if="error" role="alert">{{ error }}</p>
         <footer>
           <el-button @click="open = false">取消</el-button>
@@ -80,6 +83,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import request from '@/plugin/request'
 import { useFeedbackSession } from './session'
 import type { StaffMember } from '../../../../shared/feedback/staff.ts'
 
@@ -91,6 +95,7 @@ const team = ref('')
 const job = ref('')
 const grade = ref('高级')
 const original = ref<StaffMember | undefined>()
+const syncing = ref(false)
 
 const teams = computed(() => [...new Set(session.roster.map((person) => person.team))])
 function countOf(target: string) {
@@ -125,6 +130,19 @@ async function save() {
   if (result) {
     open.value = false
     ElMessage.success(original.value ? '已更新成员' : '已新增成员')
+  }
+}
+
+async function syncAccounts() {
+  syncing.value = true
+  try {
+    const result: any = await request({ url: '/feedback/staff-sync', method: 'post', data: {} })
+    await session.load()
+    ElMessage.success(`已补入 ${result?.created ?? 0} 人，名册共 ${result?.staff ?? 0} 人`)
+  } catch (error: any) {
+    ElMessage.error(error?.message || '补齐失败')
+  } finally {
+    syncing.value = false
   }
 }
 
