@@ -3,6 +3,73 @@ const vm = require('node:vm');
 const mongoose = require('mongoose');
 
 const SENSITIVE = /^(password|passwd|pwd|token|tokens|secret|salt|hash|apikey|api_key|credential|credentials)$/i;
+const sessions = () => mongoose.connection.db.collection('feedback_agent_sessions');
+const oid = (id) => {
+  try {
+    return new mongoose.Types.ObjectId(String(id));
+  } catch {
+    return null;
+  }
+};
+
+async function listSessions(userId) {
+  const rows = await sessions()
+    .find({ userId: String(userId) }, { projection: { messages: 0 } })
+    .sort({ updatedAt: -1 })
+    .limit(100)
+    .toArray();
+  return rows.map((row) => ({
+    id: String(row._id),
+    title: row.title || '新对话',
+    count: row.count || 0,
+    updatedAt: row.updatedAt,
+  }));
+}
+async function createSession(userId, title) {
+  const now = new Date();
+  const res = await sessions().insertOne({
+    userId: String(userId),
+    title: String(title || '').slice(0, 60) || '新对话',
+    messages: [],
+    count: 0,
+    createdAt: now,
+    updatedAt: now,
+  });
+  return { id: String(res.insertedId), title: title || '新对话', messages: [] };
+}
+async function getSession(userId, id) {
+  const _id = oid(id);
+  if (!_id) return null;
+  const row = await sessions().findOne({ _id, userId: String(userId) });
+  if (!row) return null;
+  return { id: String(row._id), title: row.title, messages: row.messages || [], updatedAt: row.updatedAt };
+}
+async function saveTurn(userId, id, question, answer) {
+  const _id = oid(id);
+  if (!_id) return null;
+  const now = new Date();
+  const user = { role: 'user', text: String(question).slice(0, 4000), at: now.toISOString() };
+  const assistant = { role: 'assistant', text: String(answer || '').slice(0, 20000), at: now.toISOString() };
+  await sessions().updateOne(
+    { _id, userId: String(userId) },
+    {
+      $push: { messages: { $each: [user, assistant] } },
+      $inc: { count: 2 },
+      $set: { updatedAt: now },
+    },
+  );
+  const row = await sessions().findOne({ _id, userId: String(userId) }, { projection: { title: 1, messages: 1 } });
+  if (row && (!row.title || row.title === '新对话')) {
+    await sessions().updateOne({ _id }, { $set: { title: String(question).slice(0, 24) } });
+  }
+  return true;
+}
+async function removeSession(userId, id) {
+  const _id = oid(id);
+  if (!_id) return false;
+  const res = await sessions().deleteOne({ _id, userId: String(userId) });
+  return res.deletedCount > 0;
+}
 
 // 库里存着账号哈希和各类令牌，查询结果统一剔除，避免进入模型上下文。
 function scrub(value, depth = 0) {
@@ -211,4 +278,49 @@ async function ask({ question, history = [], userId, model }) {
   return { text: answer.text };
 }
 
-module.exports = { ask, createTools };
+async function stream({ question, history = [], userId, model, signal, onEvent }) {
+  const text = String(question || '').trim();
+  if (!text) throw Object.assign(new Error('请先输入问题'), { status: 400 });
+  const turns = (Array.isArray(history) ? history : [])
+    .filter((item) => item && item.text)
+    .map((item) => (item.role === 'assistant' ? '助手：' : '用户：') + String(item.text));
+  const input = turns.length ? turns.concat('用户：' + text).join('\n') + '\n请回答最后一个问题。' : text;
+  const { runBusinessAgent } = require('../../agent/run');
+  const answer = await runBusinessAgent(
+    { id: 'feedback-analyst', instructions: INSTRUCTIONS, tools: createTools() },
+    {
+      input,
+      userId,
+      model,
+      signal,
+      limits: { steps: 1000, modelRequests: 1000, toolCalls: 2000 },
+      onEvent: async (payload) => {
+        if (!payload || typeof onEvent !== 'function') return;
+        if (payload.type === 'text_delta' && payload.text) await onEvent({ type: 'delta', text: payload.text });
+        else if (payload.type === 'tool_preview') await onEvent({ type: 'tool' });
+        else if (payload.type === 'attempt_discarded') await onEvent({ type: 'reset' });
+      },
+    },
+  );
+  return { text: answer.text };
+}
+
+async function streamSession({ userId, sessionId, question, model, signal, onEvent }) {
+  const session = await getSession(userId, sessionId);
+  if (!session) throw Object.assign(new Error('会话不存在'), { status: 404 });
+  const history = (session.messages || []).slice(-12).map((item) => ({ role: item.role, text: item.text }));
+  const out = await stream({ question, history, userId, model, signal, onEvent });
+  await saveTurn(userId, sessionId, question, out.text);
+  return out;
+}
+
+module.exports = {
+  ask,
+  stream,
+  streamSession,
+  createTools,
+  listSessions,
+  createSession,
+  getSession,
+  removeSession,
+};
