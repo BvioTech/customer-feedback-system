@@ -21,7 +21,9 @@ function findById(state, id) {
 }
 
 function findByName(state, name) {
-  return rosterOf(state).find((person) => person.name === name);
+  const target = String(name || '').trim().toLowerCase();
+  if (!target) return undefined;
+  return rosterOf(state).find((person) => person.name.trim().toLowerCase() === target);
 }
 
 function nextId(state) {
