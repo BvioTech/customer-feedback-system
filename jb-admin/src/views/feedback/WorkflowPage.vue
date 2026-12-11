@@ -53,7 +53,7 @@ import TicketLink from './TicketLink.vue'
 import TicketStage from './TicketStage.vue'
 import TicketActions from './TicketActions.vue'
 import { openTicketRow } from './ticketRow'
-import { staff, dueText } from './desk'
+import { dueText } from './desk'
 import type { Ticket } from './prototype'
 import { useFeedbackSession } from './session'
 import { excerpt, fileCount } from './materials'
@@ -67,7 +67,7 @@ defineEmits<{open: [id: string, tab?: 'materials' | 'history']; intake: []; act:
 const info = computed(() => feedbackPage(props.page))
 const session = useFeedbackSession()
 const { workPerson: person } = storeToRefs(session)
-const people = computed(() => [...new Set([session.viewer?.staffName || '', ...staff.map(s => s.name)])].filter(Boolean))
+const people = computed(() => [...new Set([session.viewer?.staffName || '', ...session.roster.map(s => s.name)])].filter(Boolean))
 const state = computed(() => session.queues[props.page])
 const now = ref(Date.now())
 useIntervalFn(() => { now.value = Date.now() }, 30000)

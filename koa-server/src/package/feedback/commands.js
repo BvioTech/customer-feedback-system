@@ -29,6 +29,7 @@ const {
   operators,
   canGroupFeedback,
 } = require('../../../../shared/feedback/staff.ts');
+const roster = require('./roster');
 
 function check(condition, message, code = 422) {
   if (!condition)
@@ -79,6 +80,7 @@ function emptyWorkspace() {
     workflow: defaultWorkflow(),
     productDirectory: defaultDirectory(),
     feishuSources: [],
+    staff: roster.seed(),
     tickets: [],
     groups: [],
     channels: intakeChannels.map((c) => ({
@@ -96,7 +98,7 @@ function emptyWorkspace() {
 function workflow(t, p, files, workspace, user) {
   const actor = user.staffName;
   check(
-    user.admin || operators(t, p.label).some((s) => s.name === actor),
+    user.admin || operators(t, p.label, workspace.staff).some((s) => s.name === actor),
     '当前账号不能办理此节点',
     403,
   );
@@ -150,6 +152,41 @@ function execute(w, kind, p, files, user) {
       sync: type === 'base' && ['off', 'in', 'both'].includes(p.sync) ? p.sync : 'off',
     };
     w.feishuSources = [...w.feishuSources.filter(s => s.url !== item.url),item];
+    return;
+  }
+  if (kind === 'staff' || kind === 'staffRemove') {
+    check(user.admin, '需要管理员权限', 403);
+    if (!Array.isArray(w.staff) || !w.staff.length) w.staff = roster.seed();
+    const inUse = (name) =>
+      w.tickets.some(
+        (t) =>
+          t.owner === name ||
+          t.contactOwner === name ||
+          t.target?.member === name ||
+          t.awaitingInfo?.collector === name,
+      );
+    if (kind === 'staffRemove') {
+      const person = w.staff.find((s) => s.id === String(p.id || ''));
+      check(person, '成员不存在', 404);
+      check(!inUse(person.name), '该成员还有工单在跟进，请先交接再移除');
+      w.staff = w.staff.filter((s) => s.id !== person.id);
+      return;
+    }
+    const name = field(p.name, 40);
+    const team = field(p.team, 30);
+    const job = field(p.job, 30, true);
+    const grade = field(p.grade, 10, true) || '不限';
+    check(['高级', '中级', '不限'].includes(grade), '请选择有效的等级');
+    const current = p.original ? w.staff.find((s) => s.id === p.original.id) : null;
+    if (p.original) check(current && isDeepStrictEqual(current, p.original), '名册已更新，请重新打开', 409);
+    check(!w.staff.some((s) => s.name === name && s.id !== current?.id), '名册中已有同名成员');
+    if (current) {
+      check(current.name === name || !inUse(current.name), '该成员还有工单在跟进，不能改名');
+      Object.assign(current, { name, team, job, grade });
+      return;
+    }
+    check(w.staff.length < 200, '名册人数已达上限');
+    w.staff.push({ id: roster.nextId(w), name, team, job, grade });
     return;
   }
   if (kind === 'notifySettings') {
@@ -363,7 +400,7 @@ function execute(w, kind, p, files, user) {
     );
     check(
       user.admin ||
-        canGroupFeedback(user.staffName, w.workflow.handoffs['一线初筛'].team),
+        canGroupFeedback(user.staffName, w.workflow.handoffs['一线初筛'].team, w.staff),
       '需要二级经办人',
       403,
     );
@@ -388,7 +425,7 @@ function execute(w, kind, p, files, user) {
     user.admin ||
     t.owner === user.staffName ||
     t.contactOwner === user.staffName ||
-    operators(t).some((s) => s.name === user.staffName);
+    operators(t, undefined, w.staff).some((s) => s.name === user.staffName);
   switch (kind) {
     case 'product': {
       check(accountable && t.stage !== '已结案', '当前账号或工单状态无法修改产品信息', 403);
@@ -406,7 +443,7 @@ function execute(w, kind, p, files, user) {
       workflow(t, p, files, w, user);
       break;
     case 'assign':
-      check(user.admin || operators(t).some(s => s.name === user.staffName), '无权指派此工单', 403);
+      check(user.admin || operators(t, undefined, w.staff).some(s => s.name === user.staffName), '无权指派此工单', 403);
       if (t.awaitingInfo) {
         check(!user.activeStaff.includes(t.awaitingInfo.collector) && user.activeStaff.includes(p.member),
           '请选择启用的成员接替已停用的材料跟进人');
@@ -415,7 +452,7 @@ function execute(w, kind, p, files, user) {
         log(t, '重新指派材料跟进人', previous + ' → ' + p.member);
         break;
       }
-      check(user.activeStaff.includes(p.member) && assign(t, p.member, operator), '当前无法指派给此成员');
+      check(user.activeStaff.includes(p.member) && assign(t, p.member, operator, w.staff), '当前无法指派给此成员');
       break;
     case 'contact': {
       check(accountable, '无权移交此工单', 403);

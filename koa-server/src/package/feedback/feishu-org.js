@@ -1,7 +1,8 @@
 const { createHash } = require('node:crypto');
 const { tenantToken } = require('./feishu-client');
 const Account = require('../account/model');
-const { staff } = require('../../../../shared/feedback/staff.ts');
+const rosterLib = require('./roster');
+const storage = require('./storage');
 const { check } = require('./commands');
 
 const ROOT = 'https://open.feishu.cn/open-apis';
@@ -132,7 +133,7 @@ async function importMembers(list) {
       skipped += 1;
       continue;
     }
-    const roster = staff.find((person) => person.name === name);
+    const person = rosterLib.findByName(await storage.read(), name);
     try {
       await Account.create({
         username: 'fs_' + key.slice(0, 24),
@@ -142,7 +143,7 @@ async function importMembers(list) {
         status: 'active',
         openid: openId,
         feishuIdentity: key,
-        ...(roster ? { feedbackStaffId: roster.id } : {}),
+        ...(person ? { feedbackStaffId: person.id } : {}),
       });
       created += 1;
     } catch (error) {
@@ -171,7 +172,7 @@ async function provision(departmentIds) {
       skipped += 1;
       continue;
     }
-    const roster = staff.find((person) => person.name === member.name);
+    const person = rosterLib.findByName(await storage.read(), member.name);
     try {
       await Account.create({
         username: 'fs_' + key.slice(0, 24),
@@ -181,7 +182,7 @@ async function provision(departmentIds) {
         status: 'active',
         openid: member.openId,
         feishuIdentity: key,
-        ...(roster ? { feedbackStaffId: roster.id } : {}),
+        ...(person ? { feedbackStaffId: person.id } : {}),
       });
       created += 1;
     } catch (error) {

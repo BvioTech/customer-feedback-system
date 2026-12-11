@@ -1,4 +1,4 @@
-const { staff } = require('../../../../../shared/feedback/staff.ts');
+const roster = require('../roster');
 const { unlink } = require('node:fs/promises');
 const { koaBody } = require('koa-body');
 const Account = require('../../account/model');
@@ -22,16 +22,17 @@ const multipart = koaBody({
   },
 });
 
-function staffNameFor({ username, feedbackStaffId }, bindings) {
-  if (feedbackStaffId) return staff.find(person => person.id === feedbackStaffId)?.name || username;
+function staffNameFor({ username, feedbackStaffId }, bindings, list) {
+  if (feedbackStaffId) return list.find(person => person.id === feedbackStaffId)?.name || username;
   return Object.hasOwn(bindings, username) ? bindings[username] : username;
 }
 async function activeStaffNames() {
   const roles = await Role.distinct('name', { canLoginAdmin: { $ne: false } });
   const users = await Account.find({ status: 'active', role: { $in: roles } }).select('username feedbackStaffId').lean();
   const bindings = JSON.parse(process.env.FEEDBACK_STAFF_MAP || '{}');
-  const active = new Set(users.map(account => staffNameFor(account, bindings)));
-  return staff.map((s) => s.name).filter((name) => active.has(name));
+  const list = roster.rosterOf(await store.read());
+  const active = new Set(users.map(account => staffNameFor(account, bindings, list)));
+  return list.map((s) => s.name).filter((name) => active.has(name));
 }
 async function principal(ctx) {
   check(ctx.user?._id, '请先登录', 401);
@@ -45,7 +46,7 @@ async function principal(ctx) {
     403,
   );
   const bindings = JSON.parse(process.env.FEEDBACK_STAFF_MAP || '{}');
-  const staffName = staffNameFor(a, bindings);
+  const staffName = staffNameFor(a, bindings, roster.rosterOf(await store.read()));
   return {
     id: String(a._id),
     username: a.username,
@@ -94,6 +95,10 @@ module.exports = {
   }),
   '流程版本记录@GET /workflow-history': endpoint(async ctx => {
     ctx.success(await store.workflowHistory(ctx.query.before));
+  }),
+  '名册@GET /staff': endpoint(async (ctx, user) => {
+    check(user.admin, '需要管理员权限', 403);
+    ctx.success(roster.rosterOf(await store.read()));
   }),
   '工单列表@GET /tickets': endpoint(async (ctx) => {
     ctx.success(await store.list(ctx.query));

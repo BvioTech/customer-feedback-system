@@ -2,7 +2,8 @@ const mongoose = require('mongoose');
 const Account = require('../account/model');
 const Notification = require('../notification/model');
 const { tenantToken } = require('./feishu-client');
-const { staff } = require('../../../../shared/feedback/staff.ts');
+const rosterLib = require('./roster');
+const storage = require('./storage');
 const log = require('../../../util/log');
 
 const DEFAULTS = {
@@ -26,11 +27,11 @@ function settings(workspace) {
     dueMinutes: Number(saved.dueMinutes) || DEFAULTS.dueMinutes,
   };
 }
-function staffId(name) {
-  return staff.find((person) => person.name === name)?.id || '';
+function staffId(name, list) {
+  return list.find((person) => person.name === name)?.id || '';
 }
 async function accountFor(name) {
-  const id = staffId(name);
+  const id = staffId(name, rosterLib.rosterOf(await storage.read()));
   return Account.findOne({ $or: [...(id ? [{ feedbackStaffId: id }] : []), { username: name }] }).lean();
 }
 async function dm(openId, text) {
