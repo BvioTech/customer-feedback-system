@@ -315,7 +315,22 @@ async function ingest(source, tableId, record, user, mapping) {
     );
   return 'created';
 }
+const runs = () => mongoose.connection.db.collection('feedback_sync_runs');
+async function recordRun(entry) {
+  try {
+    await runs().insertOne({ ...entry, at: new Date() });
+    await runs().deleteMany({ at: { $lt: new Date(Date.now() - 30 * 86400000) } });
+  } catch {
+    // 记录失败不影响同步本身
+  }
+}
+async function lastRun() {
+  if (!mongoose.connection.db) return null;
+  const row = await runs().find({}).sort({ at: -1 }).limit(1).next();
+  return row ? { ...row, _id: undefined } : null;
+}
 async function poll() {
+  const startedAt = new Date();
   const state = await store().read();
   const sources = sourceCatalog(state.feishuSources).filter(
     (s) => s.enabled && s.type === 'base' && (s.sync === 'in' || s.sync === 'both'),
@@ -357,12 +372,22 @@ async function poll() {
       } while (pageToken);
     }
   }
-  return result;
+  return { ...result, at: new Date(), ok: true };
+}
+async function pollAndRecord() {
+  try {
+    const result = await poll();
+    await recordRun(result);
+    return result;
+  } catch (error) {
+    await recordRun({ ok: false, scanned: 0, created: 0, updated: 0, error: String(error.message || error) });
+    throw error;
+  }
 }
 function start() {
   const inbound = async () => {
     try {
-      const result = await poll();
+      const result = await pollAndRecord();
       if (result.scanned) log.log('Feishu sync: scanned ' + result.scanned + ', created ' + result.created + ', updated ' + result.updated);
     } catch (error) {
       log.error('Feishu sync poll: ' + error.message);
@@ -383,4 +408,4 @@ function start() {
   setTimeout(outbound, 10000).unref();
 }
 
-module.exports = { enqueue, flush, poll, start, COLUMNS };
+module.exports = { enqueue, flush, poll, pollAndRecord, lastRun, start, COLUMNS };
