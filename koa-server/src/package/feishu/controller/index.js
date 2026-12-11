@@ -70,6 +70,24 @@ async function localAccount(config, profile) {
   }
 }
 
+// 飞书登录即自动入册：登录成功后把账号绑到名册里的同名成员，没有就新建一条。
+async function withRoster(account) {
+  if (!account?._id) return account;
+  try {
+    const roster = require('../feedback/roster');
+    const state = await require('../feedback/storage').read();
+    const bound = account.feedbackStaffId && roster.findById(state, account.feedbackStaffId);
+    const person = bound || (await roster.ensureMember(account.name));
+    if (person && person.id !== account.feedbackStaffId) {
+      await Account.updateOne({ _id: account._id }, { $set: { feedbackStaffId: person.id } });
+      account.feedbackStaffId = person.id;
+    }
+  } catch (error) {
+    log.warn('Feishu login roster: ' + error.message);
+  }
+  return account;
+}
+
 module.exports = {
   name: '飞书登录',
   '登录配置@GET /config': async (ctx) => {
@@ -94,6 +112,6 @@ module.exports = {
       return ctx.error(400, error.message);
     }
     if (profile.tenant_key !== config.tenant) return ctx.error(400, '请使用本企业的飞书账号登录');
-    await createSession(ctx, await localAccount(config, profile));
+    await createSession(ctx, await withRoster(await localAccount(config, profile)));
   },
 };

@@ -133,7 +133,8 @@ async function importMembers(list) {
       skipped += 1;
       continue;
     }
-    const person = rosterLib.findByName(await storage.read(), name);
+    // 通讯录预创建：先在名册里开户，再把账号绑上去。
+    const person = await rosterLib.ensureMember(name);
     try {
       await Account.create({
         username: 'fs_' + key.slice(0, 24),
@@ -172,7 +173,7 @@ async function provision(departmentIds) {
       skipped += 1;
       continue;
     }
-    const person = rosterLib.findByName(await storage.read(), member.name);
+    const person = await rosterLib.ensureMember(member.name);
     try {
       await Account.create({
         username: 'fs_' + key.slice(0, 24),

@@ -100,6 +100,27 @@ module.exports = {
     check(user.admin, '需要管理员权限', 403);
     ctx.success(roster.rosterOf(await store.read()));
   }),
+  '名册补齐@POST /staff-sync': endpoint(async (ctx, user) => {
+    check(user.admin, '需要管理员权限', 403);
+    const roles = await Role.distinct('name', { canLoginAdmin: { $ne: false } });
+    const accounts = await Account.find({ status: 'active', role: { $in: roles } })
+      .select('name feedbackStaffId')
+      .lean();
+    const known = new Set(roster.rosterOf(await store.read()).map((person) => person.name));
+    let created = 0;
+    for (const account of accounts) {
+      const name = String(account.name || '').trim();
+      if (!name || known.has(name)) continue;
+      const person = await roster.ensureMember(name);
+      if (!person) continue;
+      known.add(name);
+      created += 1;
+      if (account.feedbackStaffId !== person.id) {
+        await Account.updateOne({ _id: account._id }, { $set: { feedbackStaffId: person.id } });
+      }
+    }
+    ctx.success({ created, accounts: accounts.length, staff: roster.rosterOf(await store.read()).length });
+  }),
   '工单列表@GET /tickets': endpoint(async (ctx) => {
     ctx.success(await store.list(ctx.query));
   }),
