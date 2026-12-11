@@ -339,7 +339,7 @@ async function poll() {
   const active = await activeStaffNames();
   if (!active.length) throw new Error('没有可用的工单经办账号，跳过飞书同步');
   const user = await systemUser(active);
-  const result = { created: 0, updated: 0, scanned: 0 };
+  const result = { created: 0, updated: 0, scanned: 0, errors: [] };
   for (const source of sources) {
     const link = parseLink(source.url);
     if (link.type !== 'base') continue;
@@ -365,7 +365,9 @@ async function poll() {
             if (outcome === 'created') result.created += 1;
             if (outcome === 'updated') result.updated += 1;
           } catch (error) {
-            log.error('Feedback Feishu ingest ' + record.record_id + ': ' + error.message);
+            const message = String(error.message || error);
+            if (result.errors.length < 5) result.errors.push({ record: record.record_id, message });
+            log.error('Feedback Feishu ingest ' + record.record_id + ': ' + message);
           }
         }
         pageToken = page.has_more ? page.page_token : '';
