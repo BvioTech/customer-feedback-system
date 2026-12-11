@@ -38,7 +38,7 @@
         </div>
         <div v-for="(item, index) in messages" :key="index" class="bubble" :class="item.role">
           <div class="who">{{ item.role === 'user' ? '我' : '分析助手' }}</div>
-          <p class="text" v-html="render(item.text)"></p>
+          <p class="text" v-html="render(item.text || (streaming && item.role === 'assistant' ? '正在查询数据…' : ''))"></p>
           <span v-if="streaming && index === messages.length - 1 && item.role === 'assistant'" class="caret" />
         </div>
         <div v-if="streaming && (!messages.length || messages[messages.length - 1].role === 'user')" class="bubble assistant">
@@ -103,11 +103,65 @@ function authHeaders() {
 }
 
 function render(text: string) {
-  const escaped = String(text || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-  return escaped.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+  const inline = (value: string) =>
+    value
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+  const lines = String(text || '').split('\n')
+  const out: string[] = []
+  let i = 0
+  while (i < lines.length) {
+    const line = lines[i]
+    if (/^\s*\|.*\|\s*$/.test(line)) {
+      const rows: string[][] = []
+      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) {
+        const cells = lines[i]
+          .trim()
+          .replace(/^\|/, '')
+          .replace(/\|$/, '')
+          .split('|')
+          .map((cell) => cell.trim())
+        if (!cells.every((cell) => /^:?-{2,}:?$/.test(cell))) rows.push(cells)
+        i += 1
+      }
+      if (rows.length) {
+        const head = rows[0]
+        const body = rows.slice(1)
+        out.push(
+          '<table><thead><tr>' +
+            head.map((cell) => '<th>' + inline(cell) + '</th>').join('') +
+            '</tr></thead><tbody>' +
+            body.map((row) => '<tr>' + row.map((cell) => '<td>' + inline(cell) + '</td>').join('') + '</tr>').join('') +
+            '</tbody></table>'
+        )
+      }
+      continue
+    }
+    if (/^\s*[-*]\s+/.test(line)) {
+      const items: string[] = []
+      while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
+        items.push(inline(lines[i].replace(/^\s*[-*]\s+/, '')))
+        i += 1
+      }
+      out.push('<ul>' + items.map((item) => '<li>' + item + '</li>').join('') + '</ul>')
+      continue
+    }
+    if (/^#{1,4}\s+/.test(line)) {
+      out.push('<h4>' + inline(line.replace(/^#{1,4}\s+/, '')) + '</h4>')
+      i += 1
+      continue
+    }
+    if (!line.trim()) {
+      i += 1
+      continue
+    }
+    out.push('<p>' + inline(line) + '</p>')
+    i += 1
+  }
+  return out.join('')
 }
 function shortTime(value: string) {
   if (!value) return ''
@@ -364,9 +418,9 @@ onMounted(loadSessions)
   min-height: 0;
   overflow-y: auto;
   display: grid;
-  gap: 12px;
+  gap: 14px;
   align-content: start;
-  padding: 16px;
+  padding: 18px 20px;
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 12px;
   background: var(--el-bg-color);
@@ -405,14 +459,22 @@ onMounted(loadSessions)
   cursor: not-allowed;
 }
 .bubble {
-  max-width: min(760px, 94%);
-  padding: 10px 14px;
+  max-width: 100%;
+  padding: 2px 0;
   border-radius: 12px;
-  background: var(--el-fill-color-light);
+  background: none;
+}
+.bubble.assistant {
+  padding: 10px 14px;
+  background: var(--el-fill-color-blank);
+  border: 1px solid var(--el-border-color-extra-light);
 }
 .bubble.user {
+  max-width: min(620px, 82%);
   margin-left: auto;
+  padding: 9px 14px;
   background: var(--el-color-primary-light-9);
+  border: 1px solid var(--el-color-primary-light-8);
 }
 .who {
   font-size: 11px;
@@ -423,8 +485,49 @@ onMounted(loadSessions)
   margin: 0;
   font-size: 13px;
   line-height: 1.75;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.text :deep(p) {
+  margin: 0 0 6px;
+}
+.text :deep(p:last-child) {
+  margin-bottom: 0;
+}
+.text :deep(h4) {
+  margin: 10px 0 5px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.text :deep(ul) {
+  margin: 0 0 6px;
+  padding-left: 18px;
+}
+.text :deep(li) {
+  margin: 2px 0;
+}
+.text :deep(code) {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--el-fill-color);
+  font-size: 12px;
+}
+.text :deep(table) {
+  width: 100%;
+  margin: 6px 0 8px;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.text :deep(th),
+.text :deep(td) {
+  padding: 5px 9px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  text-align: left;
+  vertical-align: top;
+}
+.text :deep(th) {
+  background: var(--el-fill-color-light);
+  font-weight: 600;
+  white-space: nowrap;
 }
 .thinking {
   color: var(--el-text-color-secondary);
