@@ -4,8 +4,16 @@
       <div>
         <h2>反馈来源</h2>
         <p>启用的文档和多维表格可供内部员工预览并建单。</p>
+        <p v-if="last" class="sync-line">
+          上次同步 {{ when(last.at) }} · 扫描 {{ last.scanned ?? 0 }} · 新增 {{ last.created ?? 0 }} · 更新
+          {{ last.updated ?? 0 }}
+          <span v-if="last.ok === false" class="sync-error">· {{ last.error }}</span>
+        </p>
       </div>
-      <el-button v-if="session.viewer?.admin" type="primary" @click="edit()">登记来源</el-button>
+      <div class="head-actions">
+        <el-button v-if="session.viewer?.admin" :loading="running" @click="runSync">立即同步</el-button>
+        <el-button v-if="session.viewer?.admin" type="primary" @click="edit()">登记来源</el-button>
+      </div>
     </header>
     <ul v-if="session.feishuSources.length">
       <li v-for="item in session.feishuSources" :key="item.url">
@@ -77,9 +85,46 @@
   </section>
 </template>
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { onMounted, ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
+import request from '@/plugin/request'
 import { type FeishuSource, useFeedbackSession } from './session'
 const session = useFeedbackSession()
+const last = ref<{ at?: string; scanned?: number; created?: number; updated?: number; ok?: boolean; error?: string } | null>(null)
+const running = ref(false)
+function when(value?: string) {
+  if (!value) return '—'
+  const at = new Date(value)
+  return at.toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+async function loadStatus() {
+  try {
+    const data = (await request({ url: '/feedback/feishu-sync-status', method: 'get' })) as unknown as { last: typeof last.value }
+    last.value = data.last || null
+  } catch {
+    last.value = null
+  }
+}
+async function runSync() {
+  running.value = true
+  try {
+    const data = (await request({ url: '/feedback/feishu-sync-now', method: 'post', data: {}, timeout: 120000 })) as unknown as {
+      ok?: boolean
+      scanned?: number
+      created?: number
+      updated?: number
+      error?: string
+    }
+    if (data.error) ElMessage.error('同步失败：' + data.error)
+    else ElMessage.success('扫描 ' + (data.scanned || 0) + ' 条，新增 ' + (data.created || 0) + '，更新 ' + (data.updated || 0))
+    await loadStatus()
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '同步失败')
+  } finally {
+    running.value = false
+  }
+}
+onMounted(loadStatus)
 const open = ref(false),
   original = ref<FeishuSource | null>(null)
 const name = ref(''),

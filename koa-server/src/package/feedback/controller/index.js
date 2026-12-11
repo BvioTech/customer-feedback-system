@@ -9,6 +9,7 @@ const base = require('../feishu-base');
 const documentImport = require('../feishu-document');
 const org = require('../feishu-org');
 const analyst = require('../agent');
+const sync = require('../feishu-sync');
 const { connect } = require('../feishu-client');
 const multipart = koaBody({
   multipart: true,
@@ -178,6 +179,21 @@ module.exports = {
   '导入飞书成员@POST /feishu-org-import': endpoint(async (ctx, user) => {
     check(user.admin, '需要管理员权限', 403);
     ctx.success(await org.importMembers(ctx.request.body?.members));
+  }),
+  '同步状态@GET /feishu-sync-status': endpoint(async (ctx, user) => {
+    check(user.admin, '需要管理员权限', 403);
+    ctx.success({
+      last: await sync.lastRun(),
+      sources: (await store.read()).feishuSources || [],
+    });
+  }),
+  '立即同步@POST /feishu-sync-now': endpoint(async (ctx, user) => {
+    check(user.admin, '需要管理员权限', 403);
+    try {
+      ctx.success(await sync.pollAndRecord());
+    } catch (error) {
+      ctx.success({ ok: false, error: String(error.message || error) });
+    }
   }),
   '重建检索@POST /reindex': endpoint(async (ctx, user) => {
     check(user.admin, '需要管理员权限', 403);
