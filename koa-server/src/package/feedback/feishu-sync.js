@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 const { check } = require('./commands');
 const rowMapper = require('./feishu-base');
 const { parseLink, sourceCatalog, tenantToken } = require('./feishu-client');
-const { staff } = require('../../../../shared/feedback/staff.ts');
+const roster = require('./roster');
 const Account = require('../account/model');
 const Role = require('../role/model');
 const log = require('../../../util/log');
@@ -102,14 +102,15 @@ async function activeStaffNames() {
     .select('username feedbackStaffId')
     .lean();
   const bindings = JSON.parse(process.env.FEEDBACK_STAFF_MAP || '{}');
+  const list = roster.rosterOf(await store().read());
   const names = new Set(
     users.map((a) =>
       a.feedbackStaffId
-        ? staff.find((x) => x.id === a.feedbackStaffId)?.name || a.username
+        ? list.find((x) => x.id === a.feedbackStaffId)?.name || a.username
         : Object.hasOwn(bindings, a.username) ? bindings[a.username] : a.username,
     ),
   );
-  return staff.map((s) => s.name).filter((name) => names.has(name));
+  return list.map((s) => s.name).filter((name) => names.has(name));
 }
 function entryChannel(state, active) {
   for (const channel of state.channels || []) {

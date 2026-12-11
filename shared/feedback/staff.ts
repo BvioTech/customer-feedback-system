@@ -1,5 +1,16 @@
 import { currentTier, eventTime, type Ticket } from "./prototype.ts";
-export const staff = [
+
+export interface StaffMember {
+  id: string;
+  name: string;
+  team: string;
+  job: string;
+  grade: string;
+}
+
+// Seed roster. The live roster lives in workspace state (`staff`), so teams and
+// members are configured inside the workbench instead of being hardcoded here.
+export const staff: StaffMember[] = [
   { id: "staff-001", name: "林悦", team: "渠道组", job: "客服专员", grade: "高级" },
   { id: "staff-002", name: "陈禾", team: "渠道组", job: "客服专员", grade: "中级" },
   { id: "staff-003", name: "张宁", team: "结算运营组", job: "运营专员", grade: "高级" },
@@ -14,8 +25,13 @@ export const staff = [
   { id: "staff-012", name: "孙昕", team: "发布组", job: "发布负责人", grade: "高级" },
   { id: "staff-013", name: "Charlie", team: "产品评估组", job: "产品经理", grade: "高级" },
 ];
-export function members(team: string, job?: string, grade?: string) {
-  return staff.filter(
+
+export function defaultStaff(): StaffMember[] {
+  return staff.map((person) => ({ ...person }));
+}
+
+export function members(team: string, job?: string, grade?: string, roster: StaffMember[] = staff) {
+  return roster.filter(
     (s) =>
       s.team === team &&
       (!job || s.job === job) &&
@@ -23,20 +39,20 @@ export function members(team: string, job?: string, grade?: string) {
   );
 }
 // Preserve the original analysis teams and include the configured business intake team.
-export function canGroupFeedback(name: string | undefined, intakeTeam: string) {
-  return staff.some(s => s.name === name && ['业务运营组', '技术支持组', intakeTeam].includes(s.team))
+export function canGroupFeedback(name: string | undefined, intakeTeam: string, roster: StaffMember[] = staff) {
+  return roster.some(s => s.name === name && ['业务运营组', '技术支持组', intakeTeam].includes(s.team))
 }
-export function assignable(ticket: Ticket) {
+export function assignable(ticket: Ticket, roster: StaffMember[] = staff) {
   const target = ticket.target;
   return target
-    ? members(target.team, target.job, target.grade)
-    : members(ticket.team);
+    ? members(target.team, target.job, target.grade, roster)
+    : members(ticket.team, undefined, undefined, roster);
 }
-export function assign(ticket: Ticket, member: string, operator: string) {
+export function assign(ticket: Ticket, member: string, operator: string, roster: StaffMember[] = staff) {
   if (
     ticket.awaitingInfo ||
     ticket.stage === "已结案" ||
-    !assignable(ticket).some((s) => s.name === member)
+    !assignable(ticket, roster).some((s) => s.name === member)
   )
     return false;
   const previous = ticket.target
@@ -60,19 +76,19 @@ export function assign(ticket: Ticket, member: string, operator: string) {
   return true;
 }
 
-export function operators(ticket: Ticket, label?: string) {
+export function operators(ticket: Ticket, label?: string, roster: StaffMember[] = staff) {
   if (ticket.awaitingInfo) {
     const name =
       label === "登记补充结果" ? ticket.awaitingInfo.collector : ticket.owner;
-    return staff.filter((s) => s.name === name);
+    return roster.filter((s) => s.name === name);
   }
   if (ticket.target)
-    return assignable(ticket).filter(
+    return assignable(ticket, roster).filter(
       (s) => !ticket.target?.member || s.name === ticket.target.member,
     );
   if (ticket.team === "渠道组" && ticket.owner === ticket.contactOwner)
-    return staff.filter((s) => s.name === ticket.contactOwner);
-  const pool = members(ticket.team);
+    return roster.filter((s) => s.name === ticket.contactOwner);
+  const pool = members(ticket.team, undefined, undefined, roster);
   return ticket.owner === ticket.team + "值班"
     ? pool
     : pool.filter((s) => s.name === ticket.owner);

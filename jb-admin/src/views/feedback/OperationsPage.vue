@@ -121,13 +121,13 @@ import { feedbackIcons } from '@/menu'
 import { feedbackPage } from './pages'
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useFeedbackSession } from './session'
-import { staff, dueTime, dueText } from './desk'
+import { dueTime, dueText } from './desk'
 import { currentTier, tierNames, type Ticket } from './prototype'
 import { currentHandler } from './queueFacts'
 defineProps<{ page: 'settings' | 'reports' }>()
 const session = useFeedbackSession()
 const reportTeam = ref('')
-const teams = [...new Set(staff.map((s) => s.team))]
+const teams = computed(() => [...new Set(session.roster.map((s) => s.team))])
 const now = ref(Date.now())
 let timer: ReturnType<typeof setInterval>
 onMounted(() => {
@@ -153,7 +153,7 @@ const metricCases = computed(() =>
   channelRows.value.filter(metrics.find((m) => m.name === metric.value)!.test)
 )
 const distribution = computed(() =>
-  teams
+  teams.value
     .map((team) => ({ team, count: metricCases.value.filter((t) => t.team === team).length }))
     .filter((i) => i.count)
     .sort((a, b) => b.count - a.count)

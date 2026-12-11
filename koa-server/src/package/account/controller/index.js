@@ -89,9 +89,13 @@ async function update(ctx) {
   delete ctx.request.body.password;
   delete ctx.request.body.confirmPassword;
   const rows = Array.isArray(ctx.request.body) ? ctx.request.body : [ctx.request.body];
-  const staffIds = Model.schema.path('feedbackStaffId').enumValues;
-  if (rows.some(row => row.feedbackStaffId != null && !staffIds.includes(row.feedbackStaffId))) {
-    return ctx.error(400, '请选择名册中的工单经办人员');
+  if (rows.some(row => row.feedbackStaffId != null)) {
+    const roster = require('../feedback/roster');
+    const storage = require('../feedback/storage');
+    const staffIds = roster.rosterOf(await storage.read()).map(person => person.id);
+    if (rows.some(row => row.feedbackStaffId && !staffIds.includes(row.feedbackStaffId))) {
+      return ctx.error(400, '请选择名册中的工单经办人员');
+    }
   }
   return baseController.basePut(ctx, Model);
 }

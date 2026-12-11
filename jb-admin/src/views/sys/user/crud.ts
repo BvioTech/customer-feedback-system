@@ -2,12 +2,28 @@ import { type CreateCrudOptionsProps, type CreateCrudOptionsRet, dict } from '@f
 import type { UserPageQuery } from '@fast-crud/fast-crud'
 import { baseAdd, baseDel, baseEdit, basePage } from '@/plugin/request/index'
 import request from '@/plugin/request/index'
-import { staff } from '../../../../../shared/feedback/staff.ts'
+import { defaultStaff } from '../../../../../shared/feedback/staff.ts'
 import { accountStatusDict, roleDict } from '@/dict'
 import { ElMessageBox, ElMessage } from 'element-plus'
 
 const pageRequest = (query: UserPageQuery) => {
   return basePage('account', query)
+}
+
+const staffDict = dict({
+  data: defaultStaff().map(person => ({ value: person.id, label: person.name + ' · ' + person.team }))
+})
+// 名册以后端为准，取到后刷新下拉选项。
+function refreshStaffDict() {
+  request({ url: '/feedback/staff', silent: true })
+    .then((rows: any) => {
+      if (!Array.isArray(rows)) return
+      ;(staffDict as any).data = rows.map((person: any) => ({
+        value: person.id,
+        label: person.name + ' · ' + person.team
+      }))
+    })
+    .catch(() => {})
 }
 
 const addRequest = async ({ form }: any) => {
@@ -35,6 +51,7 @@ const delRequest = ({ row }: any) => {
 }
 
 export default function ({ crudExpose, context }: CreateCrudOptionsProps): CreateCrudOptionsRet {
+  refreshStaffDict()
   const { getFormRef, getFormData } = crudExpose
   const validatePass1 = async (rule: any, value: string) => {
     if (value === '') {
@@ -113,7 +130,9 @@ export default function ({ crudExpose, context }: CreateCrudOptionsProps): Creat
         feedbackStaffId: {
           title: '工单经办人员',
           type: 'dict-select',
-          dict: dict({ data: staff.map(person => ({ value: person.id, label: person.name + ' · ' + person.team })) }),
+          // 名册在工单工作台的「业务管理 → 团队与名册」里维护，这里先渲染种子值，
+          // 再用接口返回的实时名册覆盖，避免新增成员后下拉里看不到。
+          dict: staffDict,
           form: { component: { clearable: true } }
         },
         username: {

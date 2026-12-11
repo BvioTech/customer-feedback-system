@@ -5,8 +5,7 @@ const { pipeline } = require('node:stream/promises');
 const mongoose = require('mongoose');
 const { check, emptyWorkspace, execute } = require('./commands');
 
-const { staff } = require('../../../../shared/feedback/staff.ts');
-const personIds = new Map(staff.map((s) => [s.name, s.id]));
+const roster = require('./roster');
 const { initialize } = require('./schema');
 const journal = () => mongoose.connection.db.collection('feedback_commits');
 const tickets = () => mongoose.connection.db.collection('feedback_ticket_views');
@@ -27,7 +26,7 @@ function indexes() {
 }
 // Old journal entries carry complete field snapshots. New updates carry only modified
 // fields and appended records; in particular, grouping never duplicates ticket bodies.
-function ticketChange(old, ticket, user) {
+function ticketChange(old, ticket, user, personIds) {
   const { logs, materials = [], revision, ...fields } = ticket;
   fields.ownerStaffId = personIds.get(ticket.owner) || null;
   fields.contactStaffId = personIds.get(ticket.contactOwner) || null;
@@ -221,10 +220,13 @@ async function read() {
     state = next;
   }
   if (state.revision > cache.revision) cache = state;
+  if (!Array.isArray(cache.staff) || !cache.staff.length) cache.staff = roster.seed();
   return cache;
 }
 const settingsFor = {
   feishuSource: ['feishuSources'],
+  staff: ['staff'],
+  staffRemove: ['staff'],
   channel: ['channels'],
   catalog: ['catalog'],
   importSettings: ['channels', 'catalog'],
@@ -254,7 +256,7 @@ function prepare(state, kind, p, files, user, revision) {
   if (kind === 'create' || kind === 'importedTicket') touched.add(resultId);
   const changes = next.tickets
     .filter((t) => touched.has(t.id))
-    .map((t) => ticketChange(originals.get(t.id), t, user))
+    .map((t) => ticketChange(originals.get(t.id), t, user, roster.ids(state)))
     .filter(Boolean);
   const settings = {};
   for (const key of settingsFor[kind] || [])
@@ -371,7 +373,7 @@ async function workspace(state, since) {
   const start = Number(since);
   const all = !Number.isSafeInteger(start) || start < 0 || start > state.revision;
   const settings = { revision: state.revision };
-  for (const key of ['workflow', 'groups', 'channels', 'catalog', 'productDirectory', 'feishuSources', 'notify']) {
+  for (const key of ['workflow', 'groups', 'channels', 'catalog', 'productDirectory', 'feishuSources', 'notify', 'staff']) {
     if (all || (state[settingsClock]?.[key] || 0) > start) {
       settings[key] = key === 'feishuSources' ? require('./feishu-client').sourceCatalog(state[key]) : state[key];
     }
@@ -414,7 +416,7 @@ async function list(query) {
   const conditions = [filter];
   if (queue === 'work') {
     const person = String(query.person || '');
-    const member = staff.find(s => s.name === person);
+    const member = roster.rosterOf(state).find(s => s.name === person);
     const owners = [{ owner: person }];
     if (member) owners.push({ team: member.team, owner: member.team + '值班' });
     conditions.push({ stage: { $ne: '已结案' }, $or: owners });

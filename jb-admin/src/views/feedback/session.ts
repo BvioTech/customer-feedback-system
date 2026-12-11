@@ -1,4 +1,5 @@
 import { defaultWorkflow, type WorkflowPolicy } from '../../../../shared/feedback/workflow.ts'
+import { defaultStaff, type StaffMember } from '../../../../shared/feedback/staff.ts'
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
@@ -26,6 +27,7 @@ type Tag = { key: string; name: string; enabled: boolean }
 type Group = { id: string; title: string; ids: string[] }
 type Workspace = {
   feishuSources?: FeishuSource[]
+  staff?: StaffMember[]
   partial?: boolean
   workflow?: WorkflowPolicy
   productDirectory: ProductDirectory
@@ -53,6 +55,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
     assign: true, mention: true, due: true, inapp: true, feishu: true, dueMinutes: 120
   })
   const activeStaff = ref<string[]>([])
+  const roster = ref<StaffMember[]>(defaultStaff())
   const tickets = ref<Ticket[]>([]),
     groups = ref<Group[]>([]),
     channels = ref<IntakeChannel[]>([]),
@@ -126,6 +129,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
     error.value = ''
     viewer.value = undefined
     activeStaff.value = []
+    roster.value = defaultStaff()
     feishuSources.value = []
     notify.value = { assign: true, mention: true, due: true, inapp: true, feishu: true, dueMinutes: 120 }
     workflow.value = defaultWorkflow()
@@ -157,6 +161,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
       tickets.value = [...merged.values()].sort((a,b) => Number(b.id.slice(3)) - Number(a.id.slice(3)))
     } else tickets.value = state.tickets
     if (state.feishuSources) feishuSources.value = state.feishuSources
+    if (Array.isArray(state.staff) && state.staff.length) roster.value = state.staff
     if (state.groups) groups.value = state.groups
     if (state.channels) channels.value = state.channels
     if (state.catalog) catalog.value = state.catalog
@@ -261,6 +266,7 @@ export const useFeedbackSession = defineStore('feedback', () => {
     workflow,
     productDirectory,
     activeStaff,
+    roster,
     feishuSources,
     notify,
     tickets,

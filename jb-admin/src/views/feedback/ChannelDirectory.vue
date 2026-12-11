@@ -116,7 +116,6 @@
 import { computed, ref, watch } from 'vue'
 import { Search } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { staff } from './desk'
 import { useFeedbackSession, type IntakeChannel } from './session'
 const session = useFeedbackSession()
 const query = ref(''),
@@ -130,7 +129,7 @@ const filteredChannels = computed(() =>
 )
 const memberQuery = ref('')
 const visibleStaff = computed(() =>
-  staff.filter((s) => (session.activeStaff.includes(s.name) || draft.value.members.includes(s.name)) && (s.name + s.team).includes(memberQuery.value))
+  session.roster.filter((s) => (session.activeStaff.includes(s.name) || draft.value.members.includes(s.name)) && (s.name + s.team).includes(memberQuery.value))
 )
 const editing = ref(false),
   existing = ref<IntakeChannel>(),

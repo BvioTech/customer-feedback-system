@@ -26,7 +26,8 @@ const schema = new Schema({
     index: true,
     default: () => timeRelatedId(),
   },
-  feedbackStaffId: { type: String, enum: ['', ...require('../../../../../shared/feedback/staff.ts').staff.map(person => person.id)] },
+  // 名册在工单工作台里配置（workspace.staff），这里只存引用，不再写死枚举。
+  feedbackStaffId: { type: String },
   feishuIdentity: { type: String, unique: true, sparse: true, immutable: true },
   openid: {
     type: String,
