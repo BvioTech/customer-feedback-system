@@ -302,7 +302,11 @@ function send() {
   void ask(draft.value)
 }
 
-onMounted(loadSessions)
+onMounted(async () => {
+  await loadSessions()
+  const first = sessions.value[0]
+  if (first) await openSession(first.id)
+})
 </script>
 <style scoped>
 .agent-page {
