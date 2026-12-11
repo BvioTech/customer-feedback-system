@@ -192,6 +192,102 @@ module.exports = {
       userId: user.id,
     }));
   }),
+  '分析会话列表@GET /agent/sessions': endpoint(async (ctx, user) => {
+    ctx.success(await analyst.listSessions(user.id));
+  }),
+  '新建分析会话@POST /agent/sessions': endpoint(async (ctx, user) => {
+    ctx.success(await analyst.createSession(user.id, ctx.request.body?.title));
+  }),
+  '读取分析会话@GET /agent/sessions/:id': endpoint(async (ctx, user) => {
+    const session = await analyst.getSession(user.id, ctx.params.id);
+    check(session, '会话不存在', 404);
+    ctx.success(session);
+  }),
+  '删除分析会话@DEL /agent/sessions/:id': endpoint(async (ctx, user) => {
+    ctx.success({ removed: await analyst.removeSession(user.id, ctx.params.id) });
+  }),
+  '会话内提问@POST /agent/sessions/:id/messages': async (ctx) => {
+    let user;
+    try {
+      user = await principal(ctx);
+    } catch (error) {
+      ctx.status = error.status || 401;
+      ctx.error(ctx.status, error.message);
+      return;
+    }
+    const body = ctx.request.body || {};
+    ctx.respond = false;
+    ctx.res.writeHead(200, {
+      'Content-Type': 'application/x-ndjson; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Accel-Buffering': 'no',
+    });
+    const abort = new AbortController();
+    ctx.req.on('close', () => abort.abort());
+    const write = (payload) => {
+      if (!ctx.res.writableEnded) ctx.res.write(JSON.stringify(payload) + '\n');
+    };
+    try {
+      const out = await analyst.streamSession({
+        userId: user.id,
+        sessionId: ctx.params.id,
+        question: body.question,
+        model: body.model,
+        signal: abort.signal,
+        onEvent: write,
+      });
+      write({ type: 'done', text: out.text });
+    } catch (error) {
+      if (error?.cause?.kind === 'limited') {
+        write({ type: 'error', message: '这次回答超过长度上限，把问题问得更具体一点再试' });
+      } else {
+        write({ type: 'error', message: error?.message || '分析失败，请重试' });
+      }
+    } finally {
+      ctx.res.end();
+    }
+  },
+  '数据分析流@POST /agent/stream': async (ctx) => {
+    let user;
+    try {
+      user = await principal(ctx);
+    } catch (error) {
+      ctx.status = error.status || 401;
+      ctx.error(ctx.status, error.message);
+      return;
+    }
+    const body = ctx.request.body || {};
+    ctx.respond = false;
+    ctx.res.writeHead(200, {
+      'Content-Type': 'application/x-ndjson; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Accel-Buffering': 'no',
+    });
+    const abort = new AbortController();
+    ctx.req.on('close', () => abort.abort());
+    const write = (payload) => {
+      if (!ctx.res.writableEnded) ctx.res.write(JSON.stringify(payload) + '\n');
+    };
+    try {
+      const out = await analyst.stream({
+        question: body.question,
+        history: body.history,
+        model: body.model,
+        userId: user.id,
+        signal: abort.signal,
+        onEvent: write,
+      });
+      write({ type: 'done', text: out.text });
+    } catch (error) {
+      if (error?.cause?.kind === 'limited') {
+        write({ type: 'error', message: '这次回答超过长度上限，把问题问得更具体一点再试' });
+      } else {
+        write({ type: 'error', message: error?.message || '分析失败，请重试' });
+      }
+    } finally {
+      ctx.res.end();
+    }
+  },
   '下载材料@GET /files/:id': endpoint(async (ctx) => {
     const { item, stream } = await store.file(ctx.params.id);
     ctx.attachment(item.filename);
