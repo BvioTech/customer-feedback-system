@@ -147,6 +147,19 @@ async function syncAccounts() {
 }
 
 async function remove(person: StaffMember) {
+  const transferTo = async () => {
+    const options = session.roster.filter((p) => p.id !== person.id).map((p) => p.name).join('、')
+    try {
+      const { value } = await ElMessageBox.prompt(
+        '该成员还有工单在跟进，请填写交接人（名册里的人员）：' + options,
+        '指定交接人',
+        { confirmButtonText: '交接并移除', cancelButtonText: '取消' }
+      )
+      return (value || '').trim()
+    } catch {
+      return ''
+    }
+  }
   try {
     await ElMessageBox.confirm(
       '移除后该成员不能再被指派工单，确认移除 ' + person.name + '？',
@@ -156,9 +169,14 @@ async function remove(person: StaffMember) {
   } catch {
     return
   }
-  const result = await session.perform('staffRemove', { id: person.id }, [], (reason) => {
-    ElMessage.error(reason)
-  })
+  let result = await session.perform('staffRemove', { id: person.id }, [], () => {})
+  if (!result) {
+    const to = await transferTo()
+    if (!to) return
+    result = await session.perform('staffRemove', { id: person.id, transferTo: to }, [], (reason) => {
+      ElMessage.error(reason)
+    })
+  }
   if (result) ElMessage.success('已移除 ' + person.name)
 }
 </script>

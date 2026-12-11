@@ -168,7 +168,26 @@ function execute(w, kind, p, files, user) {
     if (kind === 'staffRemove') {
       const person = w.staff.find((s) => s.id === String(p.id || ''));
       check(person, '成员不存在', 404);
-      check(!inUse(person.name), '该成员还有工单在跟进，请先交接再移除');
+      const touches = (t) =>
+        t.owner === person.name ||
+        t.contactOwner === person.name ||
+        t.target?.member === person.name ||
+        t.awaitingInfo?.collector === person.name;
+      const transferTo = String(p.transferTo || '').trim();
+      const affected = w.tickets.filter(touches);
+      if (affected.length) {
+        check(
+          transferTo && w.staff.some((s) => s.name === transferTo && s.id !== person.id),
+          '该成员还有工单在跟进，请指定交接人',
+        );
+        for (const t of affected) {
+          if (t.owner === person.name) t.owner = transferTo;
+          if (t.contactOwner === person.name) t.contactOwner = transferTo;
+          if (t.target?.member === person.name) t.target.member = transferTo;
+          if (t.awaitingInfo?.collector === person.name) t.awaitingInfo.collector = transferTo;
+          log(t, '交接经办人', person.name + ' → ' + transferTo + '（原成员已从名册移除）');
+        }
+      }
       w.staff = w.staff.filter((s) => s.id !== person.id);
       return;
     }
@@ -326,6 +345,18 @@ function execute(w, kind, p, files, user) {
     const rules = p.rules;
     check(rules?.hours, '请填写办理时限');
     const hours = { ...w.workflow.hours };
+    const handoffs = { ...w.workflow.handoffs };
+    for (const stage of ['一线初筛', '业务分流']) {
+      const team = String(rules.handoffs?.[stage]?.team || '').trim();
+      if (!team) continue;
+      check(team.length <= 40, '交接组名称过长');
+      handoffs[stage] = {
+        ...handoffs[stage],
+        team,
+        grade: ['高级', '中级', '不限'].includes(rules.handoffs[stage].grade) ? rules.handoffs[stage].grade : handoffs[stage].grade,
+        expectedOutcome: String(rules.handoffs[stage].expectedOutcome || handoffs[stage].expectedOutcome || '').trim().slice(0, 200),
+      };
+    }
     for (const stage of ['待评估', '研发修改']) {
       const h = rules.hours[stage];
       check(typeof h === 'number' && Number.isInteger(h * 4) && h >= 0.25 && h <= 720, '办理时限须为 0.25 至 720 小时，按刻钟设置');
@@ -333,7 +364,7 @@ function execute(w, kind, p, files, user) {
     }
     const warningMinutes = rules.warningMinutes;
     check(Number.isInteger(warningMinutes) && warningMinutes >= 1 && warningMinutes <= 10080, '临期提醒须为 1 至 10080 分钟');
-    const next = { ...w.workflow, hours, warningMinutes };
+    const next = { ...w.workflow, hours, warningMinutes, handoffs };
     check(!isDeepStrictEqual(next, w.workflow), '流程规则没有变化');
     w.workflow = { ...next, version: next.version + 1, updatedAt: new Date().toISOString(), updatedBy: operator };
     return;

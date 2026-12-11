@@ -38,9 +38,9 @@ export function members(team: string, job?: string, grade?: string, roster: Staf
       (!grade || grade === "不限" || s.grade === grade),
   );
 }
-// Preserve the original analysis teams and include the configured business intake team.
-export function canGroupFeedback(name: string | undefined, intakeTeam: string, roster: StaffMember[] = staff) {
-  return roster.some(s => s.name === name && ['业务运营组', '技术支持组', intakeTeam].includes(s.team))
+// 二级经办权限：名册内成员都可以做归并，具体边界由流程交接组约束。
+export function canGroupFeedback(name: string | undefined, _intakeTeam: string, roster: StaffMember[] = staff) {
+  return roster.some(s => s.name === name)
 }
 export function assignable(ticket: Ticket, roster: StaffMember[] = staff) {
   const target = ticket.target;

@@ -44,6 +44,17 @@
       </div>
     </section>
 
+    <section class="panel">
+      <div class="section-head"><div><h3>交接组</h3><p>工单交到哪个组，该组成员才能在对应环节接单和办理。</p></div></div>
+      <div class="warning" v-for="stage in ['一线初筛', '业务分流']" :key="stage">
+        <div><strong>{{ stage }}</strong><p>交给该组处理</p></div>
+        <select v-if="draft" v-model="draft.handoffs[stage].team" class="feedback-select">
+          <option v-for="team in teams" :key="team" :value="team">{{ team }}</option>
+        </select>
+        <span v-else class="duration">{{ shown.handoffs[stage].team }}</span>
+      </div>
+    </section>
+
   </form>
 </template>
 <script setup lang="ts">
@@ -54,6 +65,7 @@ import { feedbackJson } from './api'
 import { useFeedbackSession } from './session'
 const session = useFeedbackSession()
 const draft = ref<WorkflowPolicy>(), snapshot = ref<WorkflowPolicy>()
+const teams = computed(() => [...new Set(session.roster.map((person) => person.team))])
 const shown = computed(() => draft.value || snapshot.value || session.workflow)
 const stale = computed(() => !!draft.value && draft.value.version !== session.workflow.version)
 const changed = computed(() => !!draft.value && JSON.stringify(draft.value) !== JSON.stringify(session.workflow))

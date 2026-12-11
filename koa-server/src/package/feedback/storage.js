@@ -239,6 +239,18 @@ function prepare(state, kind, p, files, user, revision) {
   if (kind === 'group') {
     for (const id of Array.isArray(p.ids) ? p.ids : []) touched.add(id);
   }
+  if (kind === 'staffRemove') {
+    const person = roster.rosterOf(state).find((s) => s.id === String(p.id || ''));
+    if (person)
+      for (const t of state.tickets)
+        if (
+          t.owner === person.name ||
+          t.contactOwner === person.name ||
+          t.target?.member === person.name ||
+          t.awaitingInfo?.collector === person.name
+        )
+          touched.add(t.id);
+  }
   const originals = new Map();
   const next = {
     ...state,
